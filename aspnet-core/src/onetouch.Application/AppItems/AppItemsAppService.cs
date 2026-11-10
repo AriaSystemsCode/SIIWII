@@ -3737,6 +3737,7 @@ namespace onetouch.AppItems
                     LogPhase("marketplace loaded");
                     if (input.SyncProduct && marketplaceItem == null)
                         throw new UserFriendlyException("The shared Marketplace product could not be found. Share the product before syncing it.");
+                    var publishedRelatedItems = await ResolvePublishedRelatedItems(appItem);
 
                     List<AppItemPrices> prefetchedPrices = null;
                     List<AppMarketplaceItems.AppMarketplaceItems> prefetchedChildren = null;
@@ -3767,7 +3768,7 @@ namespace onetouch.AppItems
                             if (publishedChild != null && PublicationMatches(x, child, publishedChild, appItem, marketplaceItem))
                                 currentVariationSsins.Add(child.SSIN);
                         }
-                        parentContentIsCurrent = PublicationMatches(x, appItem, marketplaceItem);
+                        parentContentIsCurrent = PublicationMatches(x, appItem, marketplaceItem, publishedRelatedItems: publishedRelatedItems);
                         if (parentContentIsCurrent && currentVariationSsins.Count == appItem.ParentFkList.Count &&
                             prefetchedChildren.Count == appItem.ParentFkList.Count)
                         {
@@ -4013,6 +4014,9 @@ namespace onetouch.AppItems
                                 marketplaceItem.ItemSharingFkList.Add(sharing);
                             }
                         }
+
+                        marketplaceItem.EntitiesRelationships = MapPublishedRelationships(
+                            appItem.EntityFk.EntitiesRelationships, publishedRelatedItems, marketplaceItem.Code);
 
                         ResetMarketplaceCollectionOwners(marketplaceItem);
                         if (marketplaceItem.Id == 0)
