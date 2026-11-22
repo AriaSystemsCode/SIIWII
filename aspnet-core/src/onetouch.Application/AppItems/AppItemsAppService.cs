@@ -184,9 +184,11 @@ namespace onetouch.AppItems
              IRepository<AppContact, long> appContactRepository,
              IAppMarketplaceItemsAppService marketplaceItemsAppService,
              RoleManager roleManager,
-             UserManager userManager
+             UserManager userManager,
+             onetouch.Storage.ITempFileCacheManager productExportFileCache
             )
         {
+            _productExportFileCache = productExportFileCache;
             _roleManager = roleManager;
             _userManager = userManager;
             _backgroundJobManager = backgroundJobManager;
