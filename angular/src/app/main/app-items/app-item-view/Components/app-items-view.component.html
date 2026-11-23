@@ -6,8 +6,7 @@
             class="kt-subheader kt-grid__item"
             [ngStyle]="{
                 position : appItemViewInput?.marketPlace ? 'fixed'  : 'absolute',
-                'z-index' : !addingToList ? '5'  : '1041',
-                'margin': '0px 10px'
+                'z-index' : !addingToList ? '5'  : '1041'
             }"
         >
             <div [class]="containerClass">
@@ -50,7 +49,55 @@
                 <div class="row details">
                     <div class="col-6">
                         <div class="row">
+                            <!-- merge -->
 
+                            <div class="p-2 ml-2 center-dev" #centerdiv>
+                                <div class="centerContatiner"  #centerContatiner>
+                                   
+                                   
+                                    <img
+                                        *ngIf="centerImage && centerImage.isImageFile"
+                                        [src]="
+                                            attachmentBaseUrl +
+                                            '/' +
+                                            centerImage.url
+                                        "
+                                        alt="defaultImage"
+                                        (error)="handleFailedImage($event)"
+                                        class="w-100 imageContainer"
+                                        [ngStyle]="{'height.px':  (centerContatiner.clientWidth / acceptedAspectRatio )}"
+                                    />
+
+                                    
+                                    <iframe id="pdfViewer" *ngIf="centerImage  && centerImage.isPdfFile"
+                                       
+                                        class="w-100 imageContainer" [ngStyle]="{
+  'height.px': centerImage.loadingError ? 0 : (centerContatiner.clientWidth / acceptedAspectRatio)
+}" frameborder="0" (error)="centerImage.loadingError = true"></iframe>
+
+<div *ngIf="centerImage  && centerImage.isPdfFile && centerImage.loadingError">
+    <h6>
+        Unable to display the PDF file here.
+        <span *ngIf="centerImage.url">
+          <a [href]="attachmentBaseUrl + '/' + centerImage.url" target="_blank">Open</a> instead.
+        </span>
+      </h6>
+</div>
+                                <video
+                                        *ngIf="centerImage  && centerImage.isVideoFile"
+                                        [src]="
+                                            attachmentBaseUrl +
+                                            '/' +
+                                            centerImage.url
+                                        "
+                                        controls
+                                        alt="defaultImage"
+                                        class="w-100 imageContainer video-top-shift"
+                                        [ngStyle]="{'height.px':  (centerContatiner.clientWidth / acceptedAspectRatio )}"
+                                    ></video>
+
+                                </div>
+                            </div>
                             <div class="media-viewer" >
 
                                 <!-- THUMBS -->
@@ -75,37 +122,22 @@
                                     </video>
                               
                                     <!-- PDF thumb (thumbnail else icon) -->
-                                 
-<!-- PDF THUMBNAIL -->
-<div
-    *ngIf="kindOf(a) === 'pdf'"
-    class="thumb pdf-thumb"
-    [class.active]="i === currentIndex"
-    (click)="setMain(i)">
-
-    <!-- Loading -->
-    <div *ngIf="pdfThumbLoadingMap[i]"
-         class="thumb-loading">
-        <i class="fa fa-spinner fa-spin"></i>
-    </div>
-
-    <!-- Uploaded image or generated PDF preview -->
-    <img
-        *ngIf="!pdfThumbLoadingMap[i] && pdfThumbMap[i]"
-        [src]="pdfThumbMap[i]"
-        class="thumb-img"
-        (error)="onPdfPreviewError(i)"
-    />
-
-    <!-- PDF icon fallback -->
-    <img
-        *ngIf="!pdfThumbLoadingMap[i] && !pdfThumbMap[i]"
-        src="../../../assets/Items/pdf-Icon.png"
-        class="thumb-img"
-        alt="PDF"
-    />
-</div>
-
+                                    <div *ngIf="kindOf(a) === 'pdf'"
+                                         class="thumb pdf-thumb"
+                                         [class.active]="i === currentIndex"
+                                         (click)="setMain(i)">
+                              
+                                      <div *ngIf="pdfThumbLoadingMap[i]" class="thumb-loading">
+                                        <i class="fa fa-spinner fa-spin"></i>
+                                      </div>
+                              
+                                      <img *ngIf="!pdfThumbLoadingMap[i] && pdfThumbMap[i]"
+                                           [src]="pdfThumbMap[i]"
+                                           class="thumb-img" />
+                              
+                                      <div *ngIf="!pdfThumbLoadingMap[i] && !pdfThumbMap[i]"
+                                           class="pdf-fallback"></div>
+                                    </div>
                               
                                     <!-- OTHER -->
                                     <div *ngIf="kindOf(a) === 'other'"
@@ -135,41 +167,24 @@
                                     <source [src]="getUrl(activeAttachments[currentIndex])" />
                                   </video>
                               
-                            
-<!-- MAIN PDF -->
-<ng-container
-    *ngIf="kindOf(activeAttachments[currentIndex]) === 'pdf'">
-
-    <div
-        *ngIf="pdfThumbLoadingMap[currentIndex]"
-        class="main-loading">
-        <i class="fa fa-spinner fa-spin fa-2x"></i>
-        <span class="mx-2">
-            {{ 'LoadingPreview' | localize }}
-        </span>
-    </div>
-
-    <!-- Uploaded thumbnail or PDF.js preview -->
-    <img
-        *ngIf="!pdfThumbLoadingMap[currentIndex] &&
-               pdfThumbMap[currentIndex]"
-        class="main-media pointer-cursor"
-        [src]="pdfThumbMap[currentIndex]"
-        (click)="openNewTab(activeAttachments[currentIndex])"
-        (error)="onPdfPreviewError(currentIndex)"
-    />
-
-    <!-- PDF icon if preview unavailable -->
-    <img
-        *ngIf="!pdfThumbLoadingMap[currentIndex] &&
-               !pdfThumbMap[currentIndex]"
-        src="../../../assets/Items/pdf-Icon.png"
-        class="main-media pointer-cursor"
-        alt="Open PDF"
-        (click)="openNewTab(activeAttachments[currentIndex])"
-    />
-</ng-container>
-
+                                  <!-- MAIN PDF (thumbnail كبير + click open tab) -->
+                                  <ng-container *ngIf="kindOf(activeAttachments[currentIndex]) === 'pdf'">
+                                    <div *ngIf="pdfThumbLoadingMap[currentIndex]" class="main-loading">
+                                      <i class="fa fa-spinner fa-spin fa-2x"></i>
+                                      <span class="mx-2">{{ 'LoadingPreview' | localize }}</span>
+                                    </div>
+                              
+                                     <img *ngIf="!pdfThumbLoadingMap[currentIndex] && pdfThumbMap[currentIndex]"
+                                         class="main-media pointer-cursor"
+                                         [src]="pdfThumbMap[currentIndex]"
+                                         (click)="openNewTab(activeAttachments[currentIndex])" />
+                              
+                                    <div *ngIf="!pdfThumbLoadingMap[currentIndex] && !pdfThumbMap[currentIndex]"
+                                         class="main-fallback">
+                                      <div>Unable to generate PDF preview.</div>
+                                      <a (click)="openNewTab(activeAttachments[currentIndex])">{{ 'OpenPdf' | localize }}</a>
+                                    </div>
+                                  </ng-container>
                               
                                   <!-- IMAGE PREVIEW DIALOG -->
                                                                     <p-dialog [(visible)]="showImagePreview"
@@ -1382,7 +1397,6 @@
 <app-advanced-pricing
     *ngIf="showAdvancedPricing"
     [prices]="appItemForViewDto.appItemPriceInfos"
-    [variations]="appItemForViewDto.variationItems || []"
     [readOnly]="true"
     (_cancel)="hideAdvancedPricingModal()"
 >
