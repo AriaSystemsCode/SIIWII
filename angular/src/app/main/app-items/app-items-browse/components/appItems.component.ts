@@ -621,7 +621,7 @@ readonly pageSizeOptions = [12, 20, 40, 100, 300, 500];
     }
 
      ngOnDestroy(): void {
-    localStorage.removeItem('marketplaceAccountsBrowseState');
+    localStorage.removeItem('accountsBrowseState');
   }
     exportSelectedItems(): void {
         const selectedItemIds: number[] = this.items
