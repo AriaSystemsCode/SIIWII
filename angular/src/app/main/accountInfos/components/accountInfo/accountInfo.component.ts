@@ -1971,4 +1971,7 @@ if (this.accountInfoTemp?.accountTypeId === 21) {
 
     return this.viewMode && this.accountDataForView?.isManual !== true;
 }
+    ngOnDestroy(): void {
+    localStorage.removeItem('accountsBrowseState');
+  }
 }

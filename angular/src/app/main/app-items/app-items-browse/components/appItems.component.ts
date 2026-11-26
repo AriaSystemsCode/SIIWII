@@ -776,4 +776,7 @@ showOverlay :boolean=false
             window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
         }
     }
+     ngOnDestroy(): void {
+    localStorage.removeItem('accountsBrowseState');
+  }
 }
