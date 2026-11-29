@@ -218,6 +218,7 @@ namespace onetouch.AppItems
 
         public async Task<AppItemStockAvailabilityExcelResultsDTO> ValidateExcel(string guidFile, string[] imagesList)
         {
+            using var trace = new StockQtyValidationTrace(Logger.Info, AbpSession.TenantId);
             string currentExcelTemplateVersion = _appConfiguration[$"ItemStockAvailabilityTemplates:ItemStockAvailabilityExcelTemplateVersion:CurrentVersion"];
             string validExcelTemplates = _appConfiguration[$"ItemStockAvailabilityTemplates:ItemStockAvailabilityExcelTemplateVersion:SupportedVersions"];
 
@@ -233,7 +234,9 @@ namespace onetouch.AppItems
                 #region open the excel
                 var tenantId = AbpSession.TenantId == null ? -1 : AbpSession.TenantId;
                 var path = _appConfiguration[$"Attachment:PathTemp"] + @"\" + tenantId + @"\" + guidFile + ".xlsx";
+                trace.Next("read_workbook");
                 var ds = _helper.ExcelHelper.GetExcelDataSet(path);
+                trace.Next("validate_template_and_map");
                 //Validation Rules
                 string version = ds.Tables["Validation Rules"].Rows[1].ItemArray[2].ToString();
 
@@ -287,6 +290,7 @@ namespace onetouch.AppItems
                 //XX1
                 List<AppItem> modifiedItems = new List<AppItem>();
                 var parentCodes = result.Select(z => z.ParentCode).Distinct().ToList();
+                trace.Next("check_parent_variations", $"workbookRows={result.Count} distinctParentCodes={parentCodes.Count}");
                 foreach (var parent in parentCodes)
                 {
                     var parentItem = await _appItemRepository.GetAll().Include(z => z.EntityFk)
@@ -307,6 +311,7 @@ namespace onetouch.AppItems
                         }
                     }
                 }
+                trace.Next("save_repaired_variations", $"repairedVariations={modifiedItems.Count}");
                 if (modifiedItems.Count > 0)
                 {
                     var x = UnitOfWorkManager.Current.GetDbContext<onetouchDbContext>(null, null);
@@ -317,6 +322,7 @@ namespace onetouch.AppItems
 
 
                 //T-SII-20231103.0002,1 MMT 01/01/2024-Products - Import Available inventory program is very slow[Start]
+                trace.Next("load_and_match_items");
                 var resJoin1 = from r in result
                                join i in _appItemRepository.GetAll().AsNoTracking().Include(x => x.ParentFk).Where(x => x.ItemType == 0)
                                on r.Code.Replace(" ", string.Empty) equals i.Code.Replace(" ", string.Empty) into j1
@@ -324,7 +330,9 @@ namespace onetouch.AppItems
                                select new { item = j, code = j.Code.Replace(" ", string.Empty), parentCode = (j.ParentFk !=null ? j.ParentFk.Code : null) };
 
 
-                var resJoin = resJoin1.ToList().OrderBy(z => z.code);
+                var matchedItems = resJoin1.ToList();
+                var resJoin = matchedItems.OrderBy(z => z.code);
+                trace.Next("validate_workbook_rows", $"matchedItems={matchedItems.Count}");
                 //T-SII-20231103.0002,1 MMT 01/01/2024-Products - Import Available inventory program is very slow[End]
                 foreach (AppItemStockAvailabilityExcelDto itemExcelDto in result)
                 {
@@ -427,6 +435,7 @@ namespace onetouch.AppItems
                 }
                 #endregion
                 #region if parent failed then children are failed
+                trace.Next("propagate_errors_and_count_results", $"validatedRows={itemExcelResultsDTO.ExcelRecords.Count}");
                 List<AppItemStockAvailabilityExcelRecordDTO> resultSorted = itemExcelResultsDTO.ExcelRecords.OrderBy(r => r.ParentCode).ThenBy(r => r.Code).ToList();
                 foreach (AppItemStockAvailabilityExcelRecordDTO itemExcelRecord in resultSorted)
                 {
@@ -444,12 +453,14 @@ namespace onetouch.AppItems
                 #endregion Excel validateion rules only.
 
                 #region update the excel sheet with errors
+                trace.Next("open_result_workbook");
                 // Create new Spreadsheet
                 itemExcelResultsDTO.CodesFromList = new List<string>();
                 itemExcelResultsDTO.FromList = new List<Int32>();
                 itemExcelResultsDTO.ToList = new List<Int32>();
                 Spreadsheet document = new Spreadsheet();
                 document.LoadFromFile(itemExcelResultsDTO.FilePath);
+                trace.Next("populate_result_workbook");
 
                 // Get worksheet by name
                 Worksheet Sheet = document.Workbook.Worksheets[0];
@@ -495,10 +506,12 @@ namespace onetouch.AppItems
                 itemExcelResultsDTO.FilePath = itemExcelResultsDTO.FilePath.Replace(_appConfiguration[$"Attachment:PathTemp"], _appConfiguration[$"Attachment:Path"]);
                 //accountExcelResultsDTO.FilePath = accountExcelResultsDTO.FilePath.ToString().ToUpper().Replace("XLSX", "XLS");
 
+                trace.Next("save_result_workbook");
                 document.SaveAsXLSX(itemExcelResultsDTO.FilePath);
 
                 // Close document
                 document.Close();
+                trace.Next("prepare_response");
 
                 itemExcelResultsDTO.ExcelLogDTO = new ExcelLogDto();
 
@@ -510,10 +523,13 @@ namespace onetouch.AppItems
             }
             catch (Exception ex)
             {
+                trace.Fail(ex);
                 throw new UserFriendlyException(ex.Message);
             }
 
           //  ExcelLogDto exceld =await SaveFromExcel(itemExcelResultsDTO);
+            trace.Complete(itemExcelResultsDTO.ExcelRecords.Count, itemExcelResultsDTO.TotalPassedRecords,
+                itemExcelResultsDTO.TotalFailedRecords);
             return itemExcelResultsDTO;
         }
         //I46[Start]

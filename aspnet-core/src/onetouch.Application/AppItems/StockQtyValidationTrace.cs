@@ -16,8 +16,7 @@ namespace onetouch.AppItems
             {
                 if (listener.Name == "Microsoft.EntityFrameworkCore")
                 {
-                    listener.Subscribe(new Observer<KeyValuePair<string, object>>(OnCommand),
-                        name => Current.Value != null && IsCommandEvent(name));
+                    listener.Subscribe(new Observer<KeyValuePair<string, object>>(OnCommand), IsCommandEvent);
                 }
             })));
 
