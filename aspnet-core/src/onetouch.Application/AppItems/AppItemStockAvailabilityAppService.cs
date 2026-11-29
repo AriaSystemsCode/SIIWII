@@ -285,40 +285,14 @@ namespace onetouch.AppItems
                 itemExcelResultsDTO.FilePath = path;
                 itemExcelResultsDTO.ExcelRecords = new List<AppItemStockAvailabilityExcelRecordDTO>() { };
                 #region Excel validation rules only.
-                List<string> RecordsCodes = result.Select(r => r.Code).ToList();
-                List<string> RecordsParentCodes = result.Select(r => r.ParentCode).ToList();
-                //XX1
-                List<AppItem> modifiedItems = new List<AppItem>();
-                var parentCodes = result.Select(z => z.ParentCode).Distinct().ToList();
-                trace.Next("check_parent_variations", $"workbookRows={result.Count} distinctParentCodes={parentCodes.Count}");
-                foreach (var parent in parentCodes)
+                var parentCodes = result.Select(row => row.ParentCode).Distinct().ToArray();
+                trace.Next("check_parent_variations", $"workbookRows={result.Count} distinctParentCodes={parentCodes.Length}");
+                var repairedVariations = await RepairMissingVariationCodes(parentCodes);
+                trace.Next("save_repaired_variations", $"repairedVariations={repairedVariations}");
+                if (repairedVariations > 0)
                 {
-                    var parentItem = await _appItemRepository.GetAll().Include(z => z.EntityFk)
-                        .Include(z => z.ParentFkList.Where(x => string.IsNullOrEmpty(x.Code))).ThenInclude(z => z.EntityFk).ThenInclude(z => z.EntityExtraData)
-                        .Where(z => z.Code == parent && z.ItemType == 0 && z.ParentFkList.Where(x => string.IsNullOrEmpty(x.Code)).Count() > 0).FirstOrDefaultAsync();
-                    if (parentItem != null)
-                    {
-                        List<VariationItemDto> variations = ObjectMapper.Map<List<VariationItemDto>>(parentItem.ParentFkList);
-                        var updatedVariations = await _appItemsAppService.GetVariationsCodes(long.Parse(parentItem.SycIdentifierId.ToString()), parentItem.Code, variations, parentItem.EntityFk.EntityObjectTypeId, AbpSession.TenantId);
-                        foreach (var vari in updatedVariations)
-                        {
-                            var item = await _appItemRepository.GetAll().Where(z => z.Id == vari.Id).FirstOrDefaultAsync();
-                            if (item != null)
-                            {
-                                item.Code = vari.Code;
-                                modifiedItems.Add(item);
-                            }
-                        }
-                    }
+                    await UnitOfWorkManager.Current.GetDbContext<onetouchDbContext>(null, null).SaveChangesAsync();
                 }
-                trace.Next("save_repaired_variations", $"repairedVariations={modifiedItems.Count}");
-                if (modifiedItems.Count > 0)
-                {
-                    var x = UnitOfWorkManager.Current.GetDbContext<onetouchDbContext>(null, null);
-                    x.AppItems.UpdateRange(modifiedItems);
-                    await x.SaveChangesAsync();
-                }
-                //xx1
 
 
                 //T-SII-20231103.0002,1 MMT 01/01/2024-Products - Import Available inventory program is very slow[Start]
@@ -331,8 +305,12 @@ namespace onetouch.AppItems
 
 
                 var matchedItems = resJoin1.ToList();
-                var resJoin = matchedItems.OrderBy(z => z.code);
                 trace.Next("validate_workbook_rows", $"matchedItems={matchedItems.Count}");
+                var matchedItemsByCode = matchedItems.ToLookup(match => (match.code, IsVariation: match.item.ParentId.HasValue));
+                var duplicateCodes = result.GroupBy(row => row.Code, StringComparer.Ordinal)
+                    .Where(group => group.Count() > 1)
+                    .Select(group => group.Key)
+                    .ToHashSet(StringComparer.Ordinal);
                 //T-SII-20231103.0002,1 MMT 01/01/2024-Products - Import Available inventory program is very slow[End]
                 foreach (AppItemStockAvailabilityExcelDto itemExcelDto in result)
                 {
@@ -352,49 +330,21 @@ namespace onetouch.AppItems
                     bool hasWarning = false;
                     rowNumber++;
                     itemExcelDto.rowNumber = rowNumber;
-                    if (!string.IsNullOrEmpty(itemExcelDto.ParentCode))
+                    var isVariation = !string.IsNullOrEmpty(itemExcelDto.ParentCode);
+                    var matchedItem = matchedItemsByCode[(itemExcelDto.Code.Replace(" ", string.Empty), isVariation)].FirstOrDefault();
+                    if (matchedItem == null)
                     {
-                        //T-SII-20231103.0002,1 MMT 01/01/2024-Products - Import Available inventory program is very slow[Start]
-                        //var itemExists = _appItemRepository.GetAll().FirstOrDefault(x => x.Code.Replace (" ",string.Empty) == itemExcelDto.Code.Replace(" ", string.Empty) && x.ParentId != null && x.ListingItemId == null);
-                        var itemExisting = resJoin.Where(x => x.code == itemExcelDto.Code.Replace(" ", string.Empty) && x.item.ParentId != null && x.item.ItemType == 0).FirstOrDefault();
-                        var itemExists = itemExisting == null ? null : itemExisting.item;
-                        //T-SII-20231103.0002,1 MMT 01/01/2024-Products - Import Available inventory program is very slow[End]
-                        if (itemExists != null)
-                        {
-                            itemExcelDto.Id = itemExists.Id;
-                            //T-SII-20231103.0002,1 MMT 01/01/2024-Products - Import Available inventory program is very slow[Start]
-                            //var itemParentObj = _appItemRepository.GetAll().FirstOrDefault(x => x.Id == itemExists.ParentId);
-                            //if (itemParentObj != null && itemParentObj.Code != itemExcelDto.ParentCode)
-                            if (itemExisting.parentCode != null && itemExisting.parentCode != itemExcelDto.ParentCode)
-                            //T-SII-20231103.0002,1 MMT 01/01/2024-Products - Import Available inventory program is very slow[End]
-                            {
-                                itemExcelRecordErrorDTO.FieldsErrors.Add("Code :" + itemExcelDto.Code + " Parent code does not match application item parent code.");
-                                recordErrorMEssage = "Code :" + itemExcelDto.Code + " Parent code does not match application item parent code.";
-                                hasError = true;
-                            }
-                        }
-                        else
-                        {
-                            itemExcelRecordErrorDTO.FieldsErrors.Add("Code :" + itemExcelDto.Code + " is not found");
-                            recordErrorMEssage = "Code :" + itemExcelDto.Code + " is not found";
-                            hasError = true;
-                        }
+                        itemExcelRecordErrorDTO.FieldsErrors.Add("Code :" + itemExcelDto.Code + " is not found");
+                        recordErrorMEssage = "Code :" + itemExcelDto.Code + " is not found";
+                        hasError = true;
                     }
                     else
                     {
-                        //T-SII-20231103.0002,1 MMT 01/01/2024-Products - Import Available inventory program is very slow[Start]
-                        //var itemExists = _appItemRepository.GetAll().FirstOrDefault(x => x.Code.Replace(" ", string.Empty) == itemExcelDto.Code.Replace(" ", string.Empty) && x.ParentId == null && x.ListingItemId == null);
-                        var itemExisting = resJoin.Where(x => x.code == itemExcelDto.Code.Replace(" ", string.Empty) && x.item.ParentId == null && x.item.ItemType == 0).FirstOrDefault();
-                        var itemExists = itemExisting == null ? null : itemExisting.item;
-                        //T-SII-20231103.0002,1 MMT 01/01/2024-Products - Import Available inventory program is very slow[End]
-                        if (itemExists != null)
+                        itemExcelDto.Id = matchedItem.item.Id;
+                        if (isVariation && matchedItem.parentCode != null && matchedItem.parentCode != itemExcelDto.ParentCode)
                         {
-                            itemExcelDto.Id = itemExists.Id;
-
-                        }
-                        else {
-                            itemExcelRecordErrorDTO.FieldsErrors.Add("Code :" + itemExcelDto.Code + " is not found");
-                            recordErrorMEssage = "Code :" + itemExcelDto.Code + " is not found";
+                            itemExcelRecordErrorDTO.FieldsErrors.Add("Code :" + itemExcelDto.Code + " Parent code does not match application item parent code.");
+                            recordErrorMEssage = "Code :" + itemExcelDto.Code + " Parent code does not match application item parent code.";
                             hasError = true;
                         }
                     }
@@ -409,7 +359,7 @@ namespace onetouch.AppItems
                     itemExcelRecordErrorDTO.ExcelDto = itemExcelDto;
                     
                     #region code, name, email and website validation    
-                    if (RecordsCodes.Where(r => r == itemExcelDto.Code).ToList().Count() > 1)
+                    if (duplicateCodes.Contains(itemExcelDto.Code))
                     {
                         itemExcelRecordErrorDTO.FieldsErrors.Add("Code: must be used Once."); hasWarning = true;
                         recordErrorMEssage = "Duplicated " + itemExcelRecordErrorDTO.Code;
@@ -531,6 +481,61 @@ namespace onetouch.AppItems
             trace.Complete(itemExcelResultsDTO.ExcelRecords.Count, itemExcelResultsDTO.TotalPassedRecords,
                 itemExcelResultsDTO.TotalFailedRecords);
             return itemExcelResultsDTO;
+        }
+
+        private async Task<int> RepairMissingVariationCodes(string[] parentCodes)
+        {
+            const int batchSize = 500;
+            var repairedCount = 0;
+            var processedParentIds = new HashSet<long>();
+            foreach (var parentCodeBatch in parentCodes.Chunk(batchSize))
+            {
+                // Keep code comparisons in SQL so they use the database collation.
+                var parentIds = await _appItemRepository.GetAll()
+                    .Where(item => item.ItemType == 0 && parentCodeBatch.Contains(item.Code)
+                        && item.ParentFkList.Any(variation => string.IsNullOrEmpty(variation.Code)))
+                    .GroupBy(item => item.Code)
+                    .Select(group => group.Min(item => item.Id))
+                    .ToListAsync();
+
+                // Codes that compare equal in SQL can appear in separate workbook batches.
+                var newParentIds = parentIds.Where(processedParentIds.Add).ToArray();
+                if (newParentIds.Length == 0)
+                {
+                    continue;
+                }
+
+                var parents = await _appItemRepository.GetAll().AsTracking()
+                    .Where(item => newParentIds.Contains(item.Id))
+                    .Include(item => item.EntityFk)
+                    .Include(item => item.ParentFkList.Where(variation => string.IsNullOrEmpty(variation.Code)))
+                    .ThenInclude(variation => variation.EntityFk)
+                    .ThenInclude(entity => entity.EntityExtraData)
+                    .ToListAsync();
+
+                foreach (var parent in parents)
+                {
+                    var missingVariations = parent.ParentFkList
+                        .Where(variation => string.IsNullOrEmpty(variation.Code))
+                        .ToDictionary(variation => variation.Id);
+                    if (missingVariations.Count == 0)
+                    {
+                        continue;
+                    }
+
+                    var variations = ObjectMapper.Map<List<VariationItemDto>>(missingVariations.Values);
+                    var repairedVariations = await _appItemsAppService.GetVariationsCodes(
+                        long.Parse(parent.SycIdentifierId.ToString()), parent.Code, variations,
+                        parent.EntityFk.EntityObjectTypeId, AbpSession.TenantId);
+                    foreach (var variation in repairedVariations)
+                    {
+                        missingVariations[variation.Id].Code = variation.Code;
+                        repairedCount++;
+                    }
+                }
+            }
+
+            return repairedCount;
         }
         //I46[Start]
         public async Task<List<ImportItemReturnDto>> ImportItemStock(List<AppItemStockAvailabilityExcelDto> itemExcelDtoList)
