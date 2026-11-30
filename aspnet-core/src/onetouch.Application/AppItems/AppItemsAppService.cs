@@ -4592,10 +4592,12 @@ namespace onetouch.AppItems
 
         public async Task<PublishItemOptions> GetPublishItemOptions(EntityDto<long> input)
         {
+            var item = await _appItemRepository.GetAll()
+                .Include(x => x.ItemSharingFkList).ThenInclude(x => x.UserFk)
+                .FirstOrDefaultAsync(x => x.Id == input.Id);
+
             using (UnitOfWorkManager.Current.DisableFilter(AbpDataFilters.MustHaveTenant, AbpDataFilters.MayHaveTenant))
             {
-                var item = await _appItemRepository.GetAll().Include(x => x.ItemSharingFkList).ThenInclude(x => x.UserFk).FirstOrDefaultAsync(x => x.PublishedListingItemId == input.Id);
-
                 if (item != null)
                 {
                     PublishItemOptions options = new PublishItemOptions
