@@ -2268,19 +2268,23 @@ namespace onetouch.AppMarketplaceItems
                                      ).FirstOrDefaultAsync();
                 if (marketpaceItem != null)
                 {
-                    decimal exchangeRateVal = 0;
-                    var defMSRPCurrency = marketpaceItem.ItemPricesFkList.Where(a => a.Code == "MSRP" && a.IsDefault == true).FirstOrDefault();
-                    if (defMSRPCurrency != null)
-                    {
-                        var exchRate = await _sycCurrencyExchangeRateRepository.GetAll()
-                            .Where(z => z.CurrencyCode == defMSRPCurrency.CurrencyCode).FirstOrDefaultAsync();
-                        if (exchRate != null)
-                        {
-                            exchangeRateVal = exchRate.ExchangeRate;
-                        }
-                        else
-                            exchangeRateVal = 1;
-                    }
+                    var targetCurrencyCode = string.IsNullOrEmpty(currencyCode) ? "USD" : currencyCode;
+                    exchangeRate = _helper.SystemTables.GetExchangeRate("USD", targetCurrencyCode);
+                    var sellerCurrencyCode = await _appContactRepository.GetAll()
+                        .AsNoTracking()
+                        .Where(a => a.TenantId == marketpaceItem.TenantOwner && a.IsProfileData
+                            && a.ParentId == null && a.PartnerId == null && a.AccountId == null)
+                        .OrderBy(a => a.Id)
+                        .Select(a => a.CurrencyFk != null ? a.CurrencyFk.Code : a.CurrencyCode)
+                        .FirstOrDefaultAsync();
+                    var resolvedPrice = ResolveMarketplacePrice(
+                        marketpaceItem.ItemPricesFkList,
+                        "MSRP",
+                        targetCurrencyCode,
+                        exchangeRate,
+                        null,
+                        sellerCurrencyCode,
+                        $"RelatedItem;Id={marketpaceItem.Id};Name={marketpaceItem.Name};Manufacturer={marketpaceItem.ManufacturerCode}");
                     getAppMarketItemForViewDto.AppItem = new AppItemDto
                     {
                         //ManufacturerCode = marketpaceItem.ManufacturerCode,
@@ -2288,16 +2292,7 @@ namespace onetouch.AppMarketplaceItems
                         Code = marketpaceItem.Code,
                         Name = marketpaceItem.Name,
                         Description = marketpaceItem.Notes,
-                        Price = (decimal)(currencyCode == null &&
-           marketpaceItem.ItemPricesFkList.Where(q => q.Code == "MSRP" && q.CurrencyCode == "USD").FirstOrDefault() != null ?
-           marketpaceItem.ItemPricesFkList.Where(q => q.Code == "MSRP" && q.CurrencyCode == "USD").Select(a => a.Price).FirstOrDefault() :
-                  (marketpaceItem.ItemPricesFkList.Where(q => q.Code == "MSRP" && q.CurrencyCode == currencyCode).FirstOrDefault() != null ?
-                  marketpaceItem.ItemPricesFkList.Where(q => q.Code == "MSRP" && q.CurrencyCode == currencyCode).Select(a => a.Price).FirstOrDefault() :
-                 (marketpaceItem.ItemPricesFkList.Where(q => q.Code == "MSRP" && q.CurrencyCode == "USD").FirstOrDefault() == null ? //0 :
-                 (marketpaceItem.ItemPricesFkList.Where(q => q.Code == "MSRP" && q.IsDefault == true && q.CurrencyCode != currencyCode).FirstOrDefault() != null ?
-                 ((marketpaceItem.ItemPricesFkList.Where(q => q.Code == "MSRP" && q.IsDefault && q.CurrencyCode != currencyCode).FirstOrDefault().Price) * (currencyCode == "USD" ? exchangeRateVal : (1 / (exchangeRateVal == 0 ? 1 : exchangeRateVal)) * exchangeRate)) : 0) :
-                 (marketpaceItem.ItemPricesFkList.Where(q => q.Code == "MSRP" && q.CurrencyCode == "USD").FirstOrDefault() != null ?
-                 (marketpaceItem.ItemPricesFkList.Where(q => q.Code == "MSRP" && q.CurrencyCode == "USD").Select(a => a.Price).FirstOrDefault() * exchangeRate) : 0)))),
+                        Price = resolvedPrice,
                         Id = marketpaceItem.Id,
                         ImageUrl = (((marketpaceItem.EntityAttachments != null && (marketpaceItem.EntityAttachments.Count > 0) ? ((marketpaceItem.EntityAttachments.FirstOrDefault(x => x.IsDefault == true) == null ?
         (marketpaceItem.EntityAttachments.FirstOrDefault() == null ||
