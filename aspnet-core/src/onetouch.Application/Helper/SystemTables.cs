@@ -574,27 +574,21 @@ namespace onetouch.Helpers
             if (string.Equals(fromCurrencyCode, toCurrencyCode, StringComparison.OrdinalIgnoreCase))
                 return 1;
 
-            if (string.Equals(fromCurrencyCode, "USD", StringComparison.OrdinalIgnoreCase))
-            {
-                var targetCurrency = _sycCurrencyExchangeRate.GetAll()
-                    .FirstOrDefault(x => x.CurrencyCode == toCurrencyCode);
-                return targetCurrency?.ExchangeRate ?? 0;
-            }
+            // ExchangeRate is stored as USD per one unit of the listed currency.
+            // Convert source -> target by dividing each currency's USD value.
+            var sourceUsdRate = string.Equals(fromCurrencyCode, "USD", StringComparison.OrdinalIgnoreCase)
+                ? 1m
+                : _sycCurrencyExchangeRate.GetAll()
+                    .FirstOrDefault(x => x.CurrencyCode == fromCurrencyCode)?.ExchangeRate ?? 0;
+            var targetUsdRate = string.Equals(toCurrencyCode, "USD", StringComparison.OrdinalIgnoreCase)
+                ? 1m
+                : _sycCurrencyExchangeRate.GetAll()
+                    .FirstOrDefault(x => x.CurrencyCode == toCurrencyCode)?.ExchangeRate ?? 0;
 
-            var sourceCurrency = _sycCurrencyExchangeRate.GetAll()
-                .FirstOrDefault(x => x.CurrencyCode == fromCurrencyCode);
-            if (sourceCurrency == null || sourceCurrency.ExchangeRate == 0)
+            if (sourceUsdRate <= 0 || targetUsdRate <= 0)
                 return 0;
 
-            if (string.Equals(toCurrencyCode, "USD", StringComparison.OrdinalIgnoreCase))
-                return 1 / sourceCurrency.ExchangeRate;
-
-            var crossTargetCurrency = _sycCurrencyExchangeRate.GetAll()
-                .FirstOrDefault(x => x.CurrencyCode == toCurrencyCode);
-            if (crossTargetCurrency == null)
-                return 0;
-
-            return crossTargetCurrency.ExchangeRate / sourceCurrency.ExchangeRate;
+            return sourceUsdRate / targetUsdRate;
         }
         //MMT33-3[End]
         //MMT30[Start]
