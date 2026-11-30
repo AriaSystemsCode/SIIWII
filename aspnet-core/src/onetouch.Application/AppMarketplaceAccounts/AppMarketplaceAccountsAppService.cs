@@ -1277,13 +1277,19 @@ namespace onetouch.AppMarketplaceAccounts
                     if (relatedContacts != null && relatedContacts.Count() > 0)
                         _appMarketplaceContactRepository.GetAll().Where(e => e.TenantId == null && e.AccountId == ret.Id).ForEach(z => z.SharingLevel = 4);
 
-                    if (ret.IsProfileData == true)
+                    var currentTenantAccount = _appContactRepository.GetAll()
+                            .FirstOrDefault(e => e.TenantId == AbpSession.TenantId 
+                            && e.IsProfileData && e.ParentId == null);
+                    if(currentTenantAccount!=null && currentTenantAccount.SSIN==SSIN) //(ret.IsProfileData == true)
                     {
                         //I40[Start]
                         var itemObjectId = await _helper.SystemTables.GetObjectListingId();
                         onetouchDbContext dbContext = CurrentUnitOfWork.GetDbContext<onetouchDbContext>();
                         dbContext.AppMarketplaceItems.Where(z => z.TenantOwner == ret.TenantOwner && z.ObjectId == itemObjectId && z.SharingLevel != 4)
                             .ForEach(z => z.SharingLevel = 4);
+                        dbContext.AppItems.Where(z => z.TenantId == AbpSession.TenantId && z.SharingLevel != 4)
+                            .ForEach(z => z.SharingLevel = 4);
+
                     }
                 }
                 //var marketplaceItems = await _appMarketplaceItemRepository.GetAll().Where(z => z.TenantOwner == AbpSession.TenantId && z.ObjectId == itemObjectId && z.SharingLevel !=4).ToListAsync();
