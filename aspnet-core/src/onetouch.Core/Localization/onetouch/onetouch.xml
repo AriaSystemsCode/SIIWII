@@ -3308,6 +3308,12 @@ Please select one of the available linesheet templates
 	
 	<text name="RemoveLinkedDataSourceConfirmation"
       >"Are you sure you want to remove the linked data source from &quot;{0}&quot; </text>
+
+
+
+	  	<text name="List">  List </text>
 	</texts>  
+
+
 </localizationDictionary>
 

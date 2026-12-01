@@ -25,13 +25,17 @@ import { TabMenuModule } from 'primeng/tabmenu';
 import { TreeModule } from 'primeng/tree';
 import { TreeTableModule } from 'primeng/treetable';
 import { DialogModule } from 'primeng/dialog';
+import { AccountRelationsComponent } from './components/account-relations/account-relations.component';
+import { OverlayPanelModule } from 'primeng/overlaypanel';
+import { DashboardModule } from '@app/main/dashboard/dashboard.module';
 
 
 @NgModule({
     declarations: [
         AccountsComponent,
         AccountsListFiltersComponent,
-        AccountCardComponent
+        AccountCardComponent,
+        AccountRelationsComponent
     ],
     imports: [
         CommonModule,
@@ -55,7 +59,9 @@ import { DialogModule } from 'primeng/dialog';
         CheckboxModule,
        BulkImportModule,
         FiltersSharedModule,
-        DialogModule
+        DialogModule,
+        OverlayPanelModule,
+        DashboardModule
     ],
     providers: [
         { provide: BsDatepickerConfig, useFactory: NgxBootstrapDatePickerConfigService.getDatepickerConfig },

@@ -6,6 +6,7 @@ export interface TemporarySpreadsheetPayload {
     sheetName: string;
     returnUrl: string;
     records: Record<string, any>[];
+    destinationDashboardId?: number;
 }
 
 @Injectable({ providedIn: 'root' })

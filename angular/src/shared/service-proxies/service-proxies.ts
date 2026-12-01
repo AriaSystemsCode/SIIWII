@@ -6591,12 +6591,13 @@ export class AppDashboardServiceProxy {
     /**
      * @param filter (optional) 
      * @param timeZoneValue (optional) 
+     * @param isDashboard (optional) 
      * @param sorting (optional) 
      * @param skipCount (optional) 
      * @param maxResultCount (optional) 
      * @return Success
      */
-    getAll(filter: string | null | undefined, sharingLevel: DashboardFilterType, timeZoneValue: string | null | undefined, sorting: string | null | undefined, skipCount: number | undefined, maxResultCount: number | undefined): Observable<PagedResultDtoOfGetDashboardForViewDto> {
+    getAll(filter: string | null | undefined, sharingLevel: DashboardFilterType, timeZoneValue: string | null | undefined, isDashboard: boolean | undefined, sorting: string | null | undefined, skipCount: number | undefined, maxResultCount: number | undefined): Observable<PagedResultDtoOfGetDashboardForViewDto> {
         let url_ = this.baseUrl + "/api/services/app/AppDashboard/GetAll?";
         if (filter !== undefined && filter !== null)
             url_ += "Filter=" + encodeURIComponent("" + filter) + "&";
@@ -6606,6 +6607,10 @@ export class AppDashboardServiceProxy {
             url_ += "SharingLevel=" + encodeURIComponent("" + sharingLevel) + "&";
         if (timeZoneValue !== undefined && timeZoneValue !== null)
             url_ += "TimeZoneValue=" + encodeURIComponent("" + timeZoneValue) + "&";
+        if (isDashboard === null)
+            throw new Error("The parameter 'isDashboard' cannot be null.");
+        else if (isDashboard !== undefined)
+            url_ += "IsDashboard=" + encodeURIComponent("" + isDashboard) + "&";
         if (sorting !== undefined && sorting !== null)
             url_ += "Sorting=" + encodeURIComponent("" + sorting) + "&";
         if (skipCount === null)
@@ -6664,14 +6669,19 @@ export class AppDashboardServiceProxy {
 
     /**
      * @param input (optional) 
+     * @param isdashboard (optional) 
      * @return Success
      */
-    getDashboardForView(input: number | undefined): Observable<GetDashboardForViewDto> {
+    getDashboardForView(input: number | undefined, isdashboard: boolean | undefined): Observable<GetDashboardForViewDto> {
         let url_ = this.baseUrl + "/api/services/app/AppDashboard/GetDashboardForView?";
         if (input === null)
             throw new Error("The parameter 'input' cannot be null.");
         else if (input !== undefined)
             url_ += "input=" + encodeURIComponent("" + input) + "&";
+        if (isdashboard === null)
+            throw new Error("The parameter 'isdashboard' cannot be null.");
+        else if (isdashboard !== undefined)
+            url_ += "isdashboard=" + encodeURIComponent("" + isdashboard) + "&";
         url_ = url_.replace(/[?&]$/, "");
 
         let options_ : any = {
@@ -6884,14 +6894,19 @@ export class AppDashboardServiceProxy {
 
     /**
      * @param dashboard (optional) 
+     * @param isDashboard (optional) 
      * @return Success
      */
-    deleteDashboard(dashboard: number | undefined): Observable<boolean> {
+    deleteDashboard(dashboard: number | undefined, isDashboard: boolean | undefined): Observable<boolean> {
         let url_ = this.baseUrl + "/api/services/app/AppDashboard/DeleteDashboard?";
         if (dashboard === null)
             throw new Error("The parameter 'dashboard' cannot be null.");
         else if (dashboard !== undefined)
             url_ += "dashboard=" + encodeURIComponent("" + dashboard) + "&";
+        if (isDashboard === null)
+            throw new Error("The parameter 'isDashboard' cannot be null.");
+        else if (isDashboard !== undefined)
+            url_ += "isDashboard=" + encodeURIComponent("" + isDashboard) + "&";
         url_ = url_.replace(/[?&]$/, "");
 
         let options_ : any = {
@@ -7004,14 +7019,19 @@ export class AppDashboardServiceProxy {
 
     /**
      * @param dashboardId (optional) 
+     * @param isDashboard (optional) 
      * @return Success
      */
-    makeDashboardPrivate(dashboardId: number | undefined): Observable<void> {
+    makeDashboardPrivate(dashboardId: number | undefined, isDashboard: boolean | undefined): Observable<void> {
         let url_ = this.baseUrl + "/api/services/app/AppDashboard/MakeDashboardPrivate?";
         if (dashboardId === null)
             throw new Error("The parameter 'dashboardId' cannot be null.");
         else if (dashboardId !== undefined)
             url_ += "dashboardId=" + encodeURIComponent("" + dashboardId) + "&";
+        if (isDashboard === null)
+            throw new Error("The parameter 'isDashboard' cannot be null.");
+        else if (isDashboard !== undefined)
+            url_ += "isDashboard=" + encodeURIComponent("" + isDashboard) + "&";
         url_ = url_.replace(/[?&]$/, "");
 
         let options_ : any = {
@@ -7108,15 +7128,20 @@ export class AppDashboardServiceProxy {
 
     /**
      * @param dashboardId (optional) 
+     * @param isDashboard (optional) 
      * @param body (optional) 
      * @return Success
      */
-    saveSpreadSheetJson(dashboardId: number | undefined, body: any | null | undefined): Observable<void> {
+    saveSpreadSheetJson(dashboardId: number | undefined, isDashboard: boolean | undefined, body: any | null | undefined): Observable<void> {
         let url_ = this.baseUrl + "/api/services/app/AppDashboard/SaveSpreadSheetJson?";
         if (dashboardId === null)
             throw new Error("The parameter 'dashboardId' cannot be null.");
         else if (dashboardId !== undefined)
             url_ += "dashboardId=" + encodeURIComponent("" + dashboardId) + "&";
+        if (isDashboard === null)
+            throw new Error("The parameter 'isDashboard' cannot be null.");
+        else if (isDashboard !== undefined)
+            url_ += "isDashboard=" + encodeURIComponent("" + isDashboard) + "&";
         url_ = url_.replace(/[?&]$/, "");
 
         const content_ = JSON.stringify(body);
@@ -61374,6 +61399,58 @@ export class SystemTablesServiceProxy {
     /**
      * @return Success
      */
+    getEntityObjectTypeSpreadsheet(): Observable<number> {
+        let url_ = this.baseUrl + "/api/services/app/SystemTables/GetEntityObjectTypeSpreadsheet";
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_ : any = {
+            observe: "response",
+            responseType: "blob",
+            headers: new HttpHeaders({
+                "Accept": "text/plain"
+            })
+        };
+
+        return this.http.request("get", url_, options_).pipe(_observableMergeMap((response_ : any) => {
+            return this.processGetEntityObjectTypeSpreadsheet(response_);
+        })).pipe(_observableCatch((response_: any) => {
+            if (response_ instanceof HttpResponseBase) {
+                try {
+                    return this.processGetEntityObjectTypeSpreadsheet(response_ as any);
+                } catch (e) {
+                    return _observableThrow(e) as any as Observable<number>;
+                }
+            } else
+                return _observableThrow(response_) as any as Observable<number>;
+        }));
+    }
+
+    protected processGetEntityObjectTypeSpreadsheet(response: HttpResponseBase): Observable<number> {
+        const status = response.status;
+        const responseBlob =
+            response instanceof HttpResponse ? response.body :
+            (response as any).error instanceof Blob ? (response as any).error : undefined;
+
+        let _headers: any = {}; if (response.headers) { for (let key of response.headers.keys()) { _headers[key] = response.headers.get(key); }}
+        if (status === 200) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result200: any = null;
+            let resultData200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+                result200 = resultData200 !== undefined ? resultData200 : <any>null;
+    
+            return _observableOf(result200);
+            }));
+        } else if (status !== 200 && status !== 204) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            }));
+        }
+        return _observableOf(null as any);
+    }
+
+    /**
+     * @return Success
+     */
     getObjectDashboardId(): Observable<number> {
         let url_ = this.baseUrl + "/api/services/app/SystemTables/GetObjectDashboardId";
         url_ = url_.replace(/[?&]$/, "");
@@ -78886,6 +78963,7 @@ export class CreateOrEditDashboard implements ICreateOrEditDashboard {
     id!: number;
     title!: string | undefined;
     description!: string | undefined;
+    isDashboard!: boolean;
 
     [key: string]: any;
 
@@ -78907,6 +78985,7 @@ export class CreateOrEditDashboard implements ICreateOrEditDashboard {
             this.id = _data["id"];
             this.title = _data["title"];
             this.description = _data["description"];
+            this.isDashboard = _data["isDashboard"];
         }
     }
 
@@ -78926,6 +79005,7 @@ export class CreateOrEditDashboard implements ICreateOrEditDashboard {
         data["id"] = this.id;
         data["title"] = this.title;
         data["description"] = this.description;
+        data["isDashboard"] = this.isDashboard;
         return data;
     }
 }
@@ -78934,6 +79014,7 @@ export interface ICreateOrEditDashboard {
     id: number;
     title: string | undefined;
     description: string | undefined;
+    isDashboard: boolean;
 
     [key: string]: any;
 }
@@ -79079,6 +79160,7 @@ export class ShareDashboardInfo implements IShareDashboardInfo {
     sharingLevel!: number;
     canEdit!: boolean;
     usersList!: ShareWithUser[] | undefined;
+    isDashboard!: boolean;
 
     [key: string]: any;
 
@@ -79105,6 +79187,7 @@ export class ShareDashboardInfo implements IShareDashboardInfo {
                 for (let item of _data["usersList"])
                     this.usersList!.push(ShareWithUser.fromJS(item));
             }
+            this.isDashboard = _data["isDashboard"];
         }
     }
 
@@ -79129,6 +79212,7 @@ export class ShareDashboardInfo implements IShareDashboardInfo {
             for (let item of this.usersList)
                 data["usersList"].push(item.toJSON());
         }
+        data["isDashboard"] = this.isDashboard;
         return data;
     }
 }
@@ -79138,6 +79222,7 @@ export interface IShareDashboardInfo {
     sharingLevel: number;
     canEdit: boolean;
     usersList: ShareWithUser[] | undefined;
+    isDashboard: boolean;
 
     [key: string]: any;
 }

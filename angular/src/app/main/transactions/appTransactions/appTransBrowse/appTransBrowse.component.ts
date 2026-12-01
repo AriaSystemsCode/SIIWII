@@ -5,9 +5,16 @@ import { Paginator } from 'primeng/paginator';
 import { SelectItem } from 'primeng/api';
 import { AbstractControl, FormBuilder, FormGroup } from '@angular/forms';
 import { appModuleAnimation } from '@shared/animations/routerTransition';
-import { finalize } from 'rxjs';
+import { finalize, firstValueFrom, Observable } from 'rxjs';
 import { TransactionInformationComponent } from '../../app-TransactionTabsInfo/Components/transaction-information-component/transaction-information.component';
 import { TransactionCartMode } from '../../enums/TransactionCartMode';
+import { TemporarySpreadsheetService } from '@app/main/dashboard/services/temporary-spreadsheet.service';
+import { Router } from '@angular/router';
+import * as moment from 'moment';
+import {
+    InsertInSpreadsheetDialogComponent
+} from '@app/main/dashboard/components/insert-in-spreadsheet-dialog/insert-in-spreadsheet-dialog.component';
+type RowKey = string | number;
 
 @Component({
     selector: 'appTransBrowse',
@@ -23,8 +30,8 @@ export class AppTransactionsBrowseComponent extends AppComponentBase implements 
     @ViewChild('dataTable', { static: true }) dataTable;
     @ViewChild('paginator', { static: true }) paginator: Paginator;
     @ViewChild('detailPaginator', { static: true }) detailPaginator: Paginator;
-    @ViewChild('dataDetailTable', { static: true }) dataDetailTable;
-
+    @ViewChild('dataDetailTable', { static: true }) dataDetailTable;    
+    @ViewChild('spreadsheetDialog') spreadsheetDialog!: InsertInSpreadsheetDialogComponent;
     filterForm: FormGroup;
     pageMainFilters;
     showMainFiltersOptions = true;
@@ -77,13 +84,23 @@ export class AppTransactionsBrowseComponent extends AppComponentBase implements 
     currentLang: string
     isArabic: boolean
 
+    private readonly selectedRows = new Map<RowKey, any>();
+
+    private readonly excludedRows = new Set<RowKey>();
+
+    allMatchingSelected = false;
+    isExporting = false;
+    private readonly EXPORT_BATCH_SIZE = 100;
+
     constructor(
         injector: Injector,
         private _appTransactionServiceProxy: AppTransactionServiceProxy,
         private _formBuilder: FormBuilder,
         private _sycEntityObjectTypesServiceProxy: SycEntityObjectTypesServiceProxy,
         private _sycEntityObjectStatusesAppService: SycEntityObjectStatusesServiceProxy,
-        private cdr: ChangeDetectorRef
+        private cdr: ChangeDetectorRef,
+        private router: Router,
+        private temporarySpreadsheetService: TemporarySpreadsheetService
     ) {
         super(injector);
         this.tenantRoleService.loadRoles();
@@ -106,13 +123,97 @@ export class AppTransactionsBrowseComponent extends AppComponentBase implements 
 
     }
 
-    // ───────────── Filters panel ─────────────
+    // ==================================================================
+    // selection
+    // ==================================================================
+
+    /** rows currently visible in the active tab */
+    get currentRows(): any[] {
+        return (this.showHeader
+            ? this.primengTableHelper.records
+            : this.variationDetails) ?? [];
+    }
+
+    /** total rows matching the active tab's filters (all pages) */
+    get matchingCount(): number {
+        return this.showHeader
+            ? this.primengTableHelper.totalRecordsCount ?? 0
+            : this.totalRecords;
+    }
+
+    get selectedCount(): number {
+        return this.allMatchingSelected
+            ? Math.max(0, this.matchingCount - this.excludedRows.size)
+            : this.selectedRows.size;
+    }
+
+    /**
+     * Header rows have a unique id. Detail (variation) rows may not,
+     * so fall back to a composite key.
+     */
+    private rowKey(row: any): RowKey {
+        return row?.id ?? `${row?.transactionType}|${row?.transactionNumber}|${row?.manufacturerCode}|${row?.name}`;
+    }
+
+    isRowChecked(row: any): boolean {
+        const key = this.rowKey(row);
+
+        return this.allMatchingSelected
+            ? !this.excludedRows.has(key)
+            : this.selectedRows.has(key);
+    }
+
+    setRowChecked(row: any, checked: boolean): void {
+        const key = this.rowKey(row);
+
+        if (this.allMatchingSelected) {
+            checked ? this.excludedRows.delete(key) : this.excludedRows.add(key);
+        } else {
+            checked ? this.selectedRows.set(key, row) : this.selectedRows.delete(key);
+        }
+    }
+
+    get allPageSelected(): boolean {
+        const rows = this.currentRows;
+        return rows.length > 0 && rows.every(r => this.isRowChecked(r));
+    }
+
+    get somePageSelected(): boolean {
+        const rows = this.currentRows;
+        return rows.some(r => this.isRowChecked(r)) && !rows.every(r => this.isRowChecked(r));
+    }
+
+    /** header checkbox: ticks / clears the rows of the current page only */
+    togglePage(checked: boolean): void {
+        this.currentRows.forEach(r => this.setRowChecked(r, checked));
+    }
+
+    selectAllRecords(): void {
+        this.clearSelection();
+        this.allMatchingSelected = this.matchingCount > 0;
+    }
+
+    clearSelection(): void {
+        this.selectedRows.clear();
+        this.excludedRows.clear();
+        this.allMatchingSelected = false;
+    }
+
+
     toggleFilters() {
         this.filtersPanelOpen = !this.filtersPanelOpen;
     }
 
-    /** called by the filter component whenever a filter value changes */
+    onMainFilterChange(): void {
+        this.clearSelection();
+        this.getAppTransactions();
+        this.getVariationDetail();
+    }
+
     onAdvancedFilterChange() {
+        // the result set changes, so the old selection is meaningless
+        this.clearSelection();
+
         if (this.showHeader) {
             this.getAppTransactions();
         } else if (this.showDetails) {
@@ -128,6 +229,7 @@ export class AppTransactionsBrowseComponent extends AppComponentBase implements 
 
     // ───────────── Tabs ─────────────
     showHeaderTab() {
+        this.clearSelection();
         this.showDetails = false;
         this.showHeader = true;
         this.filterText = '';
@@ -136,6 +238,7 @@ export class AppTransactionsBrowseComponent extends AppComponentBase implements 
     }
 
     showDetailsTab() {
+        this.clearSelection();
         this.showHeader = false;
         this.showDetails = true;
         this.filterText = '';
@@ -263,6 +366,7 @@ export class AppTransactionsBrowseComponent extends AppComponentBase implements 
         this.paginator.changePage(this.paginator.getPage());
     }
     resetList() {
+        this.clearSelection();
         this.sortField = undefined
         this.sortOrder = undefined
         this.initFilterForm()
@@ -387,6 +491,7 @@ export class AppTransactionsBrowseComponent extends AppComponentBase implements 
     onSearch(event: KeyboardEvent): void {
         event.preventDefault(); // Prevent form submission if inside a form
         event.stopPropagation(); // Prevent triggering other handlers
+        this.clearSelection();
         this.getAppTransactions();
         this.getVariationDetail();
     }
@@ -415,6 +520,159 @@ export class AppTransactionsBrowseComponent extends AppComponentBase implements 
             this.dataDetailTable.sortOrder = null;
             this.dataDetailTable._sort();
         }
+    }
+
+    // ==================================================================
+    // insert on spreadsheet
+    // ==================================================================
+  insertOnSpreadsheet(): void {
+    const count = this.selectedCount;
+
+    if (this.loading || this.isExporting || count === 0) {
+        return;
+    }
+
+    const isHeader = this.showHeader;
+    const selectAll = this.allMatchingSelected;
+    const expectedTotal = this.matchingCount;
+    const excluded = new Set(this.excludedRows);
+    const selectedRows = Array.from(this.selectedRows.values());
+
+    const defaultSheetName = isHeader
+        ? this.l('Transactions')
+        : this.l('TransactionDetails');
+
+    this.spreadsheetDialog.open(defaultSheetName, count, async () => {
+        const rows = [...selectedRows];
+
+        if (selectAll) {
+            for (let skip = 0; skip < expectedTotal;) {
+                const result = await firstValueFrom(
+                    isHeader
+                        ? this.requestHeaders(skip, this.EXPORT_BATCH_SIZE)
+                        : this.requestDetails(skip, this.EXPORT_BATCH_SIZE)
+                );
+
+                const page = result.items ?? [];
+
+                if (!page.length || result.totalCount !== expectedTotal) {
+                    throw new Error('Transaction results changed. Reapply the selection.');
+                }
+
+                rows.push(...page.filter(row => !excluded.has(this.rowKey(row))));
+                skip += page.length;
+            }
+        }
+
+        return rows.map(row => ({
+            ...(isHeader ? this.toHeaderRecord(row) : this.toDetailRecord(row)),
+            Id: this.rowKey(row)
+        }));
+    });
+}
+
+    private formatDate(value: any): string {
+        return value ? moment(value).format('L') : '';
+    }
+
+    private typeLabel(isSalesOrder: boolean): string {
+        return isSalesOrder ? this.l('SalesOrder') : this.l('PurchaseOrder');
+    }
+
+    /** Header tab – same columns, same order as the table */
+    private toHeaderRecord(row: any): Record<string, any> {
+        return {
+            [this.l('SellerName')]: row.sellerCompanyName ?? '',
+            [this.l('BuyerName')]: row.buyerCompanyName ?? '',
+            [this.l('TransactionType')]: row.entityObjectTypeCode
+                ? this.typeLabel(row.entityObjectTypeCode === 'SALESORDER')
+                : '',
+            [`${this.l('Transaction')}#`]: row.code ?? '',
+            [this.l('Status')]: row.entityObjectStatusCode ? this.l(row.entityObjectStatusCode) : '',
+            [this.l('DateCreated')]: this.formatDate(row.creationTime),
+            [this.l('CompleteDate')]: this.formatDate(row.completeDate),
+            [`${this.l('Reference')} #`]: row.reference ?? '',
+            [this.l('CreatorTenantName')]: row.creatorTenantName ?? '',
+            [this.l('TotalQuantity')]: row.totalQuantity ?? 0,
+            [this.l('TotalAmount')]: row.totalAmount ?? 0
+        };
+    }
+
+    /** Details tab – same columns, same order as the table */
+    private toDetailRecord(row: any): Record<string, any> {
+        return {
+            [this.l('TransactionType')]: this.typeLabel(row.transactionType === 0),
+            [`${this.l('Transaction')} #`]: row.transactionNumber ?? '',
+            // [this.l('Image')]: row.image ? `${this.attachmentBaseUrl}/${row.image}` : '',
+            [this.l('VariationCode')]: row.manufacturerCode ?? '',
+            [this.l('Name')]: row.name ?? '',
+            [this.l('Qty')]: row.qty ?? 0,
+            [this.l('Price')]: row.price ?? 0,
+            [this.l('Amount')]: row.amount ?? 0
+        };
+    }
+
+    private requestHeaders(
+        skipCount: number,
+        maxResultCount: number
+    ): Observable<{ items?: any[]; totalCount: number }> {
+        const filters = this.filterForm.value;
+
+        return this._appTransactionServiceProxy.getAll(
+            false,
+            0,
+            undefined,
+            filters.search,
+            filters.codeFilter,
+            undefined,
+            filters.mainFilterType?.id,
+            filters.minCreateDateFilter,
+            filters.maxCreateDateFilter,
+            filters.minCompleteDateFilter,
+            filters.maxCompleteDateFilter,
+            filters.sellerNameFilter,
+            undefined,
+            filters.buyerNameFilter,
+            undefined,
+            filters.statusFilter ?? undefined,
+            false,
+            undefined,
+            undefined,
+            filters.referenceNumberFilter,
+            this.primengTableHelper.getSorting(this.dataTable),
+            skipCount,
+            maxResultCount
+        );
+    }
+
+    private requestDetails(
+        skipCount: number,
+        maxResultCount: number
+    ): Observable<{ items?: any[]; totalCount: number }> {
+        const filters = this.filterForm.value;
+        const typeId = filters.mainFilterType?.id;
+
+        const transactionType = typeId == null
+            ? undefined
+            : typeId === 723 ? 0 : 1;
+
+        const sorting = this.sortField
+            ? `${this.sortField} ${this.sortOrder === 1 ? 'ASC' : 'DESC'}`
+            : null;
+
+        return this._appTransactionServiceProxy.getllTransactionVariationsDetail(
+            filters.variationCodeFilter,
+            transactionType,
+            filters.search,
+            filters.transactionNumberFilter,
+            filters.minPrice,
+            filters.maxPrice,
+            filters.minAmount,
+            filters.maxAmount,
+            sorting,
+            skipCount,
+            maxResultCount
+        );
     }
 
 

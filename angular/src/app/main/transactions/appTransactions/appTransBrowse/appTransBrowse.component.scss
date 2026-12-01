@@ -200,9 +200,9 @@
     height: 48px;
 }
 
-.kt-form {
-    border-bottom: solid 2px #e5e2e2;
-}
+// .kt-form {
+//     border-bottom: solid 2px #e5e2e2;
+// }
 
 
 .rtl-autoC {
@@ -402,4 +402,107 @@
     .filter-side {
         animation: none !important;
     }
+}
+
+
+/* ---------- selection bar (shown only when something is selected) ---------- */
+.selection-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  padding: 10px 16px;
+  margin-bottom: 8px;
+  background: rgba(74, 13, 74, 0.06);
+  border: 1px solid rgba(74, 13, 74, 0.2);
+  border-radius: 8px;
+}
+
+.selection-count {
+  font-size: 14px;
+  font-weight: 700;
+  color: #4A0D4A;
+}
+
+.selection-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.selection-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 16px;
+  border-radius: 6px;
+  font-size: 14px;
+  font-weight: 700;
+  transition: background-color 0.15s ease;
+
+  &:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+
+  &--primary {
+    background: #4A0D4A;
+    border: 0;
+    color: #fff;
+
+    &:hover:not(:disabled) {
+      background: #3a0a3a;
+      color: #fff;
+    }
+  }
+
+  &--ghost {
+    background: #fff;
+    border: 1px solid #EEEEEE;
+    color: #4A0D4A;
+
+    &:hover:not(:disabled) {
+      background: rgba(74, 13, 74, 0.08);
+    }
+  }
+}
+
+/* ---------- "select all N records" banner ---------- */
+.select-all-banner {
+  padding: 8px 12px;
+  margin-bottom: 8px;
+  text-align: center;
+  font-size: 13px;
+  color: #1B101B;
+  background: #FBFBFB;
+  border: 1px solid #EEEEEE;
+  border-radius: 8px;
+
+  a {
+    margin-inline-start: 6px;
+    font-weight: 700;
+    color: #4A0D4A;
+    text-decoration: underline;
+    cursor: pointer;
+  }
+}
+
+/* ---------- checkbox column ---------- */
+.transaction-select-col {
+  width: 70px;
+  text-align: center;
+
+  input {
+    width: 16px;
+    height: 16px;
+    accent-color: #4a0d4a;
+    cursor: pointer;
+  }
+}
+
+::ng-deep .p-datatable .p-datatable-tbody > tr.row-selected {
+  background: rgba(74, 13, 74, 0.07) !important;
 }

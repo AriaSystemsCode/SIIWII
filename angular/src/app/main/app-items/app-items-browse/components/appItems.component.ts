@@ -47,6 +47,9 @@ import { firstValueFrom } from 'rxjs';
 import {
     TemporarySpreadsheetService
 } from '../../../dashboard/services/temporary-spreadsheet.service';
+import {
+    InsertInSpreadsheetDialogComponent
+} from '@app/main/dashboard/components/insert-in-spreadsheet-dialog/insert-in-spreadsheet-dialog.component';
 type AppItemsViewMode = 'grid' | 'list' | 'table';
 @Component({
     selector: "app-app-items",
@@ -59,6 +62,7 @@ export class AppItemsComponent extends AppComponentBase {
     @Output() eventTriggered :EventEmitter<ActionsMenuEventEmitter<AppItemBrowseEvents>> = new EventEmitter<ActionsMenuEventEmitter<AppItemBrowseEvents>>()
 
     // singleItemPerRowMode: boolean = false;
+    @ViewChild('spreadsheetDialog') spreadsheetDialog!: InsertInSpreadsheetDialogComponent;
     @ViewChild("entityTypeHistoryModal", { static: true })  entityTypeHistoryModal: EntityTypeHistoryModalComponent;
 
     @ViewChild("dataTable", { static: true }) dataTable: Table;
@@ -751,147 +755,91 @@ toggleSideFilters(): void {
     this.showSideFilters = !this.showSideFilters;
 }
 
-async openSelectedInSpreadsheet(): Promise<void> {
-
+openSelectedInSpreadsheet(): void {
     if (this.openingSpreadsheet) {
         return;
     }
 
-    const totalSelected =
-        this.multiSelectionInfo?.totalCount || 0;
-
-    const selectionKey =
-        this.multiSelectionInfo?.sessionSelectionKey;
+    const totalSelected = this.multiSelectionInfo?.totalCount ?? 0;
+    const selectionKey = this.multiSelectionInfo?.sessionSelectionKey;
 
     if (!totalSelected || !selectionKey) {
         this.notify.warn('Please select products first.');
         return;
     }
 
-    this.openingSpreadsheet = true;
+    const filters = GetAllAppItemsInput.fromJS(this.filterBody.toJSON());
+    filters.selectorKey = selectionKey;
+    filters.selectorOnly = true;
 
-    try {
+    this.spreadsheetDialog.open(
+        this.l('Products'),
+        totalSelected,
+        async () => {
+            const batchSize = 500;
+            let skipCount = 0;
+            const selectedProducts = new Map<number, GetAppItemForViewDto>();
 
-        const selectedRecords: GetAppItemForViewDto[] = [];
+            while (skipCount < totalSelected) {
+                const result = await firstValueFrom(
+                    this._appItemsServiceProxy.getAll(
+                        filters.tenantId,
+                        filters.appItemListId,
+                        true,
+                        filters.filter,
+                        filters.filterType,
+                        filters.lastKey,
+                        selectionKey,
+                        filters.priceListId,
+                        filters.arrtibuteFilters,
+                        filters.classificationFilters,
+                        filters.categoryFilters,
+                        filters.filterSizeScale,
+                        filters.departmentFilters,
+                        filters.entityObjectTypeId,
+                        filters.minimumPrice,
+                        filters.maximumPrice,
+                        filters.itemType,
+                        filters.listingStatus,
+                        filters.publishStatus,
+                        filters.visibilityStatus,
+                        filters.sorting,
+                        skipCount,
+                        batchSize
+                    )
+                );
 
-        const batchSize = 500;
-        let skipCount = 0;
+                const batch = result?.items ?? [];
 
-        // Copy the same filters used by the Browse.
-        const filters = GetAllAppItemsInput.fromJS(
-            this.filterBody.toJSON()
-        );
-
-        filters.selectorKey = selectionKey;
-        filters.selectorOnly = true;
-
-        while (skipCount < totalSelected) {
-
-            const result = await firstValueFrom(
-                this._appItemsServiceProxy.getAll(
-                    filters.tenantId,
-                    filters.appItemListId,
-                    true,
-                    filters.filter,
-                    filters.filterType,
-                    filters.lastKey,
-                    selectionKey,
-                    filters.priceListId,
-                    filters.arrtibuteFilters,
-                    filters.classificationFilters,
-                    filters.categoryFilters,
-                    filters.filterSizeScale,
-                    filters.departmentFilters,
-                    filters.entityObjectTypeId,
-                    filters.minimumPrice,
-                    filters.maximumPrice,
-                    filters.itemType,
-                    filters.listingStatus,
-                    filters.publishStatus,
-                    filters.visibilityStatus,
-                    filters.sorting,
-                    skipCount,
-                    batchSize
-                )
-            );
-
-            const batch = result?.items || [];
-
-            if (!batch.length) {
-                break;
-            }
-
-            selectedRecords.push(...batch);
-
-            skipCount += batch.length;
-        }
-
-        // Remove duplicates.
-        const uniqueRecords = Array.from(
-            new Map(
-                selectedRecords.map(item => [
-                    item.appItem.id,
-                    item
-                ])
-            ).values()
-        );
-
-        if (uniqueRecords.length !== totalSelected) {
-            throw new Error(
-                `Expected ${totalSelected} selected records, ` +
-                `received ${uniqueRecords.length}.`
-            );
-        }
-
-        const records = uniqueRecords.map(item => ({
-            Id: item.appItem.id,
-            Code: item.appItem.code || '',
-            Name: item.appItem.name || '',
-            Price: item.appItem.price ?? 0,
-            Categories:
-                (item.entityObjectCategoryNames || []).join(', '),
-            Classifications:
-                (item.entityClassificationNames || []).join(', '),
-            SharingLevel: item.appItem.sharingLevel || ''
-        }));
-
-        // Transfer the records to the existing
-        // spreadsheet component.
-        this.temporarySpreadsheetService.set({
-            title: 'Selected Products',
-            sheetName: 'Products',
-            returnUrl: this._router.url,
-            records
-        });
-
-        // Open the existing spreadsheet in temporary mode.
-        const navigated = await this._router.navigate(
-            ['/app/main/dashboards/dashboard-edit'],
-            {
-                queryParams: {
-                    mode: 'temporary'
+                if (!batch.length) {
+                    break;
                 }
+
+                for (const item of batch) {
+                    selectedProducts.set(item.appItem.id, item);
+                }
+
+                skipCount += batch.length;
             }
-        );
 
-        if (!navigated) {
-            this.temporarySpreadsheetService.clear();
+            if (selectedProducts.size !== totalSelected) {
+                throw new Error(
+                    `Expected ${totalSelected} selected products, ` +
+                    `received ${selectedProducts.size}.`
+                );
+            }
+
+            return Array.from(selectedProducts.values(), item => ({
+                Id: item.appItem.id,
+                Code: item.appItem.code ?? '',
+                Name: item.appItem.name ?? '',
+                Price: item.appItem.price ?? 0,
+                Categories: (item.entityObjectCategoryNames ?? []).join(', '),
+                Classifications: (item.entityClassificationNames ?? []).join(', '),
+                SharingLevel: item.appItem.sharingLevel ?? ''
+            }));
         }
-
-    } catch (error) {
-
-        console.error(
-            '[Open Selected In Spreadsheet]',
-            error
-        );
-
-        this.notify.error(
-            'Unable to open selected products in spreadsheet.'
-        );
-
-    } finally {
-        this.openingSpreadsheet = false;
-    }
+    );
 }
 
 }

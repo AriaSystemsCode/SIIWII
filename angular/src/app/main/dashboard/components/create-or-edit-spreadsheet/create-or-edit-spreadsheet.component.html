@@ -18,14 +18,36 @@
 
     <!-- ================= HEADER ================= -->
     <div class="d-flex align-items-center justify-content-between px-3 pt-3 pb-2">
-        <div class="mx-3 d-flex align-items-center">
+        <!-- <div class="mx-3 d-flex align-items-center">
             <h3 class="mb-0">{{ 'Spreadsheet' | localize }}</h3>
 
             <h5 *ngIf="dashboardId" class="text-muted mx-2 mb-0">
                 #{{ dashboardTtle }}
             </h5>
-        </div>
+        </div> -->
 
+
+        <div class="workbook-heading mx-3">
+<input
+    *ngIf="dashboardId && !isDashboardWorkbook; else workbookHeading"
+    type="text"
+    class="spreadsheet-title-input"
+    [ngModel]="workbookTitleDraft"
+    (ngModelChange)="workbookTitleDraft = $event; queueWorkbookTitleSave()"
+    [ngModelOptions]="{ standalone: true }"
+    [attr.aria-label]="'Title' | localize"
+    [attr.aria-busy]="savingWorkbookTitle"
+    maxlength="50"
+    [readonly]="spreadsheetLoading"
+    (blur)="saveWorkbookTitle()"
+    (keydown.enter)="$event.preventDefault(); saveWorkbookTitle()" />
+
+    <ng-template #workbookHeading>
+        <h3 class="mb-0">
+            {{ (dashboardTtle || temporaryTitle) || ('Spreadsheet' | localize) }}
+        </h3>
+    </ng-template>
+</div>
         <div class="d-flex align-items-center">
                 <button
         *ngIf="isTemporaryMode"

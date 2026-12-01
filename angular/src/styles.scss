@@ -743,3 +743,35 @@ body .modal.show .modal-dialog.modalCenter.upload-modal .modal-content.upload-mo
 [dir="rtl"] .p-datatable th {
     text-align: right !important;
 }
+
+
+
+.p-overlaypanel.account-table-tags-popup {
+    min-width: 190px;
+    max-width: 280px;
+    border: 1px solid #eee;
+    border-radius: 14px;
+    background: #fff;
+    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.12);
+
+    &::before,
+    &::after {
+        display: none;
+    }
+
+    .p-overlaypanel-content {
+        display: grid;
+        gap: 6px;
+        padding: 12px;
+    }
+
+    .account-table-tags-popup-item {
+        padding: 8px 10px;
+        border: 1px solid #eee;
+        border-radius: 10px;
+        background: #f7f7f7;
+        color: #303030;
+        font-weight: 600;
+        overflow-wrap: anywhere;
+    }
+}

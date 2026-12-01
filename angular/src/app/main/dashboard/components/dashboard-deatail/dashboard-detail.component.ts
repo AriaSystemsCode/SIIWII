@@ -181,7 +181,7 @@ dashboardNotFound = false;
     this.saved = null;
 
     this.appDashboardService
-        .getDashboardForView(this.dashboardId)
+        .getDashboardForView(this.dashboardId,true)
         .subscribe({
             next: (result: any) => {
                 try {
@@ -460,6 +460,7 @@ dashboardNotFound = false;
             await firstValueFrom(
                 this.appDashboardService.saveSpreadSheetJson(
                     this.dashboardId,
+                    true,
                     {
                         ...refreshed,
                         recordCount

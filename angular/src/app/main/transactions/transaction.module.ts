@@ -67,6 +67,7 @@ import { ViewBuyerSellerContactInfoComponent } from './app-TransactionTabsInfo/C
 import { CreateOrEditSalesRepInfoComponent } from './app-TransactionTabsInfo/Components/salesRep-info/create-or-edit-salesRep-info/create-or-edit-sales-rep-info.component';
 import { ViewSalesRepInfoComponent } from './app-TransactionTabsInfo/Components/salesRep-info/view-salesRep-info/view-sales-rep-info.component';
 import { TransactionsFilterComponent } from './appTransactions/transactions-filter/transactions-filter.component';
+import { DashboardModule } from '../dashboard/dashboard.module';
 
 @NgModule({
     declarations: [
@@ -147,8 +148,8 @@ import { TransactionsFilterComponent } from './appTransactions/transactions-filt
         SharedDynamicInputsModule,
         InteractionsModule,
         NotesModule,
-
-        
+        DashboardModule
+    
 
     ],
     exports: [
