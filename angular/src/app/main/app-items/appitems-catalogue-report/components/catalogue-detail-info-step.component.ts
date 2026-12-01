@@ -5,6 +5,7 @@ import { GetAccountForDropdownDto, LookupLabelDto, LookupLabelWithAttachmentDto 
 import { AppEntitiesServiceProxy } from '@shared/service-proxies/service-proxies';
 import { AppConsts } from '@shared/AppConsts';
 import { AppComponentBase } from '@shared/common/app-component-base';
+import { AttachmentUrlHelper } from '@shared/helpers/AttachmentUrlHelper';
 
 @Component({
   selector: 'app-catalogue-detail-info-step',
@@ -143,7 +144,7 @@ export class CatalogueDetailInfoStepComponent extends AppComponentBase implement
       return;
     }
 
-    const imageUrl = this.attachmentBaseUrl + "/" + background.attachmentName;
+    const imageUrl = AttachmentUrlHelper.getUrl(this.attachmentBaseUrl, background.attachmentName);
     this.bgImgSrc = imageUrl;
     this.printInfoParam.BKGround = imageUrl;
   }
