@@ -2591,7 +2591,7 @@ namespace onetouch.AppSiiwiiTransaction
                 }
                 //log[Start]
                 var statusCode = await _helper.SystemTables.GetEntityObjectStatusReadyToSendEntityLog();
-                var notSentTransactions = _appEntityLogRepository.GetAll().AsNoTracking().Where(z => z.TenantId == AbpSession.TenantId &&
+                var notSentTransactions = _appEntityLogRepository.GetAll().Where(z => z.TenantId == AbpSession.TenantId &&
                 z.EntityObjectTypeId == input.EntityTypeIdFilter && z.EntityObjectStatusId == statusCode);
                 var idList = new List<string>();
                 if (!string.IsNullOrEmpty(input.At_Id))
@@ -2662,12 +2662,23 @@ namespace onetouch.AppSiiwiiTransaction
                 //     var pagedAndFilteredAppTransactionsRes2 = pagedAndFilteredAppTransactionsRes.Join(_appContactRepository.GetAll().Where(s => s.TenantId == AbpSession.TenantId),
                 //   x => x.trans.BuyerCompanySSIN.Trim(), sa => sa.SSIN.Trim(), (s, sa) => new { trans = s, buyerCode = sa.Code });
                 var items = await pagedAndFilteredAppTransactionsRes.ToListAsync();
-                var totalCount = items.DistinctBy(e => e.Trans).Count();
-                var objList = items.DistinctBy(e => e.Trans).ToList();
+                var totalCount = items.DistinctBy(e => e.Trans.Id).Count();
+                var objList = items.DistinctBy(e => e.Trans.Id).ToList();
                 var statusSentCode = await _helper.SystemTables.GetEntityObjectStatusSentEntityLog();
-                objList.ForEach(a => a.Log.EntityObjectStatusId = statusSentCode);
-                objList.ForEach(a => a.Log.EntityObjectStatusCode = "Sent");
-                objList.ForEach(a => a.Log.SentDate = DateTime.Now);
+                foreach (var trn in objList)
+                {
+                    trn.Log.EntityObjectStatusId = statusSentCode;
+                    trn.Log.EntityObjectStatusCode = "Sent";
+                    trn.Log.SentDate = DateTime.Now;
+                    await _appEntityLogRepository.UpdateAsync(trn.Log);
+                }
+                //objList.ForEach(a => a.Log.EntityObjectStatusId = statusSentCode);
+                //objList.ForEach(a => a.Log.EntityObjectStatusCode = "Sent");
+                //objList.ForEach(a => a.Log.SentDate = DateTime.Now);
+                //var con = CurrentUnitOfWork.GetDbContext<onetouchDbContext>(null, null);
+                //    UnitOfWorkManager.Current.GetDbContext<onetouchDbContext>(null, null);
+                //con.ChangeTracker.Clear();
+                await CurrentUnitOfWork.SaveChangesAsync();
                 // remove parent items from export based on parameter [Begin]
                 if (input.hasParentItems == false)
                 {
