@@ -452,7 +452,7 @@ namespace onetouch.AppDashboards
             return dashboard;
         }
         [AbpAuthorize(AppPermissions.Pages_Dashboards_CreateOrEdit)]
-        public async Task<bool> CreateOrEdit(CreateOrEditDashboard input)
+        public async Task<long> CreateOrEdit(CreateOrEditDashboard input)
         {
             if (input.Id == 0)
             {
@@ -473,11 +473,14 @@ namespace onetouch.AppDashboards
                 var entityId = await _appEntitiesAppService.SaveEntity(entity);
                 await CurrentUnitOfWork.SaveChangesAsync();
                 await UpdateViewDate(entityId);
+                return entityId;
 
             }
             else
             {
-                var dashboardObjectTypeId = await _helper.SystemTables.GetEntityObjectTypeDashboard();
+                var dashboardObjectTypeId = input.IsDashboard ?
+                    await _helper.SystemTables.GetEntityObjectTypeDashboard() :
+                    await _helper.SystemTables.GetEntityObjectTypeSpreadsheet();//await _helper.SystemTables.GetEntityObjectTypeDashboard();
                 var dashboardObj = await _appEntityRepository.GetAll()
                     .Include(z=>z.EntityAttachments).ThenInclude(z=>z.AttachmentFk)
                     .Where(z => z.EntityObjectTypeId == dashboardObjectTypeId
@@ -492,8 +495,9 @@ namespace onetouch.AppDashboards
                     await CurrentUnitOfWork.SaveChangesAsync();
                     await UpdateViewDate(entityId);
                 }
+                return input.Id;
             }
-            return true;
+            //return true;
 
 
 
