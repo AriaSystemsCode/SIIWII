@@ -1285,9 +1285,9 @@ namespace onetouch.AppMarketplaceAccounts
                         //I40[Start]
                         var itemObjectId = await _helper.SystemTables.GetObjectListingId();
                         onetouchDbContext dbContext = CurrentUnitOfWork.GetDbContext<onetouchDbContext>();
-                        dbContext.AppMarketplaceItems.Where(z => z.TenantOwner == ret.TenantOwner && z.ObjectId == itemObjectId && z.SharingLevel != 4)
+                        dbContext.AppMarketplaceItems.Where(z => z.TenantOwner == ret.TenantOwner && z.ObjectId == itemObjectId && (z.SharingLevel == 1 || z.SharingLevel == 2))
                             .ForEach(z => z.SharingLevel = 4);
-                        dbContext.AppItems.Where(z => z.TenantId == AbpSession.TenantId && z.SharingLevel != 4)
+                        dbContext.AppItems.Where(z => z.TenantId == AbpSession.TenantId && (z.SharingLevel == 1 || z.SharingLevel == 2))
                             .ForEach(z => z.SharingLevel = 4);
 
                     }
