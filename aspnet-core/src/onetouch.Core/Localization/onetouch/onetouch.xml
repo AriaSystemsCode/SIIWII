@@ -3312,6 +3312,7 @@ Please select one of the available linesheet templates
 
 
 	  	<text name="List">  List </text>
+	  	<text name="InsertInSpreadsheet">  Insert In Spreadsheet </text>
 	</texts>  
 
 
