@@ -196,33 +196,31 @@ private async loadDestinationOptions(tab: DestinationTab): Promise<void> {
         const title = destination?.title ?? 'Untitled spreadsheet';
         let destinationDashboardId = destination?.dashboardId;
 
-        if (createBlank) {
-            if (this.createdSpreadsheetId === null) {
-               const created = await firstValueFrom(
-    this.dashboardService.createOrEdit(
-        CreateOrEditDashboard.fromJS({
-            title: 'Untitled spreadsheet',
-            isDashboard: false
-        })
-    )
-);
+    if (createBlank) {
+    if (this.createdSpreadsheetId === null) {
+        const created: unknown = await firstValueFrom(
+            this.dashboardService.createOrEdit(
+                CreateOrEditDashboard.fromJS({
+                    title,
+                    isDashboard: false
+                })
+            )
+        );
 
-if (!created) {
-    throw new Error('Unable to create spreadsheet.');
-}
-                // Match this to the create response in your generated proxy.
-                const response = created as unknown as number | { id: number } | null;
-                const id = typeof response === 'number' ? response : response?.id;
+       
+        const id = typeof created === 'object' && created !== null && 'result' in created
+            ? (created as { result: unknown }).result
+            : created;
 
-                if (typeof id !== 'number' || !Number.isInteger(id) || id <= 0) {
-                    throw new Error('Create spreadsheet did not return a valid ID.');
-                }
-
-                this.createdSpreadsheetId = id;
-            }
-
-            destinationDashboardId = this.createdSpreadsheetId;
+        if (typeof id !== 'number' || !Number.isInteger(id) || id <= 0) {
+            throw new Error('Create spreadsheet did not return a valid ID.');
         }
+
+        this.createdSpreadsheetId = id;
+    }
+
+    destinationDashboardId = this.createdSpreadsheetId;
+}
 
         if (!destinationDashboardId) {
             throw new Error('Missing spreadsheet destination.');

@@ -6732,7 +6732,7 @@ export class AppDashboardServiceProxy {
      * @param body (optional) 
      * @return Success
      */
-    createOrEdit(body: CreateOrEditDashboard | undefined): Observable<boolean> {
+    createOrEdit(body: CreateOrEditDashboard | undefined): Observable<number> {
         let url_ = this.baseUrl + "/api/services/app/AppDashboard/CreateOrEdit";
         url_ = url_.replace(/[?&]$/, "");
 
@@ -6755,14 +6755,14 @@ export class AppDashboardServiceProxy {
                 try {
                     return this.processCreateOrEdit(response_ as any);
                 } catch (e) {
-                    return _observableThrow(e) as any as Observable<boolean>;
+                    return _observableThrow(e) as any as Observable<number>;
                 }
             } else
-                return _observableThrow(response_) as any as Observable<boolean>;
+                return _observableThrow(response_) as any as Observable<number>;
         }));
     }
 
-    protected processCreateOrEdit(response: HttpResponseBase): Observable<boolean> {
+    protected processCreateOrEdit(response: HttpResponseBase): Observable<number> {
         const status = response.status;
         const responseBlob =
             response instanceof HttpResponse ? response.body :
@@ -98958,6 +98958,7 @@ export class GetAllAppTransactionsForViewDto implements IGetAllAppTransactionsFo
     eomDays!: number;
     eom!: boolean;
     netDueDays!: number;
+    orderConfirmationFileUrl!: string | undefined;
     charges!: ChargesDto[] | undefined;
     lastRecord!: boolean;
     firstRecord!: boolean;
@@ -99080,6 +99081,7 @@ export class GetAllAppTransactionsForViewDto implements IGetAllAppTransactionsFo
             this.eomDays = _data["eomDays"];
             this.eom = _data["eom"];
             this.netDueDays = _data["netDueDays"];
+            this.orderConfirmationFileUrl = _data["orderConfirmationFileUrl"];
             if (Array.isArray(_data["charges"])) {
                 this.charges = [] as any;
                 for (let item of _data["charges"])
@@ -99256,6 +99258,7 @@ export class GetAllAppTransactionsForViewDto implements IGetAllAppTransactionsFo
         data["eomDays"] = this.eomDays;
         data["eom"] = this.eom;
         data["netDueDays"] = this.netDueDays;
+        data["orderConfirmationFileUrl"] = this.orderConfirmationFileUrl;
         if (Array.isArray(this.charges)) {
             data["charges"] = [];
             for (let item of this.charges)
@@ -99421,6 +99424,7 @@ export interface IGetAllAppTransactionsForViewDto {
     eomDays: number;
     eom: boolean;
     netDueDays: number;
+    orderConfirmationFileUrl: string | undefined;
     charges: ChargesDto[] | undefined;
     lastRecord: boolean;
     firstRecord: boolean;

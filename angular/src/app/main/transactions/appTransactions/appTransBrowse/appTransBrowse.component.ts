@@ -1,15 +1,15 @@
-﻿import { ChangeDetectorRef, Component, Injector, OnInit, ViewChild } from '@angular/core';
-import { AppTransactionServiceProxy, SycEntityObjectStatusesServiceProxy, SycEntityObjectTypesServiceProxy } from '@shared/service-proxies/service-proxies';
+﻿import { ChangeDetectorRef, Component, Injector, OnDestroy, OnInit, ViewChild } from '@angular/core';
+import { AppItemsServiceProxy, AppTransactionServiceProxy, SycEntityObjectStatusesServiceProxy, SycEntityObjectTypesServiceProxy } from '@shared/service-proxies/service-proxies';
 import { AppComponentBase } from '@shared/common/app-component-base';
 import { Paginator } from 'primeng/paginator';
 import { SelectItem } from 'primeng/api';
 import { AbstractControl, FormBuilder, FormGroup } from '@angular/forms';
 import { appModuleAnimation } from '@shared/animations/routerTransition';
-import { finalize, firstValueFrom, Observable } from 'rxjs';
+import { catchError, finalize, firstValueFrom, from, map, mergeMap, Observable, of, Subscription } from 'rxjs';
+import { AppConsts } from '@shared/AppConsts';
+import * as pdfjsLib from 'pdfjs-dist/legacy/build/pdf';
 import { TransactionInformationComponent } from '../../app-TransactionTabsInfo/Components/transaction-information-component/transaction-information.component';
 import { TransactionCartMode } from '../../enums/TransactionCartMode';
-import { TemporarySpreadsheetService } from '@app/main/dashboard/services/temporary-spreadsheet.service';
-import { Router } from '@angular/router';
 import * as moment from 'moment';
 import {
     InsertInSpreadsheetDialogComponent
@@ -24,7 +24,7 @@ type RowKey = string | number;
 
 })
 
-export class AppTransactionsBrowseComponent extends AppComponentBase implements OnInit {
+export class AppTransactionsBrowseComponent extends AppComponentBase implements OnInit, OnDestroy {
 
     @ViewChild("shoppingCartModal", { static: true }) shoppingCartModal: TransactionInformationComponent;
     @ViewChild('dataTable', { static: true }) dataTable;
@@ -84,6 +84,11 @@ export class AppTransactionsBrowseComponent extends AppComponentBase implements 
     currentLang: string
     isArabic: boolean
 
+    headerViewMode: 'table' | 'cards' = 'table';
+    transactionPdfUrls = new Map<RowKey, string>();
+    transactionPdfPreviews = new Map<string, string | null>();
+    private pdfPreviewSubscription?: Subscription;
+
     private readonly selectedRows = new Map<RowKey, any>();
 
     private readonly excludedRows = new Set<RowKey>();
@@ -92,6 +97,7 @@ export class AppTransactionsBrowseComponent extends AppComponentBase implements 
     isExporting = false;
     private readonly EXPORT_BATCH_SIZE = 100;
 
+
     constructor(
         injector: Injector,
         private _appTransactionServiceProxy: AppTransactionServiceProxy,
@@ -99,8 +105,7 @@ export class AppTransactionsBrowseComponent extends AppComponentBase implements 
         private _sycEntityObjectTypesServiceProxy: SycEntityObjectTypesServiceProxy,
         private _sycEntityObjectStatusesAppService: SycEntityObjectStatusesServiceProxy,
         private cdr: ChangeDetectorRef,
-        private router: Router,
-        private temporarySpreadsheetService: TemporarySpreadsheetService
+        private appItemsService: AppItemsServiceProxy
     ) {
         super(injector);
         this.tenantRoleService.loadRoles();
@@ -122,6 +127,40 @@ export class AppTransactionsBrowseComponent extends AppComponentBase implements 
         this.initFilterForm();
 
     }
+
+    readonly cardPageSizeOptions = [12, 24, 36, 48, 60];
+
+headerFirst = 0;
+cardPageSize = 12;
+tablePageSize = 10;
+
+get headerPageSize(): number {
+    return this.headerViewMode === 'cards'
+        ? this.cardPageSize
+        : (this.tablePageSize ?? this.primengTableHelper.defaultRecordsCountPerPage);
+}
+
+
+get tablePageSizeOptions(): number[] {
+    return [
+        10,
+        ...this.primengTableHelper.predefinedRecordsCountPerPage
+            .filter(size => size > 10)
+    ];
+}
+onHeaderPageChange(event: { first: number; rows: number }): void {
+    const pageSizeChanged = event.rows !== this.headerPageSize;
+
+    if (this.headerViewMode === 'cards') {
+        this.cardPageSize = event.rows;
+    } else {
+        this.tablePageSize = event.rows;
+    }
+
+    this.getAppTransactions({
+        first: pageSizeChanged ? 0 : event.first
+    });
+}
 
     // ==================================================================
     // selection
@@ -240,6 +279,7 @@ export class AppTransactionsBrowseComponent extends AppComponentBase implements 
     showDetailsTab() {
         this.clearSelection();
         this.showHeader = false;
+        this.loadTransactionPdfPreviews();
         this.showDetails = true;
         this.filterText = '';
         this.initFilterForm();
@@ -311,16 +351,23 @@ export class AppTransactionsBrowseComponent extends AppComponentBase implements 
 
     getAppTransactions(event?: { first?: number, page?: number, pageCount?: number, rows?: number }) {
 
-        if (this.primengTableHelper.shouldResetPaging(event)) {
-            this.paginator.totalRecords = this.primengTableHelper.totalRecordsCount > 0 ? this.primengTableHelper.totalRecordsCount : 10;
-            this.paginator.changePage(0);
-            return;
-        }
+        // if (this.primengTableHelper.shouldResetPaging(event)) {
+        //     this.paginator.totalRecords = this.primengTableHelper.totalRecordsCount > 0 ? this.primengTableHelper.totalRecordsCount : 10;
+        //     this.paginator.changePage(0);
+        //     return;
+        // }
 
-        this.primengTableHelper.showLoadingIndicator();
-        this.paginator.rows = event.rows;
-        var maxResultCount = this.primengTableHelper.getMaxResultCount(this.paginator, event)
-        var skipCount = (event?.page || 0) * maxResultCount
+        // this.primengTableHelper.showLoadingIndicator();
+        // this.paginator.rows = event.rows;
+        // var maxResultCount = this.primengTableHelper.getMaxResultCount(this.paginator, event)
+        // var skipCount = (event?.page || 0) * maxResultCount
+
+           this.headerFirst = event?.first ?? 0;
+
+    const skipCount = this.headerFirst;
+    const maxResultCount = this.headerPageSize;
+
+    this.primengTableHelper.showLoadingIndicator();
 
         const filters = this.filterForm.value;
         this.loading = true;
@@ -341,30 +388,198 @@ export class AppTransactionsBrowseComponent extends AppComponentBase implements 
             this.loading = false;
             this.primengTableHelper.totalRecordsCount = result.totalCount;
             this.primengTableHelper.records = result.items;
+            this.loadTransactionPdfPreviews();
             this.primengTableHelper.hideLoadingIndicator();
         });
     }
 
-    onSelectionChange($event) {
-
-
-        if ($event?.id)
-            this.orderId = $event?.id;
-
-        if (this.orderId) {
-            if ($event.entityObjectStatusCode == "DRAFT") {
-                this.shoppingCartModal.show(this.orderId, true, true, TransactionCartMode.createOrEdit);
-
-            } else {
-                this.shoppingCartModal.show(this.orderId, true, true, TransactionCartMode.view);
-
-            }
+    onSelectionChange(record: { id?: number; entityObjectStatusCode?: string }): void {
+        if (!record?.id) {
+            return;
         }
+
+        this.orderId = record.id;
+        const mode = record.entityObjectStatusCode === 'DRAFT'
+            ? TransactionCartMode.createOrEdit
+            : TransactionCartMode.view;
+
+        this.shoppingCartModal.show(this.orderId, true, true, mode);
     }
+
+    setHeaderViewMode(mode: 'table' | 'cards'): void {
+    if (this.headerViewMode === mode) {
+        return;
+    }
+
+    this.headerViewMode = mode;
+    this.getAppTransactions();
+}
+
+    ngOnDestroy(): void {
+        this.pdfPreviewSubscription?.unsubscribe();
+    }
+
+    private getTransactionPdfUrl(record: {
+        pdfUrl?: string;
+        entityAttachments?: { url?: string; fileName?: string; mimeType?: string }[];
+    }): string | undefined {
+        const path = record.pdfUrl || record.entityAttachments?.find(attachment =>
+            attachment?.url && (
+                attachment.mimeType?.toLowerCase() === 'application/pdf' ||
+                /\.pdf(?:[?#]|$)/i.test(attachment.fileName || '') ||
+                /\.pdf(?:[?#]|$)/i.test(attachment.url)
+            )
+        )?.url;
+        const url = path?.trim();
+
+        if (!url) {
+            return undefined;
+        }
+
+        if (/^https?:\/\//i.test(url)) {
+            return url;
+        }
+
+        const relativePath = url.replace(/^\/+/, '');
+        if (relativePath.startsWith('assets/')) {
+            return `/${relativePath}`;
+        }
+
+        const baseUrl = (AppConsts.attachmentBaseUrl || '').replace(/\/+$/, '');
+        return `${baseUrl}/${relativePath}`;
+    }
+
+    // private loadTransactionPdfPreviews(): void {
+    //     this.pdfPreviewSubscription?.unsubscribe();
+    //     this.transactionPdfUrls.clear();
+    //     this.transactionPdfPreviews.clear();
+
+    //     if (!this.showHeader || this.headerViewMode !== 'cards') {
+    //         return;
+    //     }
+
+    //     for (const record of this.currentRows) {
+    //         const url = this.getTransactionPdfUrl(record);
+    //         if (url) {
+    //             this.transactionPdfUrls.set(record.id, url);
+    //         }
+    //     }
+
+    //     pdfjsLib.GlobalWorkerOptions.workerSrc = '/assets/pdfjs/pdf.worker.min.mjs';
+
+    //     this.pdfPreviewSubscription = from(new Set(this.transactionPdfUrls.values())).pipe(
+    //         mergeMap(url => this.appItemsService.getFile64FromUrl(url).pipe(
+    //             mergeMap(base64 => this.renderTransactionPdfPreview(base64)),
+    //             catchError(() => of(null)),
+    //             map(preview => ({ url, preview }))
+    //         ), 3)
+    //     ).subscribe(({ url, preview }) => {
+    //         this.transactionPdfPreviews.set(url, preview);
+    //     });
+    // }
+
+    // private async renderTransactionPdfPreview(response: string): Promise<string> {
+    //     const binary = atob(response.slice(response.indexOf(',') + 1).replace(/\s/g, ''));
+    //     const bytes = Uint8Array.from(binary, character => character.charCodeAt(0));
+    //     const loadingTask = pdfjsLib.getDocument({ data: bytes, isEvalSupported: false });
+
+    //     try {
+    //         const pdf = await loadingTask.promise;
+    //         const page = await pdf.getPage(1);
+    //         const original = page.getViewport({ scale: 1 });
+    //         const viewport = page.getViewport({ scale: 420 / Math.max(original.width, original.height) });
+    //         const canvas = document.createElement('canvas');
+    //         canvas.width = Math.ceil(viewport.width);
+    //         canvas.height = Math.ceil(viewport.height);
+
+    //         const canvasContext = canvas.getContext('2d');
+    //         if (!canvasContext) {
+    //             throw new Error('Canvas context unavailable');
+    //         }
+
+    //         await page.render({ canvasContext, viewport }).promise;
+    //         return canvas.toDataURL('image/png');
+    //     } finally {
+    //         await loadingTask.destroy();
+    //     }
+    // }
+
+
+    private loadTransactionPdfPreviews(): void {
+    this.pdfPreviewSubscription?.unsubscribe();
+    this.transactionPdfUrls.clear();
+    this.transactionPdfPreviews.clear();
+
+    if (!this.showHeader || this.headerViewMode !== 'cards' || !this.currentRows.length) {
+        return;
+    }
+
+    const pdfUrl = new URL(
+        'assets/landingPage/OrderConfirmation_1.pdf',
+        document.baseURI
+    ).href;
+
+    pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
+        'assets/pdfjs/pdf.worker.min.mjs',
+        document.baseURI
+    ).href;
+
+    for (const record of this.currentRows) {
+        this.transactionPdfUrls.set(record.id, pdfUrl);
+    }
+
+    this.pdfPreviewSubscription = from(this.renderTransactionPdfPreview(pdfUrl))
+        .pipe(
+            catchError(error => {
+                console.error('[Transaction Browse] PDF thumbnail failed', {
+                    pdfUrl,
+                    workerUrl: pdfjsLib.GlobalWorkerOptions.workerSrc,
+                    error
+                });
+                return of(null);
+            })
+        )
+        .subscribe(preview => {
+            this.transactionPdfPreviews.set(pdfUrl, preview);
+            this.cdr.markForCheck();
+        });
+}
+
+private async renderTransactionPdfPreview(url: string): Promise<string> {
+    const loadingTask = pdfjsLib.getDocument({
+        url,
+        isEvalSupported: false
+    });
+
+    try {
+        const pdf = await loadingTask.promise;
+        const page = await pdf.getPage(1);
+
+        const original = page.getViewport({ scale: 1 });
+        const scale = 420 / Math.max(original.width, original.height);
+        const viewport = page.getViewport({ scale });
+
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.ceil(viewport.width);
+        canvas.height = Math.ceil(viewport.height);
+
+        const canvasContext = canvas.getContext('2d');
+
+        if (!canvasContext) {
+            throw new Error('Could not create the PDF preview canvas.');
+        }
+
+        await page.render({ canvasContext, viewport }).promise;
+
+        return canvas.toDataURL('image/png');
+    } finally {
+        await loadingTask.destroy();
+    }
+}
 
     reloadPage(): void {
-        this.paginator.changePage(this.paginator.getPage());
-    }
+    this.getAppTransactions({ first: this.headerFirst });
+}
     resetList() {
         this.clearSelection();
         this.sortField = undefined

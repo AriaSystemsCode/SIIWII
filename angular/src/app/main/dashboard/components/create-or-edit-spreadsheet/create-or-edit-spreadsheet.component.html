@@ -27,8 +27,8 @@
         </div> -->
 
 
-        <div class="workbook-heading mx-3">
-<input
+        <div class="workbook-heading mx-3 d-flex align-items-center">
+<h3 class="text-black">{{'Spreadsheet' | localize}} # </h3><input
     *ngIf="dashboardId && !isDashboardWorkbook; else workbookHeading"
     type="text"
     class="spreadsheet-title-input"
@@ -43,9 +43,9 @@
     (keydown.enter)="$event.preventDefault(); saveWorkbookTitle()" />
 
     <ng-template #workbookHeading>
-        <h3 class="mb-0">
-            {{ (dashboardTtle || temporaryTitle) || ('Spreadsheet' | localize) }}
-        </h3>
+        <h5 class="mb-0 mx-2">
+      {{ (dashboardTtle || temporaryTitle)  }}
+        </h5>
     </ng-template>
 </div>
         <div class="d-flex align-items-center">
@@ -63,7 +63,7 @@
                 {{ 'Save' | localize }}
             </button>
 
-            <button     *ngIf="!isTemporaryMode" type="button" class="btn btn-light" (click)="refreshSpreadsheet()" [disabled]="isRefreshing">
+            <button     *ngIf="!isTemporaryMode && sheetSources.length > 0" type="button" class="btn btn-light" (click)="refreshSpreadsheet()" [disabled]="isRefreshing">
                 <i class="fa fa-sync-alt" [class.fa-spin]="isRefreshing"></i>
             </button>
         </div>
@@ -116,7 +116,7 @@
                             </p-dropdown>
                         </div>
 
-                        <button *ngIf="!isPivotOnDashboard" type="button" class="btn btn-success"
+                        <button *ngIf="!isPivotOnDashboard && !isTemporaryMode" type="button" class="btn btn-success"
                             (click)="copyPivotToDashboard()">
                             <i class="fa fa-chart-bar mr-2"></i>
                             {{ 'CopyPivotChartToDashboard' | localize }}

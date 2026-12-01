@@ -1,0 +1,177 @@
+<section class="spreadsheet-browse" aria-labelledby="spreadsheet-heading">
+    <header class="browse-header">
+        <h1 id="spreadsheet-heading">{{ 'Spreadsheets' | localize }}</h1>
+
+        <form class="search-box" role="search" (ngSubmit)="applySearch()">
+            <i class="pi pi-search" aria-hidden="true"></i>
+            <input
+                type="search"
+                name="spreadsheetSearch"
+                [(ngModel)]="searchText"
+                (ngModelChange)="onSearchChange()"
+                [placeholder]="'SearchWithThreeDot' | localize"
+                [attr.aria-label]="'Search' | localize"
+            />
+        </form>
+
+        <div class="browse-actions">
+            <ng-container *ngIf="editorOpen && editingId == null">
+                <ng-container *ngTemplateOutlet="titleEditor"></ng-container>
+            </ng-container>
+
+            <button
+                type="button"
+                class="action-button primary"
+                [disabled]="saving || (editorOpen && editingId == null)"
+                (click)="openEditor()"
+            >
+                <i class="pi pi-plus" aria-hidden="true"></i>
+                {{ 'CreateNew' | localize }}
+            </button>
+        </div>
+    </header>
+
+    <ng-template #titleEditor>
+        <form
+            class="title-editor"
+            (ngSubmit)="saveSpreadsheet()"
+            (keydown.escape)="closeEditor()"
+        >
+            <div class="title-editor-fields">
+                <input
+                    type="text"
+                    name="spreadsheetTitle"
+                    [(ngModel)]="title"
+                    [readOnly]="saving"
+                    [maxLength]="maxTitleLength"
+                    [placeholder]="'Name' | localize"
+                    [attr.aria-label]="'Name' | localize"
+                    [attr.aria-invalid]="titleTouched && !titleValid"
+                    [attr.aria-describedby]="
+                        titleTouched && !titleValid ? 'spreadsheet-title-error' : null
+                    "
+                />
+
+                <button
+                    type="submit"
+                    class="icon-button save-title"
+                    [disabled]="saving"
+                    [attr.aria-label]="'Save' | localize"
+                    [title]="'Save' | localize"
+                >
+                    <i
+                        class="pi"
+                        [ngClass]="saving ? 'pi-spin pi-spinner' : 'pi-check'"
+                        aria-hidden="true"
+                    ></i>
+                </button>
+
+                <button
+                    type="button"
+                    class="icon-button"
+                    [disabled]="saving"
+                    [attr.aria-label]="'Cancel' | localize"
+                    [title]="'Cancel' | localize"
+                    (click)="closeEditor()"
+                >
+                    <i class="pi pi-times" aria-hidden="true"></i>
+                </button>
+            </div>
+
+            <p
+                *ngIf="titleTouched && !titleValid"
+                id="spreadsheet-title-error"
+                class="error"
+                role="alert"
+            >
+                {{ 'DashboardNameLengthValidation' | localize }}
+            </p>
+
+            <p *ngIf="saveFailed" class="error" role="alert">
+                {{ 'AnErrorOccurred' | localize }}
+            </p>
+        </form>
+    </ng-template>
+
+    <div [attr.aria-busy]="loading">
+   
+
+        <div *ngIf="!loading && loadFailed" class="browse-status" role="alert">
+            <span>{{ 'AnErrorOccurred' | localize }}</span>
+
+            <button type="button" class="action-button" (click)="loadSpreadsheets()">
+                {{ 'Retry' | localize }}
+            </button>
+        </div>
+
+        <p *ngIf="!loading && !loadFailed && !spreadsheets.length" class="browse-status">
+            {{ 'NoData' | localize }}
+        </p>
+
+        <div
+            *ngIf="!loading && !loadFailed && spreadsheets.length"
+            class="spreadsheet-grid"
+        >
+            <article
+                *ngFor="let row of spreadsheets; trackBy: trackBySpreadsheetId"
+                class="spreadsheet-card"
+            >
+                <div class="sheet-cover" aria-hidden="true">
+                    <div class="sheet-preview">
+                        <table *ngIf="row.preview as preview" class="sheet-preview-table">
+                            <tbody>
+                                <tr *ngFor="let cells of preview">
+                                    <td *ngFor="let value of cells">{{ value }}</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="sheet-caption">
+                    <i class="pi pi-table sheet-icon" aria-hidden="true"></i>
+
+                    <ng-container *ngIf="editorOpen && editingId === row.id; else sheetName">
+                        <ng-container *ngTemplateOutlet="titleEditor"></ng-container>
+                    </ng-container>
+
+                    <ng-template #sheetName>
+                       <a
+    class="sheet-title sheet-link"
+    [routerLink]="['/app/main/dashboards/dashboard-edit', row.id]"
+    [queryParams]="{ isDashboard: false }"
+    [title]="row.title"
+>
+    {{ row.title }}
+</a>
+
+                        <button
+                            type="button"
+                            class="icon-button rename-button"
+                            [disabled]="saving"
+                            [title]="'Rename' | localize"
+                            [attr.aria-label]="('Rename' | localize) + ' ' + row.title"
+                            (click)="openEditor(row)"
+                        >
+                            <i class="pi pi-pencil" aria-hidden="true"></i>
+                        </button>
+                    </ng-template>
+                </div>
+            </article>
+        </div>
+
+        <div *ngIf="!loadFailed && totalRecords > 0" class="browse-pagination">
+            <p-paginator
+                [first]="first"
+                [rows]="pageSize"
+                [totalRecords]="totalRecords"
+                [rowsPerPageOptions]="pageSizes"
+                (onPageChange)="onPageChange($event)"
+            ></p-paginator>
+
+            <p class="browse-count" aria-live="polite">
+                {{ 'Total' | localize }}: {{ totalRecords | number }}
+            </p>
+        </div>
+    </div>
+</section>

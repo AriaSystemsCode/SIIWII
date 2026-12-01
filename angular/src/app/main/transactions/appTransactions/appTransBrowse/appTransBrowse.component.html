@@ -1,16 +1,14 @@
 ﻿<div [@routerTransition]>
     <div class="kt-content kt-grid__item kt-grid__item--fluid kt-grid kt-grid--hor transPage mt-md-5 transBrow"
         [ngClass]="{ 'mt-5': isArabic }">
-
         <div [class]="containerClass + ' kt-grid__item kt-grid__item--fluid'"
             [ngClass]="{ 'mt-lg-5 mt-md-0 mt-5 pt-lg-5 pt-md-0 pt-5': isArabic }">
             <div class="kt-portlet kt-portlet--mobile">
                 <div class="kt-portlet__body">
-
                     <div class="row mb-3">
                         <div class="col-12 col-md-3 col-sm-6 list-toolbar-filter mb-0 mb-4 mb-md-0">
-                            <div *ngIf="showMainFiltersOptions"
-                                class="btn-group dropdown list-toolbar-dropdown" dropdown>
+                            <div *ngIf="showMainFiltersOptions" class="btn-group dropdown list-toolbar-dropdown"
+                                dropdown>
                                 <button type="button" dropdownToggle
                                     class="dropdown-toggle btn btn-sm font-weight-normal p-0 d-flex">
                                     <h4 class="list-toolbar-dropdown-filter-selectedItem fs-4 fw-bold">
@@ -21,8 +19,7 @@
                                 <ul class="dropdown-menu actions-dropdown-menu" *dropdownMenu>
                                     <li *ngFor="let filter of pageMainFilters; let i = index">
                                         <a href="javascript:;"
-                                            (click)="mainFilterCtrl.setValue(filter); onMainFilterChange()"
-                                            [ngClass]="{
+                                            (click)="mainFilterCtrl.setValue(filter); onMainFilterChange()" [ngClass]="{
                                                 'd-block': i < 3 || showHeader,
                                                 'd-none': i >= 3 && !showHeader
                                             }">
@@ -47,18 +44,13 @@
                     </div>
 
                     <div class="browse-layout" [class.is-ar]="isArabic">
-                        <div *ngIf="filtersPanelOpen" class="filter-backdrop"
-                            (click)="filtersPanelOpen = false">
+                        <div *ngIf="filtersPanelOpen" class="filter-backdrop" (click)="filtersPanelOpen = false">
                         </div>
 
                         <aside *ngIf="filtersPanelOpen" class="filter-side">
-                            <app-transactions-filter
-                                [form]="filterForm"
-                                [mode]="showHeader ? 'header' : 'details'"
-                                [statusOptions]="filterStatus"
-                                [isArabic]="isArabic"
-                                (filterChange)="onAdvancedFilterChange()"
-                                (closed)="filtersPanelOpen = false">
+                            <app-transactions-filter [form]="filterForm" [mode]="showHeader ? 'header' : 'details'"
+                                [statusOptions]="filterStatus" [isArabic]="isArabic"
+                                (filterChange)="onAdvancedFilterChange()" (closed)="filtersPanelOpen = false">
                             </app-transactions-filter>
                         </aside>
 
@@ -78,8 +70,7 @@
                                                         </span>
                                                         <input formControlName="search" autoFocus
                                                             class="form-control m-input px-5"
-                                                            [placeholder]="l('SearchWithThreeDot')"
-                                                            type="text"
+                                                            [placeholder]="l('SearchWithThreeDot')" type="text"
                                                             (keydown.enter)="onSearch($event)">
                                                     </div>
                                                 </div>
@@ -87,13 +78,14 @@
 
                                             <div class="col-4"></div>
 
-                                            <div class="col-md-4 col-12 d-flex justify-content-md-end justify-content-start">
+                                            <div
+                                                class="col-md-4 col-12 d-flex justify-content-md-end justify-content-start">
                                                 <div class="text-center mr-2">
                                                     <a [title]="'Filters' | localize"
                                                         class="btn font-weight-normal text-center text-primary toolbar-btn pr-1 pl-2 filter-toggle-btn"
-                                                        [class.active]="filtersPanelOpen"
-                                                        (click)="toggleFilters()">
-                                                        <i class="fa fa-sliders-h d-inline-block w-100 icon-center purpleColor"></i>
+                                                        [class.active]="filtersPanelOpen" (click)="toggleFilters()">
+                                                        <i
+                                                            class="fa fa-sliders-h d-inline-block w-100 icon-center purpleColor"></i>
                                                     </a>
                                                 </div>
 
@@ -101,7 +93,8 @@
                                                     <a [title]="'ResetData' | localize"
                                                         class="btn font-weight-normal text-center text-primary toolbar-btn pr-1 pl-2 resetBtn"
                                                         (click)="resetList()">
-                                                        <i class="d-inline-block w-100 flaticon2-reload icon-center purpleColor"></i>
+                                                        <i
+                                                            class="d-inline-block w-100 flaticon2-reload icon-center purpleColor"></i>
                                                     </a>
                                                 </div>
 
@@ -132,24 +125,67 @@
                                         </div>
 
                                         <div class="row mb-2">
-                                            <div class="row col-12 d-flex justify-content-between align-items-center tabsSec">
+                                            <div
+                                                class="row col-12 d-flex justify-content-between align-items-center tabsSec">
                                                 <div>
-                                                    <button type="button" id="monthlybtn" class="mr-2"
-                                                        [ngClass]="{
+                                                    <button type="button" id="monthlybtn" class="mr-2" [ngClass]="{
                                                             'period-btn': !showHeader,
                                                             'selected-month-btn': showHeader
-                                                        }"
-                                                        (click)="showHeaderTab()">
+                                                        }" (click)="showHeaderTab()">
                                                         {{ 'Header' | localize }}
                                                     </button>
-                                                    <button type="button" id="yearlybtn"
-                                                        [ngClass]="{
+                                                    <button type="button" id="yearlybtn" [ngClass]="{
                                                             'period-btn': showHeader,
                                                             'selected-year-btn': !showHeader
-                                                        }"
-                                                        (click)="showDetailsTab()">
+                                                        }" (click)="showDetailsTab()">
                                                         {{ 'Details' | localize }}
                                                     </button>
+                                                </div>
+
+                                                <div *ngIf="showHeader" class="transaction-view-dropdown" dropdown>
+                                                    <button type="button" class="transaction-view-trigger"
+                                                        dropdownToggle [attr.aria-label]="('View' | localize) + ' – ' +
+            ((headerViewMode === 'cards' ? 'Cards' : 'Table') | localize)">
+
+                                                        <i class="pi"
+                                                            [ngClass]="headerViewMode === 'cards' ? 'pi-th-large' : 'pi-list'"
+                                                            aria-hidden="true"></i>
+
+                                                        <span>{{ (headerViewMode === 'cards' ? 'Cards' : 'Table') |
+                                                            localize }}</span>
+                                                        <i class="pi pi-chevron-down transaction-view-chevron"
+                                                            aria-hidden="true"></i>
+                                                    </button>
+
+                                                    <ul *dropdownMenu class="dropdown-menu transaction-view-menu">
+                                                        <li>
+                                                            <button type="button"
+                                                                class="dropdown-item transaction-view-option"
+                                                                [class.active]="headerViewMode === 'table'"
+                                                                [attr.aria-pressed]="headerViewMode === 'table'"
+                                                                (click)="setHeaderViewMode('table')">
+                                                                <i class="pi pi-list" aria-hidden="true"></i>
+                                                                <span>{{ 'Table' | localize }}</span>
+                                                                <i *ngIf="headerViewMode === 'table'"
+                                                                    class="pi pi-check transaction-view-check"
+                                                                    aria-hidden="true"></i>
+                                                            </button>
+                                                        </li>
+
+                                                        <li>
+                                                            <button type="button"
+                                                                class="dropdown-item transaction-view-option"
+                                                                [class.active]="headerViewMode === 'cards'"
+                                                                [attr.aria-pressed]="headerViewMode === 'cards'"
+                                                                (click)="setHeaderViewMode('cards')">
+                                                                <i class="pi pi-th-large" aria-hidden="true"></i>
+                                                                <span>{{ 'Cards' | localize }}</span>
+                                                                <i *ngIf="headerViewMode === 'cards'"
+                                                                    class="pi pi-check transaction-view-check"
+                                                                    aria-hidden="true"></i>
+                                                            </button>
+                                                        </li>
+                                                    </ul>
                                                 </div>
                                             </div>
                                         </div>
@@ -157,10 +193,6 @@
                                 </div>
                             </form>
 
-                            <!-- =========================
-                            Selection toolbar (shared by both tabs)
-                            appears only once something is selected
-                            ========================= -->
                             <div class="selection-wrap mt-4">
                                 <div *ngIf="selectedCount > 0" class="selection-bar" role="region"
                                     [attr.aria-label]="'Selected' | localize">
@@ -169,117 +201,114 @@
                                     </span>
 
                                     <div class="selection-actions">
-                                            <div *ngIf="allPageSelected && !allMatchingSelected && matchingCount > currentRows.length"
-                                    class="select-all-banner">
-                                
-                                    <a href="javascript:;" (click)="selectAllRecords()">
-                                              {{ matchingCount }} ({{ 'SelectAll' | localize }})
-                                     
-                                    </a>
-                                </div>
+                                        <div *ngIf="allPageSelected && !allMatchingSelected && matchingCount > currentRows.length"
+                                            class="select-all-banner">
+                                            <a href="javascript:;" (click)="selectAllRecords()">
+                                                {{ matchingCount }} ({{ 'SelectAll' | localize }})
+                                            </a>
+                                        </div>
+
                                         <button type="button" class="btn selection-btn selection-btn--primary"
-                                            [disabled]="loading || isExporting"
-                                            (click)="insertOnSpreadsheet()">
+                                            [disabled]="loading || isExporting" (click)="insertOnSpreadsheet()">
                                             <i class="fas fa-file-excel" aria-hidden="true"></i>
                                             <span>{{ 'InsertOnSpreadsheet' | localize }}</span>
                                         </button>
 
                                         <button type="button" class="btn selection-btn selection-btn--ghost"
-                                            [disabled]="isExporting"
-                                            (click)="clearSelection()">
+                                            [disabled]="isExporting" (click)="clearSelection()">
                                             {{ 'Clear' | localize }}
                                         </button>
                                     </div>
                                 </div>
-
                             </div>
 
-                            <!-- Header table -->
+                            <!-- Header table and cards -->
                             <div class="row align-items-center pt-3 arrows"
                                 [ngClass]="showHeader ? 'd-block' : 'd-none'">
-                                <div class="primeng-datatable-container col-12"
-                                    [busyIf]="primengTableHelper.isLoading"
+                                <div class="primeng-datatable-container col-12" [busyIf]="primengTableHelper.isLoading"
                                     [ngClass]="isArabic ? 'rtl-autoC' : 'ltr-autoC'">
 
-                                    <p-table #dataTable
-                                        [value]="primengTableHelper.records"
-                                        [lazy]="true"
-                                        (onLazyLoad)="getAppTransactions($event)"
-                                        [loading]="loading"
-                                        [rows]="primengTableHelper.defaultRecordsCountPerPage"
-                                        [paginator]="false"
-                                        [scrollable]="true"
-                                        ScrollWidth="100%"
-                                        responsiveLayout="stack"
-                                        [breakpoint]="'960px'"
-                                        [tableStyle]="{ 'min-width': '50rem' }"
-                                        [resizableColumns]="primengTableHelper.resizableColumns"
-                                        selectionMode="single"
+                                    <p-table #dataTable [hidden]="headerViewMode === 'cards'"
+                                        [value]="primengTableHelper.records" [lazy]="true"
+                                        (onLazyLoad)="getAppTransactions($event)" [loading]="loading"
+                                        [rows]="primengTableHelper.defaultRecordsCountPerPage" [paginator]="false"
+                                        [scrollable]="true" ScrollWidth="100%" responsiveLayout="stack"
+                                        [breakpoint]="'960px'" [tableStyle]="{ 'min-width': '50rem' }"
+                                        [resizableColumns]="primengTableHelper.resizableColumns" selectionMode="single"
                                         (selectionChange)="onSelectionChange($event)">
 
                                         <ng-template pTemplate="header">
                                             <tr>
                                                 <th class="transaction-select-col" scope="col">
-                                                    <input type="checkbox"
-                                                        [checked]="allPageSelected"
+                                                    <input type="checkbox" [checked]="allPageSelected"
                                                         [indeterminate]="somePageSelected"
                                                         [disabled]="isExporting || currentRows.length === 0"
                                                         [attr.aria-label]="'SelectAll' | localize"
                                                         (change)="togglePage($any($event.target).checked)" />
-                                                           <!-- {{ 'Select' | localize }} -->
                                                 </th>
-                                                <th pSortableColumn="sellerCompanyName"
-                                                    [class.alignStart]="isArabic" class="purpleColor w-150">
+                                                <th pSortableColumn="sellerCompanyName" [class.alignStart]="isArabic"
+                                                    class="purpleColor w-150">
                                                     {{ l('SellerName') }}
-                                                    <p-sortIcon class="purpleSortableIcon" field="sellerCompanyName"></p-sortIcon>
+                                                    <p-sortIcon class="purpleSortableIcon"
+                                                        field="sellerCompanyName"></p-sortIcon>
                                                 </th>
-                                                <th pSortableColumn="buyerCompanyName"
-                                                    [class.alignStart]="isArabic" class="purpleColor w-150">
+                                                <th pSortableColumn="buyerCompanyName" [class.alignStart]="isArabic"
+                                                    class="purpleColor w-150">
                                                     {{ l('BuyerName') }}
-                                                    <p-sortIcon class="purpleSortableIcon" field="buyerCompanyName"></p-sortIcon>
+                                                    <p-sortIcon class="purpleSortableIcon"
+                                                        field="buyerCompanyName"></p-sortIcon>
                                                 </th>
-                                                <th pSortableColumn="entityObjectTypeCode"
-                                                    [class.alignStart]="isArabic" class="purpleColor w-160">
+                                                <th pSortableColumn="entityObjectTypeCode" [class.alignStart]="isArabic"
+                                                    class="purpleColor w-160">
                                                     {{ l('TransactionType') }}
-                                                    <p-sortIcon class="purpleSortableIcon" field="entityObjectTypeCode"></p-sortIcon>
+                                                    <p-sortIcon class="purpleSortableIcon"
+                                                        field="entityObjectTypeCode"></p-sortIcon>
                                                 </th>
-                                                <th pSortableColumn="code"
-                                                    [class.alignStart]="isArabic" class="purpleColor w-150">
+                                                <th pSortableColumn="code" [class.alignStart]="isArabic"
+                                                    class="purpleColor w-150">
                                                     {{ l('Transaction') }}#
                                                     <p-sortIcon class="purpleSortableIcon" field="code"></p-sortIcon>
                                                 </th>
                                                 <th pSortableColumn="entityObjectStatusCode"
                                                     [class.alignStart]="isArabic" class="purpleColor w-150">
                                                     {{ l('Status') }}
-                                                    <p-sortIcon class="purpleSortableIcon" field="entityObjectStatusCode"></p-sortIcon>
+                                                    <p-sortIcon class="purpleSortableIcon"
+                                                        field="entityObjectStatusCode"></p-sortIcon>
                                                 </th>
-                                                <th pSortableColumn="creationTime"
-                                                    [class.alignStart]="isArabic" class="purpleColor w-150">
+                                                <th pSortableColumn="creationTime" [class.alignStart]="isArabic"
+                                                    class="purpleColor w-150">
                                                     {{ l('DateCreated') }}
-                                                    <p-sortIcon class="purpleSortableIcon" field="creationTime"></p-sortIcon>
+                                                    <p-sortIcon class="purpleSortableIcon"
+                                                        field="creationTime"></p-sortIcon>
                                                 </th>
-                                                <th pSortableColumn="completeDate"
-                                                    [class.alignStart]="isArabic" class="purpleColor w-150">
+                                                <th pSortableColumn="completeDate" [class.alignStart]="isArabic"
+                                                    class="purpleColor w-150">
                                                     {{ l('CompleteDate') }}
-                                                    <p-sortIcon class="purpleSortableIcon" field="completeDate"></p-sortIcon>
+                                                    <p-sortIcon class="purpleSortableIcon"
+                                                        field="completeDate"></p-sortIcon>
                                                 </th>
-                                                <th pSortableColumn="reference"
-                                                    [class.alignStart]="isArabic" class="purpleColor w-150">
+                                                <th pSortableColumn="reference" [class.alignStart]="isArabic"
+                                                    class="purpleColor w-150">
                                                     {{ l('Reference') }} #
-                                                    <p-sortIcon class="purpleSortableIcon" field="reference"></p-sortIcon>
+                                                    <p-sortIcon class="purpleSortableIcon"
+                                                        field="reference"></p-sortIcon>
                                                 </th>
-                                                <th pSortableColumn="creatorTenantName"
-                                                    [class.alignStart]="isArabic" class="purpleColor w-190">
+                                                <th pSortableColumn="creatorTenantName" [class.alignStart]="isArabic"
+                                                    class="purpleColor w-190">
                                                     {{ l('CreatorTenantName') }}
-                                                    <p-sortIcon class="purpleSortableIcon" field="creatorTenantName"></p-sortIcon>
+                                                    <p-sortIcon class="purpleSortableIcon"
+                                                        field="creatorTenantName"></p-sortIcon>
                                                 </th>
-                                                <th pSortableColumn="totalQuantity" class="purpleColor w-150 text-end text-nowrap">
+                                                <th pSortableColumn="totalQuantity"
+                                                    class="purpleColor w-150 text-end text-nowrap">
                                                     {{ l('TotalQuantity') }}
-                                                    <p-sortIcon class="purpleSortableIcon" field="totalQuantity"></p-sortIcon>
+                                                    <p-sortIcon class="purpleSortableIcon"
+                                                        field="totalQuantity"></p-sortIcon>
                                                 </th>
                                                 <th pSortableColumn="totalAmount" class="purpleColor w-150 text-end">
                                                     {{ l('TotalAmount') }}
-                                                    <p-sortIcon class="purpleSortableIcon" field="totalAmount"></p-sortIcon>
+                                                    <p-sortIcon class="purpleSortableIcon"
+                                                        field="totalAmount"></p-sortIcon>
                                                 </th>
                                             </tr>
                                         </ng-template>
@@ -287,8 +316,7 @@
                                         <ng-template pTemplate="body" let-record>
                                             <tr [pSelectableRow]="record" [class.row-selected]="isRowChecked(record)">
                                                 <td class="transaction-select-col" (click)="$event.stopPropagation()">
-                                                    <input type="checkbox"
-                                                        [checked]="isRowChecked(record)"
+                                                    <input type="checkbox" [checked]="isRowChecked(record)"
                                                         [disabled]="isExporting"
                                                         [attr.aria-label]="('Select' | localize) + ' ' + record.code"
                                                         (change)="setRowChecked(record, $any($event.target).checked)" />
@@ -306,7 +334,7 @@
                                                     <span class="p-column-title">{{ l('TransactionType') }}</span>
                                                     <span *ngIf="record.entityObjectTypeCode">
                                                         {{ (record.entityObjectTypeCode === 'SALESORDER'
-                                                            ? 'SalesOrder' : 'purchaseOrder') | localize }}
+                                                        ? 'SalesOrder' : 'purchaseOrder') | localize }}
                                                     </span>
                                                 </td>
                                                 <td class="w-150" [class.alignStart]="isArabic">
@@ -321,22 +349,26 @@
                                                 </td>
                                                 <td class="w-150" [class.alignStart]="isArabic">
                                                     <span class="p-column-title">{{ l('DateCreated') }}</span>
-                                                    <span>{{ record.creationTime ? (record.creationTime | momentFormat:'L') : '-' }}</span>
+                                                    <span>{{ record.creationTime ? (record.creationTime |
+                                                        momentFormat:'L') : '-' }}</span>
                                                 </td>
                                                 <td class="w-150" [class.alignStart]="isArabic">
                                                     <span class="p-column-title">{{ l('CompleteDate') }}</span>
-                                                    <span>{{ record.completeDate ? (record.completeDate | momentFormat:'L') : '-' }}</span>
+                                                    <span>{{ record.completeDate ? (record.completeDate |
+                                                        momentFormat:'L') : '-' }}</span>
                                                 </td>
                                                 <td class="w-150" [class.alignStart]="isArabic">
                                                     <span class="p-column-title">{{ l('Reference #') }}</span>
                                                     <span>{{ record.reference || '-' }}</span>
                                                 </td>
                                                 <td class="w-190" [class.alignStart]="isArabic">
-                                                    <span class="p-column-title text-nowrap">{{ l('CreatorTenantName') }}</span>
+                                                    <span class="p-column-title text-nowrap">{{ l('CreatorTenantName')
+                                                        }}</span>
                                                     <span>{{ record.creatorTenantName }}</span>
                                                 </td>
                                                 <td class="w-150 text-end">
-                                                    <span class="p-column-title text-end">{{ l('TotalQuantity') }}</span>
+                                                    <span class="p-column-title text-end">{{ l('TotalQuantity')
+                                                        }}</span>
                                                     <span>{{ record.totalQuantity }}</span>
                                                 </td>
                                                 <td class="w-150 text-end">
@@ -347,16 +379,63 @@
                                         </ng-template>
                                     </p-table>
 
+                                    <ng-container *ngIf="showHeader && headerViewMode === 'cards'">
+
+
+                                        <div class="transaction-cards">
+                                            <article *ngFor="let record of currentRows" class="transaction-card"
+                                                [class.transaction-card-selected]="isRowChecked(record)">
+                                                <button type="button" class="transaction-card-open"
+                                                    (click)="onSelectionChange(record)">
+                                                    <span class="transaction-card-preview"
+                                                        *ngIf="transactionPdfUrls.get(record.id) as pdfUrl; else pdfPlaceholder">
+                                                        <img *ngIf="transactionPdfPreviews.get(pdfUrl) as preview; else previewStatus"
+                                                            [src]="preview" alt="" />
+                                                        <ng-template #previewStatus>
+                                                            <i *ngIf="!transactionPdfPreviews.has(pdfUrl); else pdfIcon"
+                                                                class="pi pi-spin pi-spinner" aria-hidden="true"></i>
+                                                        </ng-template>
+                                                    </span>
+
+                                                    <ng-template #pdfPlaceholder>
+                                                        <span class="transaction-card-preview">
+                                                            <ng-container *ngTemplateOutlet="pdfIcon"></ng-container>
+                                                        </span>
+                                                    </ng-template>
+
+                                                    <ng-template #pdfIcon>
+                                                        <i class="pi pi-file-pdf" aria-hidden="true"></i>
+                                                    </ng-template>
+
+                                                    <span class="transaction-card-number">
+                                                        <span> #{{ record.code || record.id }}</span>
+
+                                                        <span *ngIf="record.entityObjectTypeCode"
+                                                            class="transaction-card-type">
+                                                            {{ (record.entityObjectTypeCode === 'SALESORDER'
+                                                            ? 'SalesOrder'
+                                                            : 'purchaseOrder') | localize }}
+                                                        </span>
+                                                    </span>
+                                                </button>
+
+                                                <input type="checkbox" role="switch" class="transaction-card-switch"
+                                                    [checked]="isRowChecked(record)" [disabled]="isExporting"
+                                                    [attr.aria-label]="('Select' | localize) + ' ' + (record.code || record.id)"
+                                                    (change)="setRowChecked(record, $any($event.target).checked)" />
+                                            </article>
+                                        </div>
+                                    </ng-container>
+
                                     <div class="primeng-no-data" *ngIf="primengTableHelper.totalRecordsCount === 0">
                                         {{ l('NoData') }}
                                     </div>
 
                                     <div class="primeng-paging-container">
-                                        <p-paginator #paginator
-                                            [rows]="primengTableHelper.defaultRecordsCountPerPage"
-                                            [totalRecords]="primengTableHelper.totalRecordsCount"
-                                            [rowsPerPageOptions]="primengTableHelper.predefinedRecordsCountPerPage"
-                                            (onPageChange)="getAppTransactions($event)">
+                                        <p-paginator #paginator [first]="headerFirst" [rows]="headerPageSize"
+                                            [totalRecords]="primengTableHelper.totalRecordsCount" [rowsPerPageOptions]="headerViewMode === 'cards'
+    ? cardPageSizeOptions
+    : tablePageSizeOptions" (onPageChange)="onHeaderPageChange($event)">
                                         </p-paginator>
                                         <span class="total-records-count">
                                             {{ l('TotalRecordsCount', primengTableHelper.totalRecordsCount) }}
@@ -368,26 +447,18 @@
                             <!-- Details table -->
                             <div class="row align-items-center pt-3 detailTab"
                                 [ngClass]="showDetails ? 'd-block' : 'd-none'">
-
-                                <p-table #dataDetailTable
-                                    [value]="variationDetails"
-                                    [paginator]="false"
-                                    [lazy]="true"
-                                    (onLazyLoad)="getVariationDetail($event)"
-                                    (onSort)="onSort($event)"
-                                    [rows]="rowsPerPage"
-                                    [totalRecords]="totalRecords">
+                                <p-table #dataDetailTable [value]="variationDetails" [paginator]="false" [lazy]="true"
+                                    (onLazyLoad)="getVariationDetail($event)" (onSort)="onSort($event)"
+                                    [rows]="rowsPerPage" [totalRecords]="totalRecords">
 
                                     <ng-template pTemplate="header">
                                         <tr>
                                             <th class="transaction-select-col" scope="col">
-                                                <input type="checkbox"
-                                                    [checked]="allPageSelected"
+                                                <input type="checkbox" [checked]="allPageSelected"
                                                     [indeterminate]="somePageSelected"
                                                     [disabled]="isExporting || currentRows.length === 0"
                                                     [attr.aria-label]="'SelectAll' | localize"
                                                     (change)="togglePage($any($event.target).checked)" />
-                                                       <!-- {{ 'Select' | localize }} -->
                                             </th>
                                             <th pSortableColumn="transactionType"
                                                 [ngClass]="isArabic ? 'alignStart' : isTypeReset ? 'Reset' : ''">
@@ -395,7 +466,8 @@
                                                 <p-sortIcon *ngIf="sortField !== 'transactionType'"
                                                     class="purpleSortableIcon" field="transactionType"></p-sortIcon>
                                                 <i *ngIf="sortField === 'transactionType'" class="pi pi-times"
-                                                    (click)="resetSort($event, 'transactionType')" title="Clear sorting"></i>
+                                                    (click)="resetSort($event, 'transactionType')"
+                                                    title="Clear sorting"></i>
                                             </th>
                                             <th [class.alignStart]="isArabic">{{ l('Transaction') }} #</th>
                                             <th [class.alignStart]="isArabic">{{ 'Image' | localize }}</th>
@@ -404,15 +476,15 @@
                                             <th class="text-end">{{ 'Qty' | localize }}.</th>
                                             <th pSortableColumn="price" class="text-end" [class.Reset]="isReset">
                                                 {{ 'Price' | localize }}
-                                                <p-sortIcon *ngIf="sortField !== 'price'"
-                                                    class="purpleSortableIcon" field="price"></p-sortIcon>
+                                                <p-sortIcon *ngIf="sortField !== 'price'" class="purpleSortableIcon"
+                                                    field="price"></p-sortIcon>
                                                 <i *ngIf="sortField === 'price'" class="pi pi-times"
                                                     (click)="resetSort($event, 'price')" title="Clear sorting"></i>
                                             </th>
                                             <th pSortableColumn="amount" class="text-end" [class.Reset]="isAmountReset">
                                                 {{ 'Amount' | localize }}
-                                                <p-sortIcon *ngIf="sortField !== 'amount'"
-                                                    class="purpleSortableIcon" field="amount"></p-sortIcon>
+                                                <p-sortIcon *ngIf="sortField !== 'amount'" class="purpleSortableIcon"
+                                                    field="amount"></p-sortIcon>
                                                 <i *ngIf="sortField === 'amount'" class="pi pi-times"
                                                     (click)="resetSort($event, 'amount')" title="Clear sorting"></i>
                                             </th>
@@ -422,19 +494,19 @@
                                     <ng-template pTemplate="body" let-product>
                                         <tr [class.row-selected]="isRowChecked(product)">
                                             <td class="transaction-select-col" (click)="$event.stopPropagation()">
-                                                <input type="checkbox"
-                                                    [checked]="isRowChecked(product)"
+                                                <input type="checkbox" [checked]="isRowChecked(product)"
                                                     [disabled]="isExporting"
                                                     [attr.aria-label]="('Select' | localize) + ' ' + product.transactionNumber + ' ' + product.manufacturerCode"
                                                     (change)="setRowChecked(product, $any($event.target).checked)" />
                                             </td>
                                             <td [class.alignStart]="isArabic">
-                                                {{ product?.transactionType == 0 ? l('SalesOrder') : l('PurchaseOrder') }}
+                                                {{ product?.transactionType == 0 ? l('SalesOrder') : l('PurchaseOrder')
+                                                }}
                                             </td>
                                             <td [class.alignStart]="isArabic">{{ product.transactionNumber }}</td>
                                             <td [class.alignStart]="isArabic">
-                                                <img [src]="attachmentBaseUrl + '/' + product.image"
-                                                    alt="Product Image" class="itemImg"
+                                                <img [src]="attachmentBaseUrl + '/' + product.image" alt="Product Image"
+                                                    class="itemImg"
                                                     onerror="this.src='../../../../../assets/placeholders/appitem-placeholder.png'">
                                             </td>
                                             <td [class.alignStart]="isArabic">
@@ -453,9 +525,7 @@
                                 </div>
 
                                 <div class="primeng-paging-container">
-                                    <p-paginator #detailPaginator
-                                        [rows]="rowsPerPage"
-                                        [totalRecords]="totalRecords"
+                                    <p-paginator #detailPaginator [rows]="rowsPerPage" [totalRecords]="totalRecords"
                                         [rowsPerPageOptions]="[10, 20, 25, 50, 100, 250, 500]"
                                         (onPageChange)="getVariationDetail($event)">
                                     </p-paginator>
@@ -471,21 +541,13 @@
         </div>
     </div>
 </div>
-<app-insert-in-spreadsheet-dialog
-    #spreadsheetDialog
-    (busyChange)="isExporting = $event">
+
+<app-insert-in-spreadsheet-dialog #spreadsheetDialog (busyChange)="isExporting = $event">
 </app-insert-in-spreadsheet-dialog>
-<createTransactionModal
-    (modalClose)="closeModal($event)"
-    [roles]="roles"
-    [modalheaderName]="modalheaderName"
-    [formType]="formType"
-    [orderNo]="orderNo"
-    [fullName]="fullName"
-    [display]="display">
+
+<createTransactionModal (modalClose)="closeModal($event)" [roles]="roles" [modalheaderName]="modalheaderName"
+    [formType]="formType" [orderNo]="orderNo" [fullName]="fullName" [display]="display">
 </createTransactionModal>
 
-<app-transaction-information
-    #shoppingCartModal
-    (hideShoppingCartModal)="onHideShoppingCartModal($event)">
+<app-transaction-information #shoppingCartModal (hideShoppingCartModal)="onHideShoppingCartModal($event)">
 </app-transaction-information>
