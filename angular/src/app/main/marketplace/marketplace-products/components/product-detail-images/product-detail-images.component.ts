@@ -9,6 +9,7 @@ import {
 } from '@angular/core';
 
 import { AppConsts } from '@shared/AppConsts';
+import { AttachmentUrlHelper } from '@shared/helpers/AttachmentUrlHelper';
 
 import {
     AppEntityAttachmentDto,
@@ -260,21 +261,7 @@ private setActiveAttachments(
             return '';
         }
 
-        if (/^https?:\/\//i.test(url)) {
-            return url;
-        }
-
-        if (url.startsWith('assets/')) {
-            return '/' + url;
-        }
-
-        const base =
-            (this.attachmentBaseUrl || '')
-                .replace(/\/$/, '');
-
-        const path = url.replace(/^\//, '');
-
-        return `${base}/${path}`;
+        return AttachmentUrlHelper.getUrl(this.attachmentBaseUrl, url);
     }
 
     // ================= GALLERY NAVIGATION =================
