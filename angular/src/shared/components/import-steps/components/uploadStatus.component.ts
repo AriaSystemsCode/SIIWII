@@ -404,9 +404,7 @@ export class uploadStatusComponent extends AppComponentBase implements OnInit, O
     this.refreshVisibleColumns();
 
     this.records = this.filteredRecords()?.map((r, idx) => ({
-      ...this.cloneRecordForEditing(
-        this.currentActionRecord?.id === r.id ? this.currentActionRecord : r
-      ),
+      ...this.cloneRecordForEditing(r),
       id: r.id ?? idx
     })) || [];
 
