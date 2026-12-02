@@ -143,7 +143,7 @@ export class uploadStatusComponent extends AppComponentBase implements OnInit, O
 
       if (!this.records || this.records?.length == 0) {
         this.records = this.filteredRecords()?.map((r, idx) => ({
-          ...r,
+          ...this.cloneRecordForEditing(r),
           id: r.id ?? idx,
           __originalIndex: r.id ?? idx
         })) || [];
@@ -152,7 +152,7 @@ export class uploadStatusComponent extends AppComponentBase implements OnInit, O
         this.records?.forEach((rec, idx) => {
           const updated = this.filteredRecords()?.[idx];
           if (updated) {
-            Object.assign(rec, updated);
+            Object.assign(rec, this.cloneRecordForEditing(updated));
           }
         });
       }
@@ -357,7 +357,7 @@ export class uploadStatusComponent extends AppComponentBase implements OnInit, O
 
     this.records = [
       ...(this.records || []),
-      ...visibleRecords
+      ...visibleRecords.map(record => this.cloneRecordForEditing(record))
     ];
 
     this.hasDataRecords = !!this.imData || this.uploadingResult.excelRecords.some(r => r.recordType !== 'Image');
@@ -384,7 +384,7 @@ export class uploadStatusComponent extends AppComponentBase implements OnInit, O
     this.refreshVisibleColumns();
 
     this.records = this.filteredRecords()?.map((r, idx) => ({
-      ...r,
+      ...this.cloneRecordForEditing(r),
       id: r.id ?? idx
     })) || [];
 
@@ -542,6 +542,13 @@ export class uploadStatusComponent extends AppComponentBase implements OnInit, O
       return record.excelDto[key];
     }
     return '';
+  }
+
+  private cloneRecordForEditing(record: UploadStatusRecord): UploadStatusRecord {
+    return {
+      ...record,
+      excelDto: record?.excelDto ? { ...record.excelDto } : record?.excelDto
+    };
   }
 
   setRecordValue(record: any, key: string, value: any): void {
