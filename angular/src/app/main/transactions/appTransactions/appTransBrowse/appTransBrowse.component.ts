@@ -30,7 +30,7 @@ export class AppTransactionsBrowseComponent extends AppComponentBase implements 
     @ViewChild('dataTable', { static: true }) dataTable;
     @ViewChild('paginator', { static: true }) paginator: Paginator;
     @ViewChild('detailPaginator', { static: true }) detailPaginator: Paginator;
-    @ViewChild('dataDetailTable', { static: true }) dataDetailTable;    
+    @ViewChild('dataDetailTable', { static: true }) dataDetailTable;
     @ViewChild('spreadsheetDialog') spreadsheetDialog!: InsertInSpreadsheetDialogComponent;
     filterForm: FormGroup;
     pageMainFilters;
@@ -130,37 +130,37 @@ export class AppTransactionsBrowseComponent extends AppComponentBase implements 
 
     readonly cardPageSizeOptions = [12, 24, 36, 48, 60];
 
-headerFirst = 0;
-cardPageSize = 12;
-tablePageSize = 10;
+    headerFirst = 0;
+    cardPageSize = 12;
+    tablePageSize = 10;
 
-get headerPageSize(): number {
-    return this.headerViewMode === 'cards'
-        ? this.cardPageSize
-        : (this.tablePageSize ?? this.primengTableHelper.defaultRecordsCountPerPage);
-}
-
-
-get tablePageSizeOptions(): number[] {
-    return [
-        10,
-        ...this.primengTableHelper.predefinedRecordsCountPerPage
-            .filter(size => size > 10)
-    ];
-}
-onHeaderPageChange(event: { first: number; rows: number }): void {
-    const pageSizeChanged = event.rows !== this.headerPageSize;
-
-    if (this.headerViewMode === 'cards') {
-        this.cardPageSize = event.rows;
-    } else {
-        this.tablePageSize = event.rows;
+    get headerPageSize(): number {
+        return this.headerViewMode === 'cards'
+            ? this.cardPageSize
+            : (this.tablePageSize ?? this.primengTableHelper.defaultRecordsCountPerPage);
     }
 
-    this.getAppTransactions({
-        first: pageSizeChanged ? 0 : event.first
-    });
-}
+
+    get tablePageSizeOptions(): number[] {
+        return [
+            10,
+            ...this.primengTableHelper.predefinedRecordsCountPerPage
+                .filter(size => size > 10)
+        ];
+    }
+    onHeaderPageChange(event: { first: number; rows: number }): void {
+        const pageSizeChanged = event.rows !== this.headerPageSize;
+
+        if (this.headerViewMode === 'cards') {
+            this.cardPageSize = event.rows;
+        } else {
+            this.tablePageSize = event.rows;
+        }
+
+        this.getAppTransactions({
+            first: pageSizeChanged ? 0 : event.first
+        });
+    }
 
     // ==================================================================
     // selection
@@ -351,23 +351,13 @@ onHeaderPageChange(event: { first: number; rows: number }): void {
 
     getAppTransactions(event?: { first?: number, page?: number, pageCount?: number, rows?: number }) {
 
-        // if (this.primengTableHelper.shouldResetPaging(event)) {
-        //     this.paginator.totalRecords = this.primengTableHelper.totalRecordsCount > 0 ? this.primengTableHelper.totalRecordsCount : 10;
-        //     this.paginator.changePage(0);
-        //     return;
-        // }
 
-        // this.primengTableHelper.showLoadingIndicator();
-        // this.paginator.rows = event.rows;
-        // var maxResultCount = this.primengTableHelper.getMaxResultCount(this.paginator, event)
-        // var skipCount = (event?.page || 0) * maxResultCount
+        this.headerFirst = event?.first ?? 0;
 
-           this.headerFirst = event?.first ?? 0;
+        const skipCount = this.headerFirst;
+        const maxResultCount = this.headerPageSize;
 
-    const skipCount = this.headerFirst;
-    const maxResultCount = this.headerPageSize;
-
-    this.primengTableHelper.showLoadingIndicator();
+        this.primengTableHelper.showLoadingIndicator();
 
         const filters = this.filterForm.value;
         this.loading = true;
@@ -407,30 +397,22 @@ onHeaderPageChange(event: { first: number; rows: number }): void {
     }
 
     setHeaderViewMode(mode: 'table' | 'cards'): void {
-    if (this.headerViewMode === mode) {
-        return;
-    }
+        if (this.headerViewMode === mode) {
+            return;
+        }
 
-    this.headerViewMode = mode;
-    this.getAppTransactions();
-}
+        this.headerViewMode = mode;
+        this.getAppTransactions();
+    }
 
     ngOnDestroy(): void {
         this.pdfPreviewSubscription?.unsubscribe();
     }
 
     private getTransactionPdfUrl(record: {
-        pdfUrl?: string;
-        entityAttachments?: { url?: string; fileName?: string; mimeType?: string }[];
+        orderConfirmationFileUrl?: string | null;
     }): string | undefined {
-        const path = record.pdfUrl || record.entityAttachments?.find(attachment =>
-            attachment?.url && (
-                attachment.mimeType?.toLowerCase() === 'application/pdf' ||
-                /\.pdf(?:[?#]|$)/i.test(attachment.fileName || '') ||
-                /\.pdf(?:[?#]|$)/i.test(attachment.url)
-            )
-        )?.url;
-        const url = path?.trim();
+        const url = record.orderConfirmationFileUrl?.trim();
 
         if (!url) {
             return undefined;
@@ -440,146 +422,75 @@ onHeaderPageChange(event: { first: number; rows: number }): void {
             return url;
         }
 
-        const relativePath = url.replace(/^\/+/, '');
-        if (relativePath.startsWith('assets/')) {
-            return `/${relativePath}`;
+        const path = url.replace(/^\/+/, '');
+
+        if (path.startsWith('assets/')) {
+            return new URL(path, document.baseURI).href;
         }
 
         const baseUrl = (AppConsts.attachmentBaseUrl || '').replace(/\/+$/, '');
-        return `${baseUrl}/${relativePath}`;
+        return `${baseUrl}/${path}`;
     }
-
-    // private loadTransactionPdfPreviews(): void {
-    //     this.pdfPreviewSubscription?.unsubscribe();
-    //     this.transactionPdfUrls.clear();
-    //     this.transactionPdfPreviews.clear();
-
-    //     if (!this.showHeader || this.headerViewMode !== 'cards') {
-    //         return;
-    //     }
-
-    //     for (const record of this.currentRows) {
-    //         const url = this.getTransactionPdfUrl(record);
-    //         if (url) {
-    //             this.transactionPdfUrls.set(record.id, url);
-    //         }
-    //     }
-
-    //     pdfjsLib.GlobalWorkerOptions.workerSrc = '/assets/pdfjs/pdf.worker.min.mjs';
-
-    //     this.pdfPreviewSubscription = from(new Set(this.transactionPdfUrls.values())).pipe(
-    //         mergeMap(url => this.appItemsService.getFile64FromUrl(url).pipe(
-    //             mergeMap(base64 => this.renderTransactionPdfPreview(base64)),
-    //             catchError(() => of(null)),
-    //             map(preview => ({ url, preview }))
-    //         ), 3)
-    //     ).subscribe(({ url, preview }) => {
-    //         this.transactionPdfPreviews.set(url, preview);
-    //     });
-    // }
-
-    // private async renderTransactionPdfPreview(response: string): Promise<string> {
-    //     const binary = atob(response.slice(response.indexOf(',') + 1).replace(/\s/g, ''));
-    //     const bytes = Uint8Array.from(binary, character => character.charCodeAt(0));
-    //     const loadingTask = pdfjsLib.getDocument({ data: bytes, isEvalSupported: false });
-
-    //     try {
-    //         const pdf = await loadingTask.promise;
-    //         const page = await pdf.getPage(1);
-    //         const original = page.getViewport({ scale: 1 });
-    //         const viewport = page.getViewport({ scale: 420 / Math.max(original.width, original.height) });
-    //         const canvas = document.createElement('canvas');
-    //         canvas.width = Math.ceil(viewport.width);
-    //         canvas.height = Math.ceil(viewport.height);
-
-    //         const canvasContext = canvas.getContext('2d');
-    //         if (!canvasContext) {
-    //             throw new Error('Canvas context unavailable');
-    //         }
-
-    //         await page.render({ canvasContext, viewport }).promise;
-    //         return canvas.toDataURL('image/png');
-    //     } finally {
-    //         await loadingTask.destroy();
-    //     }
-    // }
-
 
     private loadTransactionPdfPreviews(): void {
-    this.pdfPreviewSubscription?.unsubscribe();
-    this.transactionPdfUrls.clear();
-    this.transactionPdfPreviews.clear();
+        this.pdfPreviewSubscription?.unsubscribe();
+        this.transactionPdfUrls.clear();
+        this.transactionPdfPreviews.clear();
 
-    if (!this.showHeader || this.headerViewMode !== 'cards' || !this.currentRows.length) {
-        return;
-    }
-
-    const pdfUrl = new URL(
-        'assets/landingPage/OrderConfirmation_1.pdf',
-        document.baseURI
-    ).href;
-
-    pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
-        'assets/pdfjs/pdf.worker.min.mjs',
-        document.baseURI
-    ).href;
-
-    for (const record of this.currentRows) {
-        this.transactionPdfUrls.set(record.id, pdfUrl);
-    }
-
-    this.pdfPreviewSubscription = from(this.renderTransactionPdfPreview(pdfUrl))
-        .pipe(
-            catchError(error => {
-                console.error('[Transaction Browse] PDF thumbnail failed', {
-                    pdfUrl,
-                    workerUrl: pdfjsLib.GlobalWorkerOptions.workerSrc,
-                    error
-                });
-                return of(null);
-            })
-        )
-        .subscribe(preview => {
-            this.transactionPdfPreviews.set(pdfUrl, preview);
-            this.cdr.markForCheck();
-        });
-}
-
-private async renderTransactionPdfPreview(url: string): Promise<string> {
-    const loadingTask = pdfjsLib.getDocument({
-        url,
-        isEvalSupported: false
-    });
-
-    try {
-        const pdf = await loadingTask.promise;
-        const page = await pdf.getPage(1);
-
-        const original = page.getViewport({ scale: 1 });
-        const scale = 420 / Math.max(original.width, original.height);
-        const viewport = page.getViewport({ scale });
-
-        const canvas = document.createElement('canvas');
-        canvas.width = Math.ceil(viewport.width);
-        canvas.height = Math.ceil(viewport.height);
-
-        const canvasContext = canvas.getContext('2d');
-
-        if (!canvasContext) {
-            throw new Error('Could not create the PDF preview canvas.');
+        if (!this.showHeader || this.headerViewMode !== 'cards') {
+            return;
         }
 
-        await page.render({ canvasContext, viewport }).promise;
+        for (const record of this.currentRows) {
+            const url = this.getTransactionPdfUrl(record);
+            if (url) {
+                this.transactionPdfUrls.set(record.id, url);
+            }
+        }
 
-        return canvas.toDataURL('image/png');
-    } finally {
-        await loadingTask.destroy();
+        pdfjsLib.GlobalWorkerOptions.workerSrc = '/assets/pdfjs/pdf.worker.min.mjs';
+
+        this.pdfPreviewSubscription = from(new Set(this.transactionPdfUrls.values())).pipe(
+            mergeMap(url => this.appItemsService.getFile64FromUrl(url).pipe(
+                mergeMap(base64 => this.renderTransactionPdfPreview(base64)),
+                catchError(() => of(null)),
+                map(preview => ({ url, preview }))
+            ), 3)
+        ).subscribe(({ url, preview }) => {
+            this.transactionPdfPreviews.set(url, preview);
+        });
     }
-}
+
+    private async renderTransactionPdfPreview(response: string): Promise<string> {
+        const binary = atob(response.slice(response.indexOf(',') + 1).replace(/\s/g, ''));
+        const bytes = Uint8Array.from(binary, character => character.charCodeAt(0));
+        const loadingTask = pdfjsLib.getDocument({ data: bytes, isEvalSupported: false });
+
+        try {
+            const pdf = await loadingTask.promise;
+            const page = await pdf.getPage(1);
+            const original = page.getViewport({ scale: 1 });
+            const viewport = page.getViewport({ scale: 420 / Math.max(original.width, original.height) });
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.ceil(viewport.width);
+            canvas.height = Math.ceil(viewport.height);
+
+            const canvasContext = canvas.getContext('2d');
+            if (!canvasContext) {
+                throw new Error('Canvas context unavailable');
+            }
+
+            await page.render({ canvasContext, viewport }).promise;
+            return canvas.toDataURL('image/png');
+        } finally {
+            await loadingTask.destroy();
+        }
+    }
+
 
     reloadPage(): void {
-    this.getAppTransactions({ first: this.headerFirst });
-}
+        this.getAppTransactions({ first: this.headerFirst });
+    }
     resetList() {
         this.clearSelection();
         this.sortField = undefined
@@ -740,51 +651,51 @@ private async renderTransactionPdfPreview(url: string): Promise<string> {
     // ==================================================================
     // insert on spreadsheet
     // ==================================================================
-  insertOnSpreadsheet(): void {
-    const count = this.selectedCount;
+    insertOnSpreadsheet(): void {
+        const count = this.selectedCount;
 
-    if (this.loading || this.isExporting || count === 0) {
-        return;
-    }
-
-    const isHeader = this.showHeader;
-    const selectAll = this.allMatchingSelected;
-    const expectedTotal = this.matchingCount;
-    const excluded = new Set(this.excludedRows);
-    const selectedRows = Array.from(this.selectedRows.values());
-
-    const defaultSheetName = isHeader
-        ? this.l('Transactions')
-        : this.l('TransactionDetails');
-
-    this.spreadsheetDialog.open(defaultSheetName, count, async () => {
-        const rows = [...selectedRows];
-
-        if (selectAll) {
-            for (let skip = 0; skip < expectedTotal;) {
-                const result = await firstValueFrom(
-                    isHeader
-                        ? this.requestHeaders(skip, this.EXPORT_BATCH_SIZE)
-                        : this.requestDetails(skip, this.EXPORT_BATCH_SIZE)
-                );
-
-                const page = result.items ?? [];
-
-                if (!page.length || result.totalCount !== expectedTotal) {
-                    throw new Error('Transaction results changed. Reapply the selection.');
-                }
-
-                rows.push(...page.filter(row => !excluded.has(this.rowKey(row))));
-                skip += page.length;
-            }
+        if (this.loading || this.isExporting || count === 0) {
+            return;
         }
 
-        return rows.map(row => ({
-            ...(isHeader ? this.toHeaderRecord(row) : this.toDetailRecord(row)),
-            Id: this.rowKey(row)
-        }));
-    });
-}
+        const isHeader = this.showHeader;
+        const selectAll = this.allMatchingSelected;
+        const expectedTotal = this.matchingCount;
+        const excluded = new Set(this.excludedRows);
+        const selectedRows = Array.from(this.selectedRows.values());
+
+        const defaultSheetName = isHeader
+            ? this.l('Transactions')
+            : this.l('TransactionDetails');
+
+        this.spreadsheetDialog.open(defaultSheetName, count, async () => {
+            const rows = [...selectedRows];
+
+            if (selectAll) {
+                for (let skip = 0; skip < expectedTotal;) {
+                    const result = await firstValueFrom(
+                        isHeader
+                            ? this.requestHeaders(skip, this.EXPORT_BATCH_SIZE)
+                            : this.requestDetails(skip, this.EXPORT_BATCH_SIZE)
+                    );
+
+                    const page = result.items ?? [];
+
+                    if (!page.length || result.totalCount !== expectedTotal) {
+                        throw new Error('Transaction results changed. Reapply the selection.');
+                    }
+
+                    rows.push(...page.filter(row => !excluded.has(this.rowKey(row))));
+                    skip += page.length;
+                }
+            }
+
+            return rows.map(row => ({
+                ...(isHeader ? this.toHeaderRecord(row) : this.toDetailRecord(row)),
+                Id: this.rowKey(row)
+            }));
+        });
+    }
 
     private formatDate(value: any): string {
         return value ? moment(value).format('L') : '';
