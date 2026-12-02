@@ -16,7 +16,7 @@ import {
     map,
     switchMap
 } from 'rxjs/operators';
-
+import { MenuItem } from 'primeng/api';
 
 @Component({
     selector: 'app-dashboard-browse.component',
@@ -672,6 +672,36 @@ setDefaultDashboard(row: any, event: Event): void {
         });
 }
 
+private readonly dashboardActionMenus = new WeakMap<object, MenuItem[]>();
 
+getDashboardActions(row: any): MenuItem[] {
+    const existingMenu = this.dashboardActionMenus.get(row);
 
+    if (existingMenu) {
+        return existingMenu;
+    }
+
+    const menu: MenuItem[] = [
+        {
+            label: this.l('Rename'),
+            icon: 'pi pi-pencil',
+            command: () => this.startRename(row)
+        },
+        {
+            label: this.l('Sharing'),
+            icon: 'pi pi-share-alt',
+            command: () => this.openShareDashboard(row)
+        },
+        { separator: true },
+        {
+            label: this.l('Delete'),
+            icon: 'pi pi-trash',
+            styleClass: 'text-danger',
+            command: () => this.deleteDashboard(row)
+        }
+    ];
+
+    this.dashboardActionMenus.set(row, menu);
+    return menu;
+}
 }

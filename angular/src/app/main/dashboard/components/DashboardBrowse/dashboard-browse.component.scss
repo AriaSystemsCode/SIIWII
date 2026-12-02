@@ -492,3 +492,17 @@ border-radius: 10px;
         color: #4a0d4a;
     }
 }
+
+
+
+::ng-deep {
+.p-button {
+  color: #ffffff !important;
+    background: #4a0d4a !important;
+    border: 1px solid #4a0d4a !important;
+    padding: 0.429rem !important;
+    // font-size: 1rem;
+    transition: background-color 0.2s, color 0.2s, border-color 0.2s, box-shadow 0.2s;
+ 
+}
+}
