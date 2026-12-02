@@ -52,6 +52,8 @@ export class DashboardBrowseComponent
     newDashboardNameTouched = false;
     renameDashboardNameTouched = false;
 
+    private readonly dashboardSearchChanges = new Subject<string>();
+
     isDashboardNameValid(name: string): boolean {
         const length = (name || '').trim().length;
         return length >= this.minDashboardNameLength && length <= this.maxDashboardNameLength;
@@ -119,6 +121,16 @@ export class DashboardBrowseComponent
         this.maxResultCount = this.primengTableHelper.defaultRecordsCountPerPage || 10;
 
         this.setDashboardTitleValidation();
+        this.subscriptions.push(
+    this.dashboardSearchChanges.pipe(
+        debounceTime(500),
+        distinctUntilChanged()
+    ).subscribe(searchText => {
+        this.filterText = searchText;
+        this.skipCount = 0;
+        this.reloadFromFirstPage();
+    })
+);
         this.getDashboards();
         this.checkScreenSize();
         window.addEventListener('resize', this.checkScreenSize.bind(this));
@@ -223,11 +235,10 @@ export class DashboardBrowseComponent
     }
 
 
-    onGlobalSearch(event: Event): void {
-        this.filterText = (event.target as HTMLInputElement).value?.trim() || '';
-        this.skipCount = 0;
-        this.reloadFromFirstPage();
-    }
+   onGlobalSearch(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    this.dashboardSearchChanges.next(input.value.trim());
+}
 
     openDashboard(row: any): void {
         this.appDashboardsAppService.updateViewDate(row.id).subscribe();
