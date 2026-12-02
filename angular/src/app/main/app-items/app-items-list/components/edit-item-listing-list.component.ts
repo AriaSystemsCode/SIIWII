@@ -285,35 +285,69 @@ showSync: boolean = false;
 
     onVariationSelectionCanceled(id: number) {}
 
-    // variation selection output handlers
-    openVariationSelectionModal($event, item: CreateOrEditAppItemsListItemDto) {
-        const productListingId = item.itemId;
-        const listId = this.list.appItemsList.id;
-        let selectedVariationsIds = [];
-        item.appItemsListItemVariations.forEach((variation) => {
-            if (variation.state != StateEnum.ToBeRemoved)
-                selectedVariationsIds.push(variation.itemId);
-        });
-        this.appItemListProductListing = item;
-        this.getProductListingVariation(productListingId).subscribe(
-            (allVariations) => {
-                this.allVariations = allVariations;
-                const hasVariations = allVariations.length;
+    // // variation selection output handlers
+    // openVariationSelectionModal($event, item: CreateOrEditAppItemsListItemDto) {
+    //     const productListingId = item.itemId;
+    //     const listId = this.list.appItemsList.id;
+    //     let selectedVariationsIds = [];
+    //     item.appItemsListItemVariations.forEach((variation) => {
+    //         if (variation.state != StateEnum.ToBeRemoved)
+    //             selectedVariationsIds.push(variation.itemId);
+    //     });
+    //     this.appItemListProductListing = item;
+    //     this.getProductListingVariation(productListingId).subscribe(
+    //         (allVariations) => {
+    //             this.allVariations = allVariations;
+    //             const hasVariations = allVariations.length;
 
-                if (hasVariations)
-                    this.variationSelectionModal.show(
-                        productListingId,
-                        listId,
-                        allVariations,
-                        selectedVariationsIds
-                    );
-                else
-                    return this.notify.info(
-                        this.l(`Product{0}hasNoVariations`, item.itemName)
-                    );
+    //             if (hasVariations)
+    //                 this.variationSelectionModal.show(
+    //                     productListingId,
+    //                     listId,
+    //                     allVariations,
+    //                     selectedVariationsIds
+    //                 );
+    //             else
+    //                 return this.notify.info(
+    //                     this.l(`Product{0}hasNoVariations`, item.itemName)
+    //                 );
+    //         }
+    //     );
+    // }
+
+
+    openVariationSelectionModal(
+    _event: unknown,
+    item: CreateOrEditAppItemsListItemDto
+): void {
+    const productListingId = item.itemId;
+    const listId = this.list.appItemsList.id;
+
+    const selectedVariationsIds = (item.appItemsListItemVariations ?? [])
+        .filter((variation) => variation.state !== StateEnum.ToBeRemoved)
+        .map((variation) => variation.itemId);
+
+    this.getProductListingVariation(productListingId).subscribe(
+        (allVariations) => {
+            if (!allVariations?.length) {
+                this.notify.info(
+                    this.l("Product{0}hasNoVariations", item.itemName)
+                );
+                return;
             }
-        );
-    }
+
+            this.appItemListProductListing = item;
+            this.allVariations = allVariations;
+
+            this.variationSelectionModal.show(
+                productListingId,
+                listId,
+                allVariations,
+                selectedVariationsIds
+            );
+        }
+    );
+}
 
     askToPublishProductList() {
         if (this.primengTableHelper.totalRecordsCount == 0)
@@ -542,63 +576,120 @@ showSync: boolean = false;
     }
     allVariations: AppItemVariationDto[];
     appItemListProductListing: CreateOrEditAppItemsListItemDto;
-    onVariationSelectionDone(output: VariationSelectionOutput) {
-        let selectedVariationsIds = output.selectedVariationsIds;
-        let toBeDeletedDirectly: AppItemsListItemVariationDto[] = [];
-        let toBeChanged: AppItemsListItemVariationDto[] = [];
-        let toBeAdded: AppItemsListItemVariationDto[] = [];
-        this.allVariations.forEach((variation) => {
-            const previousSelectionIndex: number =
-                this.appItemListProductListing.appItemsListItemVariations.findIndex(
-                    (item) => item.itemId == variation.itemId
-                );
-            const selected = selectedVariationsIds.includes(variation.itemId);
-            const record: AppItemsListItemVariationDto =
-                new AppItemsListItemVariationDto();
-            if (previousSelectionIndex == -1 && selected) {
-                // not exist before
-                record.itemsListId = this.list.appItemsList.id;
-                record.itemId = variation.itemId;
-                record.state = StateEnum.ToBeAdded;
-                toBeAdded.push(record);
-            } else {
-                // exists before
-                const previousRecord =
-                    this.appItemListProductListing.appItemsListItemVariations[
-                        previousSelectionIndex
-                    ];
-                record.init(previousRecord);
-                if (!selected) {
-                    // handling delete
-                    if (previousRecord.state == StateEnum.ToBeAdded) {
-                        // direct delete
-                        toBeDeletedDirectly.push(record);
-                    } else {
-                        // status change
-                        record.state = StateEnum.ToBeRemoved;
-                        toBeChanged.push(record);
-                    }
-                } else {
-                    //selected
-                    if (previousRecord.state == StateEnum.ToBeRemoved) {
-                        record.state = StateEnum.ActiveOrEmpty;
-                        toBeChanged.push(record);
-                    } else {
-                        record.state = previousRecord.state;
-                        toBeChanged.push(record);
-                    }
-                }
-            }
-        });
-        this.appItemListProductListing.appItemsListItemVariations = [
-            ...toBeAdded,
-            ...toBeChanged,
-        ];
-        const toBeDeletedIds: number[] = toBeDeletedDirectly.map(
-            (item) => item.id
-        );
-        this.saveAppItemListSelection(toBeDeletedIds);
+    // onVariationSelectionDone(output: VariationSelectionOutput) {
+    //     let selectedVariationsIds = output.selectedVariationsIds;
+    //     let toBeDeletedDirectly: AppItemsListItemVariationDto[] = [];
+    //     let toBeChanged: AppItemsListItemVariationDto[] = [];
+    //     let toBeAdded: AppItemsListItemVariationDto[] = [];
+    //     this.allVariations.forEach((variation) => {
+    //         const previousSelectionIndex: number =
+    //             this.appItemListProductListing.appItemsListItemVariations.findIndex(
+    //                 (item) => item.itemId == variation.itemId
+    //             );
+    //         const selected = selectedVariationsIds.includes(variation.itemId);
+    //         const record: AppItemsListItemVariationDto =
+    //             new AppItemsListItemVariationDto();
+    //         if (previousSelectionIndex == -1 && selected) {
+    //             // not exist before
+    //             record.itemsListId = this.list.appItemsList.id;
+    //             record.itemId = variation.itemId;
+    //             record.state = StateEnum.ToBeAdded;
+    //             toBeAdded.push(record);
+    //         } else {
+    //             // exists before
+    //             const previousRecord =
+    //                 this.appItemListProductListing.appItemsListItemVariations[
+    //                     previousSelectionIndex
+    //                 ];
+    //             record.init(previousRecord);
+    //             if (!selected) {
+    //                 // handling delete
+    //                 if (previousRecord.state == StateEnum.ToBeAdded) {
+    //                     // direct delete
+    //                     toBeDeletedDirectly.push(record);
+    //                 } else {
+    //                     // status change
+    //                     record.state = StateEnum.ToBeRemoved;
+    //                     toBeChanged.push(record);
+    //                 }
+    //             } else {
+    //                 //selected
+    //                 if (previousRecord.state == StateEnum.ToBeRemoved) {
+    //                     record.state = StateEnum.ActiveOrEmpty;
+    //                     toBeChanged.push(record);
+    //                 } else {
+    //                     record.state = previousRecord.state;
+    //                     toBeChanged.push(record);
+    //                 }
+    //             }
+    //         }
+    //     });
+    //     this.appItemListProductListing.appItemsListItemVariations = [
+    //         ...toBeAdded,
+    //         ...toBeChanged,
+    //     ];
+    //     const toBeDeletedIds: number[] = toBeDeletedDirectly.map(
+    //         (item) => item.id
+    //     );
+    //     this.saveAppItemListSelection(toBeDeletedIds);
+    // }
+
+
+    onVariationSelectionDone(output: VariationSelectionOutput): void {
+    const product = this.appItemListProductListing;
+    if (!product) {
+        return;
     }
+
+    const selectedIds = new Set(output.selectedVariationsIds ?? []);
+    const variationsByItemId = new Map<number, AppItemsListItemVariationDto>();
+    const toBeDeletedIds: number[] = [];
+
+    for (const record of product.appItemsListItemVariations ?? []) {
+        variationsByItemId.set(record.itemId, record);
+    }
+
+    for (const variation of this.allVariations ?? []) {
+        const itemId = variation.itemId;
+        const previousRecord = variationsByItemId.get(itemId);
+        const isSelected = selectedIds.has(itemId);
+
+        if (!previousRecord) {
+            if (isSelected) {
+                const record = new AppItemsListItemVariationDto();
+                record.itemsListId = output.listId;
+                record.itemId = itemId;
+                record.state = StateEnum.ToBeAdded;
+                variationsByItemId.set(itemId, record);
+            }
+            continue;
+        }
+
+        if (!isSelected && previousRecord.state === StateEnum.ToBeAdded) {
+            if (previousRecord.id > 0) {
+                toBeDeletedIds.push(previousRecord.id);
+            }
+            variationsByItemId.delete(itemId);
+            continue;
+        }
+
+        const record = new AppItemsListItemVariationDto(previousRecord);
+
+        if (!isSelected) {
+            record.state = StateEnum.ToBeRemoved;
+        } else if (previousRecord.state === StateEnum.ToBeRemoved) {
+            record.state = StateEnum.ActiveOrEmpty;
+        }
+
+        variationsByItemId.set(itemId, record);
+    }
+
+    product.appItemsListItemVariations = Array.from(
+        variationsByItemId.values()
+    );
+
+    this.saveAppItemListSelection(toBeDeletedIds);
+}
     saveAppItemListSelection(toBeDeletedIds?: number[]) {
         const requests: Observable<any>[] = [];
         const itemListId = this.appItemListProductListing.itemsListId;
