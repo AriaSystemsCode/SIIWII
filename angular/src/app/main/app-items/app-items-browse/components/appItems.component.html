@@ -51,13 +51,14 @@
                     <div [ngClass]="{'kt-portlet__body':!isModal}" class="p-0">
                         <div class="row view-profile-wrapper m-0 position-relative radius-12">
 
-                            <div #viewProfileCover
-                                class="d-flex justify-content-center align-items-center position-relative">
-                                <app-image-display [image]="coverPhoto" [classList]="'img-cover'" [staticWidth]="1385"
-                                    [sycAttachmentCategory]="sycAttachmentCategoryBanner"
-                                
-                                    [classList]="'handleImg'">
-                                </app-image-display>
+                        <div #viewProfileCover
+    class="app-item-cover d-flex justify-content-center align-items-center position-relative">
+
+    <app-image-display
+        class="full-width-cover"
+        [image]="coverPhoto"
+        [sycAttachmentCategory]="sycAttachmentCategoryBanner">
+    </app-image-display>
                                 <div class=" logoSec position-absolute"
                                     [ngStyle]="isArabic ? {'right':'3%'} : {'left':'3%'}">
 
@@ -235,13 +236,12 @@
                                     </div>
                                 </div>
                                 <div class="primeng-paging-container custom-paginator">
-                                    <p-paginator [rows]="
-                                        primengTableHelper.defaultRecordsCountPerPage
-                                    " #paginator (onPageChange)="getAppItems($event)" [totalRecords]="
-                                        primengTableHelper.totalRecordsCount
-                                    " [rowsPerPageOptions]="
-                                        primengTableHelper.predefinedRecordsCountPerPage
-                                    ">
+                                    <p-paginator
+                                        #paginator
+                                        [rows]="defaultPageSize"
+                                        [totalRecords]="primengTableHelper.totalRecordsCount"
+                                        [rowsPerPageOptions]="pageSizeOptions"
+                                        (onPageChange)="getAppItems($event)">
                                     </p-paginator>
 
                                     <div class="total-records-count text-right mr-3">

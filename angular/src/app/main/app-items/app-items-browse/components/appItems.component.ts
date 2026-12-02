@@ -117,6 +117,9 @@ showOverlay :boolean=false
 
     currentLang:string
     isArabic:boolean = true
+
+    readonly defaultPageSize = 12;
+readonly pageSizeOptions = [12, 20, 40, 100, 300, 500];
     constructor(
         injector: Injector,
         private _importService: MainImportService,
@@ -291,10 +294,11 @@ showOverlay :boolean=false
             });
 
     }
-    getFreshData() {
-        this.resetPagination();
-        this.getAppItems();
-    }
+   getFreshData(): void {
+    this.resetPagination();
+    this.paginator.first = 0;
+    this.getAppItems();
+}
 
     showMore() {
         this.getAppItems();
@@ -309,12 +313,10 @@ showOverlay :boolean=false
     filterBody = new GetAllAppItemsInput();
     @Output() itemEmited :EventEmitter<any> = new EventEmitter<any>()
     getAppItems(event?: LazyLoadEvent) {
-        if (this.primengTableHelper.shouldResetPaging(event)) {
-            this.paginator.rows = 12; // Default rows
-        this.paginator.totalRecords = 12;
-        this.paginator.changePage(0);
-            return;
-        }
+       if (this.primengTableHelper.shouldResetPaging(event)) {
+    this.paginator.first = 0;
+    event = undefined;
+}
         const filters = this.filterForm.value;
         const filterBody = this.filterBody
         filterBody.categoryFilters = filters?.categories?.map(dept=>dept.data?.sycEntityObjectCategory?.id)
@@ -346,27 +348,7 @@ showOverlay :boolean=false
       
 
   
-        const predefinedValues = [4, 12, 20, 40, 100, 300, 500];
-        const defaultRows = this.primengTableHelper.defaultRecordsCountPerPage;
-        // Ensure the default value is included
-        if (!predefinedValues.includes(defaultRows)) {
-            predefinedValues.push(defaultRows);
-        }
-
-        // Sort the array in ascending order
-        predefinedValues.sort((a, b) => a - b);
-
-        if (this.primengTableHelper.predefinedRecordsCountPerPage.length <= predefinedValues.length) {
-            this.primengTableHelper.predefinedRecordsCountPerPage = predefinedValues.slice(0, this.primengTableHelper.predefinedRecordsCountPerPage.length);
-        }
-        else {
-            const extraValues = this.primengTableHelper.predefinedRecordsCountPerPage.slice(predefinedValues.length);
-            this.primengTableHelper.predefinedRecordsCountPerPage = [...predefinedValues, ...extraValues];
-        }
-
-
-        
-        this.paginator.rowsPerPageOptions=this.primengTableHelper.predefinedRecordsCountPerPage;
+       
         filterBody.listingStatus = filters.listingStatus || undefined
         filterBody.publishStatus = filters.publishStatus || undefined
         filterBody.visibilityStatus = filters.visibilityStatus || undefined
@@ -376,7 +358,7 @@ showOverlay :boolean=false
 
         filterBody.sorting = filters.sorting.value
         filterBody.skipCount = this.primengTableHelper.getSkipCount(this.paginator, event),
-        filterBody.maxResultCount = this.primengTableHelper.getMaxResultCount(this.paginator, event)
+       filterBody.maxResultCount = event?.rows || this.paginator.rows || this.defaultPageSize;
         filterBody.filter = filters.search || undefined
         filterBody.appItemListId = filters.appItemListId || undefined
 
