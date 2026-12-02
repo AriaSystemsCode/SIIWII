@@ -86,6 +86,7 @@ export class uploadStatusComponent extends AppComponentBase implements OnInit, O
   @Output() _validateRecord = new EventEmitter<UploadStatusRecord>();
   @Output() loadMoreRecords = new EventEmitter<{ skipCount: number; maxResultCount: number; recordType: string }>();
   @Output() loadAssociatedDataSearchPage = new EventEmitter<{ skipCount: number; maxResultCount: number; searchId: number }>();
+  @Output() searchAssociatedColorCodes = new EventEmitter<{ filter: string; searchId: number }>();
   isConfirm: boolean = false;
   linkNewParentItem_Data: any;
   linkNewItemColor_Data: any;
@@ -101,6 +102,7 @@ export class uploadStatusComponent extends AppComponentBase implements OnInit, O
   associatedDataSearchFailed: boolean = false;
   private associatedDataSearchId: number = 0;
   private associatedDataSearchPageInFlight: boolean = false;
+  private colorLookupSearchRequestId: number = 0;
   private associatedDataSearchRecord: UploadStatusRecord = null as any;
   associatedDataSearchValue: string = '';
 
@@ -289,6 +291,7 @@ export class uploadStatusComponent extends AppComponentBase implements OnInit, O
 
   resetRecords(record: UploadStatusRecord, originalIndex: number) {
     this.cancelAssociatedDataSearch();
+    this.colorLookupSearchRequestId++;
     this.associatedDataSearchRecord = null as any;
     this.associatedDataSearchValue = '';
 
@@ -1260,6 +1263,7 @@ export class uploadStatusComponent extends AppComponentBase implements OnInit, O
     this.activeRecord = record;
     this.associatedDataSearchRecord = record;
     this.associatedDataSearchValue = value || '';
+    this.colorLookupSearchRequestId++;
 
     if (record._isLinkNewParent || record._isLinkNewItemColor) {
       this.setRecordValue(record, 'code', value);
@@ -1279,6 +1283,12 @@ export class uploadStatusComponent extends AppComponentBase implements OnInit, O
       this.linkNewItemColor_Data = result;
     } else if (record._isLinkNewColorLookup) {
       this.linkNewColorLookup_Data = result;
+      if (String(value || '').trim()) {
+        this.searchAssociatedColorCodes.emit({
+          filter: String(value).trim(),
+          searchId: this.colorLookupSearchRequestId
+        });
+      }
     }
 
     if (String(value || '').trim()) {
@@ -1298,6 +1308,14 @@ export class uploadStatusComponent extends AppComponentBase implements OnInit, O
     });
     this.associatedDataSearchRecords.forEach((record, id) => recordsById.set(id, record));
     return Array.from(recordsById.values());
+  }
+
+  setAssociatedColorCodeSearchResults(results: any[], searchId: number): void {
+    if (searchId !== this.colorLookupSearchRequestId)
+      return;
+
+    this.linkNewColorLookup_Data = results || [];
+    this.cdr.markForCheck();
   }
 
   private getAssCodeSuggestions(value: string, record: any): any[] {
@@ -1479,6 +1497,7 @@ export class uploadStatusComponent extends AppComponentBase implements OnInit, O
 
     record._selectionMade = true;
     this.cancelAssociatedDataSearch();
+    this.colorLookupSearchRequestId++;
     this.activeRecord = null;
     this.cdr.markForCheck();
 
