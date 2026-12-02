@@ -51,6 +51,7 @@ import { SpreadsheetRefreshService } from
     './services/spreadsheet-refresh.service';
 import { DrilldownService } from './services/drilldown.service';
 import { DynamicApiDispatcherService } from '@shared/dynamicApiDispatcherService ';
+import { SplitButtonModule } from 'primeng/splitbutton';
 
 @NgModule({
     declarations: [
@@ -104,7 +105,7 @@ import { DynamicApiDispatcherService } from '@shared/dynamicApiDispatcherService
                 SpreadsheetAllModule ,
                 ProgressBarModule ,
                 PivotFieldListModule,
-                
+                SplitButtonModule
              
          
     ],
