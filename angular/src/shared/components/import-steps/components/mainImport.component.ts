@@ -896,6 +896,40 @@ export class MainImportComponent
         }
     }
 
+    onLoadAssociatedDataSearchPage(request: { skipCount: number; maxResultCount: number; searchId: number }) {
+        const resultKey = this.uploadingResult?.resultKey;
+        if (!resultKey || !this.importServiceProxy?.getValidateExcelResultPage) {
+            this.StatusModal.stopAssociatedDataSearchPage(request.searchId);
+            return;
+        }
+
+        this.importServiceProxy
+            .getValidateExcelResultPage(resultKey, request.skipCount, request.maxResultCount, "Data")
+            .subscribe(
+                (result: any) => {
+                    this.StatusModal.appendAssociatedDataSearchPage(
+                        result?.excelRecords || [],
+                        result?.totalDisplayRecords,
+                        request
+                    );
+                },
+                () => this.StatusModal.stopAssociatedDataSearchPage(request.searchId)
+            );
+    }
+
+    onSearchAssociatedColorCodes(request: { filter: string; searchId: number }) {
+        // TODO: Call the backend's associated Color Code search endpoint when it is available.
+        // Expected response items: { id, displayName, colorName }[]
+        // Example integration:
+        // this.importServiceProxy.searchAssociatedColorCodes(
+        //     this.uploadingResult.resultKey,
+        //     request.filter
+        // ).subscribe(result => {
+        //     this.StatusModal.setAssociatedColorCodeSearchResults(result.items, request.searchId);
+        // });
+        void request;
+    }
+
     onFinishImport($event: boolean) {
         this.finishImport.emit($event);
     }

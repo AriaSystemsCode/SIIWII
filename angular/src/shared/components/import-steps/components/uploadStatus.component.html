@@ -456,17 +456,26 @@
                                        'border-danger': isRequiredColumnForCreateNewCase(record, column.name) && 
                                                         !getRecordValue(record, 'colorCode')
                                      }" />
+                                  <small class="text-muted" *ngIf="activeRecord === record && loadingAssociatedDataRecords">
+                                    Searching imported data...
+                                  </small>
+                                  <small class="text-danger" *ngIf="activeRecord === record && associatedDataSearchFailed">
+                                    Unable to search all imported data. Try again.
+                                  </small>
                                   <small class="text-danger" *ngIf="!getRecordValue(record, 'colorCode')">
                                     {{ getExampleTextForCases(record, column.name) }}
                                   </small>
 
-                                  <ul class="search-dropdown bg-white border position-absolute mt-1  shadow-sm"
-                                    *ngIf="activeRecord === record   && record._isLinkNewColorLookup  && linkNewColorLookup_Data?.length > 0">
+                                  <ul class="search-dropdown bg-white border position-absolute mt-1 shadow-sm"
+                                    *ngIf="activeRecord === record && record._isLinkNewColorLookup && associatedDataSearchValue.trim()">
                                     <li *ngFor="let item of linkNewColorLookup_Data"
                                       (click)="selectSuggestion(record, item)" class="dropdown-item pointer">
                                       {{item.displayName}}
                                     </li>
-                                  </ul> 
+                                    <li class="dropdown-item text-muted" *ngIf="associatedDataSearchComplete && !linkNewColorLookup_Data?.length">
+                                      No matching color codes found.
+                                    </li>
+                                  </ul>
                                 </ng-container>
 
                                 <input *ngIf="column.name === 'Price Currency Code'" type="text"

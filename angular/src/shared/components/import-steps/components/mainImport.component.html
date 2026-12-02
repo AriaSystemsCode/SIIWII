@@ -40,6 +40,8 @@
     [imImages]="imImages"
     (updatedRecords)="onUpdatedRecords($event)"
     (loadMoreRecords)="onLoadMoreValidateExcelRecords($event)"
+    (loadAssociatedDataSearchPage)="onLoadAssociatedDataSearchPage($event)"
+    (searchAssociatedColorCodes)="onSearchAssociatedColorCodes($event)"
     [_resetRecords]="_resetRecords"
     (_validateRecord)="onValidateRecord($event)"
     (_resetRecordsCompleted)="onResetRecordsCompleted()"
