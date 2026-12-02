@@ -726,6 +726,8 @@ insertedSelectedRecords =
         this.seriesRanges = [];
         this.isApplyingChart = false;
         this.cdr.detectChanges();
+//            this.isPivotChartSelected = false;
+// this.selectedPivotSourceSheet = null;
         // No resizeLater() here: the panel floats over the sheet, so no resize is needed
         // and a resize would re-render the ribbon.
     }
@@ -738,11 +740,11 @@ insertedSelectedRecords =
         this.seriesRanges = this.seriesRanges.filter((_s, i) => i !== index);
     }
 
-    /**
+     /**
      * Makes sure the contextual "Chart Design" ribbon tab is visible and active
      * after our panel opened.
      */
-    private showChartDesignTab(): void {
+       private showChartDesignTab(): void {
         const root = this.grid?.element as HTMLElement | undefined;
 
         if (!root) {
@@ -762,7 +764,6 @@ insertedSelectedRecords =
             ((tab.querySelector('.e-tab-wrap') as HTMLElement) ?? tab).click();
         }
     }
-
     /** Applies independent category + series ranges (they do not need to be adjacent). */
     async applyChart(): Promise<void> {
         if (!this.selectedChart || !this.chartSheet) {
@@ -887,16 +888,33 @@ insertedSelectedRecords =
         }
 
         // Keep the original look and position.
+        // const replacement: any = {
+        //     type: model.type || 'Column',
+        //     theme: model.theme || 'Material',
+        //     range: changes.range,
+        //     isSeriesInRows: model.isSeriesInRows ?? false,
+        //     top: model.top ?? 20,
+        //     left: model.left ?? 20,
+        //     width: model.width ?? 480,
+        //     height: model.height ?? 290
+        // };
         const replacement: any = {
-            type: model.type || 'Column',
-            theme: model.theme || 'Material',
-            range: changes.range,
-            isSeriesInRows: model.isSeriesInRows ?? false,
-            top: model.top ?? 20,
-            left: model.left ?? 20,
-            width: model.width ?? 480,
-            height: model.height ?? 290
-        };
+    ...clone(model),
+    ...changes,
+
+    type: changes.type ?? model.type ?? 'Column',
+    range: changes.range ?? model.range,
+
+    top: model.top ?? 20,
+    left: model.left ?? 20,
+    width: model.width ?? 480,
+    height: model.height ?? 290
+};
+
+// A replacement is a new chart instance.
+// Do not reuse the old chart's generated identity.
+delete replacement.id;
+delete replacement.address;
 
         if (model.title) {
             replacement.title = model.title;
@@ -2010,17 +2028,33 @@ insertedSelectedRecords =
         const pivotName = text(analysis.sheetName);
         const dashboardRange = await this.writePivotData(pivotName, matrix);
 
+        // const result = await this.upsertPivotChart(analysis, {
+        //     range: dashboardRange,
+        //     type: this.toSheetChartType(this.getPivotChartType()),
+        //     theme: 'Material',
+        //     title: `${pivotName} Chart`,
+        //     height: 320,
+        //     width: 520,
+        //     top: 30,
+        //     left: 30,
+        //     isSeriesInRows: false
+        // });
+
         const result = await this.upsertPivotChart(analysis, {
-            range: dashboardRange,
-            type: this.toSheetChartType(this.getPivotChartType()),
-            theme: 'Material',
-            title: `${pivotName} Chart`,
-            height: 320,
-            width: 520,
-            top: 30,
-            left: 30,
-            isSeriesInRows: false
-        });
+    range: dashboardRange,
+    pivotSheetName: pivotName,
+    sourceSheetName: text((analysis as any).sourceSheetName),
+    isPivotChart: true,
+
+    type: this.toSheetChartType(this.getPivotChartType()),
+    theme: 'Material',
+    title: text((analysis as any)?.chart?.title) || `${pivotName} Chart`,
+    height: 320,
+    width: 520,
+    top: 30,
+    left: 30,
+    isSeriesInRows: false
+});
 
         this.registerWidget(pivotName, dashboardRange, result.chart);
 
@@ -2093,13 +2127,53 @@ insertedSelectedRecords =
         this.grid.deleteChart(chartId);
         await this.settle();
 
-        const nextChart = {
-            ...chart,
-            top: existing.top ?? chart.top,
-            left: existing.left ?? chart.left,
-            width: existing.width ?? chart.width,
-            height: existing.height ?? chart.height
-        };
+        // const nextChart = {
+        //     ...chart,
+        //     top: existing.top ?? chart.top,
+        //     left: existing.left ?? chart.left,
+        //     width: existing.width ?? chart.width,
+        //     height: existing.height ?? chart.height
+        // };
+      const nextChart: any = {
+    ...clone(existing),
+    ...chart,
+
+    // Only change the chart type and source data.
+    type: chart.type ?? existing.type,
+    range: chart.range,
+
+    // Preserve existing Dashboard chart formatting.
+    title: existing.title ?? chart.title,
+
+    dataLabelSettings:
+        existing.dataLabelSettings ??
+        chart.dataLabelSettings,
+
+    legendSettings:
+        existing.legendSettings ??
+        chart.legendSettings,
+
+    primaryXAxis:
+        existing.primaryXAxis ??
+        chart.primaryXAxis,
+
+    primaryYAxis:
+        existing.primaryYAxis ??
+        chart.primaryYAxis,
+
+    top: existing.top ?? chart.top,
+    left: existing.left ?? chart.left,
+    width: existing.width ?? chart.width,
+    height: existing.height ?? chart.height,
+
+    isPivotChart: true,
+    pivotSheetName: text(analysis.sheetName),
+    sourceSheetName: text(analysis.sourceSheetName)
+};
+
+delete nextChart.id;
+delete nextChart.address;
+
 
         return { chart: await this.insertDashboardChart(nextChart), updated: true };
     }
@@ -2151,16 +2225,47 @@ insertedSelectedRecords =
             throw new Error('insertChart is not available in this Syncfusion Spreadsheet build.');
         }
 
+        // const model: any = {
+        //     type: chart.type || 'Column',
+        //     theme: chart.theme || 'Material',
+        //     isSeriesInRows: chart.isSeriesInRows ?? false,
+        //     range,
+        //     height: chart.height || 290,
+        //     width: chart.width || 480,
+        //     top: chart.top ?? 20,
+        //     left: chart.left ?? 20
+        // };
+
+
         const model: any = {
-            type: chart.type || 'Column',
-            theme: chart.theme || 'Material',
-            isSeriesInRows: chart.isSeriesInRows ?? false,
-            range,
-            height: chart.height || 290,
-            width: chart.width || 480,
-            top: chart.top ?? 20,
-            left: chart.left ?? 20
-        };
+    type: chart.type || 'Column',
+    theme: chart.theme || 'Material',
+    isSeriesInRows: chart.isSeriesInRows ?? false,
+    range,
+    height: chart.height ?? 290,
+    width: chart.width ?? 480,
+    top: chart.top ?? 20,
+    left: chart.left ?? 20,
+
+    title: chart.title,
+
+    // Preserve supported chart formatting
+    ...(chart.dataLabelSettings && {
+        dataLabelSettings: clone(chart.dataLabelSettings)
+    }),
+
+    ...(chart.legendSettings && {
+        legendSettings: clone(chart.legendSettings)
+    }),
+
+    ...(chart.primaryXAxis && {
+        primaryXAxis: clone(chart.primaryXAxis)
+    }),
+
+    ...(chart.primaryYAxis && {
+        primaryYAxis: clone(chart.primaryYAxis)
+    })
+};
 
         if (chart.title) {
             model.title = chart.title;
@@ -2175,6 +2280,14 @@ insertedSelectedRecords =
             matches.find(c => model.title && text(c?.title) === text(model.title)) ??
             matches[matches.length - 1] ??
             model;
+            // Restore application-specific Pivot metadata.
+Object.assign(inserted, {
+    ...(chart.isPivotChart && {
+        isPivotChart: true,
+        pivotSheetName: chart.pivotSheetName,
+        sourceSheetName: chart.sourceSheetName
+    })
+});
 
         this.resizeLater(100);
 
@@ -2928,7 +3041,7 @@ insertedSelectedRecords =
     }
 
 
-    async refreshSpreadsheet(): Promise<void> {
+   async refreshSpreadsheet(): Promise<void> {
 
         if (this.isRefreshing || !this.spreadsheet || !this.dashboardId) {
             return;
@@ -2991,7 +3104,7 @@ insertedSelectedRecords =
             await firstValueFrom(
                 this.dashboardService.saveSpreadSheetJson(
                     this.dashboardId,
-                    true,
+        this.isDashboardWorkbook,
                     {
                         ...refreshed,
                         recordCount: this.countRecords(refreshed.workbookJson)
@@ -3146,7 +3259,7 @@ insertedSelectedRecords =
         });
     }
 
-    private syncRenamedSheets(): void {
+  private syncRenamedSheets(): void {
         for (const sheet of this.allSheets) {
             if (sheet?.id == null) continue;
 
@@ -3243,94 +3356,140 @@ insertedSelectedRecords =
 
         this.markDirty();
     }
+  /**
+ * The ONLY chart-selection handler.
+ * Bind in the template as:
+ * (pointerdown)="onSheetPointerDown($event)"
+ */
+onSheetPointerDown(event: PointerEvent): void {
+    if (event.button !== 0 || this.showPivot || !this.spreadsheet) {
+        return;
+    }
 
-    /**
-     * The ONLY chart-selection handler. Bind in the template as:
-     *   (pointerdown)="onSheetPointerDown($event)"
-     * and remove (click)="onSheetClick($event)".
-     */
-    onSheetPointerDown(event: PointerEvent): void {
-        if (event.button !== 0 || this.showPivot || !this.spreadsheet) {
+    const target = event.target as Element | null;
+    const root = this.grid?.element as HTMLElement | undefined;
+
+    if (!target || !root) {
+        return;
+    }
+
+    const overlay = target.closest(
+        '.e-datavisualization-chart'
+    ) as HTMLElement | null;
+
+    // Clicked outside a chart: close the chart panel
+    if (!overlay || !root.contains(overlay)) {
+        if (this.showChartPanel && root.contains(target)) {
+            this.closeChartPanel();
+        }
+        return;
+    }
+
+    const chartElement = overlay.querySelector(
+        '.e-chart, .e-accumulationchart'
+    ) as HTMLElement | null;
+
+    const chart = this.findChart(
+        chartElement?.id || '',
+        overlay.id
+    );
+
+    if (!chart) {
+        return;
+    }
+
+    const ctrlClick = event.ctrlKey || event.metaKey;
+
+    // Wait until Syncfusion finishes the chart interaction
+    const onMouseUp = (mouseEvent: MouseEvent): void => {
+        document.removeEventListener('mouseup', onMouseUp, true);
+
+        if (mouseEvent.button !== 0) {
             return;
         }
 
-        const target = event.target as Element | null;
-        const root = this.grid?.element as HTMLElement | undefined;
-
-        if (!target || !root) {
-            return;
-        }
-
-        const overlay = target.closest(
-            '.e-datavisualization-chart'
-        ) as HTMLElement | null;
-
-        // Clicked something that is not a chart: close the chart panel
-        // when the click happened inside the spreadsheet (a normal cell, a tab, ...).
-        if (!overlay || !root.contains(overlay)) {
-            if (this.showChartPanel && root.contains(target)) {
-                this.closeChartPanel();
-            }
-            return;
-        }
-
-        const chartElement = overlay.querySelector(
-            '.e-chart, .e-accumulationchart'
-        ) as HTMLElement | null;
-
-        const chart = this.findChart(
-            chartElement?.id || '',
-            overlay.id
-        );
-
-        if (!chart) {
-            return;
-        }
-
-        const ctrlClick = event.ctrlKey || event.metaKey;
-
-        // Wait for the mouse-up event rather than opening
-        // the panel during Syncfusion's pointer interaction.
-        const onMouseUp = (mouseEvent: MouseEvent): void => {
-            document.removeEventListener('mouseup', onMouseUp, true);
-
-            if (mouseEvent.button !== 0) {
+        setTimeout(() => {
+            if (!this.spreadsheet || this.showPivot) {
                 return;
             }
 
-            setTimeout(() => {
-                if (!this.spreadsheet || this.showPivot) {
-                    return;
-                }
+            // Keep existing Ctrl + Click drilldown behavior
+            if (ctrlClick && this.openDrilldown(mouseEvent)) {
+                return;
+            }
 
-                if (ctrlClick && this.openDrilldown(mouseEvent)) {
-                    return;
-                }
+            // Find the sheet containing the selected chart
+            const ownerSheet = this.allSheets.find((sheet: any) =>
+                getSheetCharts(sheet).some((item: any) =>
+                    item === chart ||
+                    text(item?.id) === text(chart?.id)
+                )
+            );
 
-                const ownerSheet = this.allSheets.find((sheet: any) =>
-                    getSheetCharts(sheet).some((item: any) =>
-                        item === chart ||
-                        text(item?.id) === text(chart?.id)
-                    )
-                );
+            this.selectedChart = chart;
 
-                this.selectedChart = chart;
-                this.chartSheet =
-                    text(ownerSheet?.name) || this.activeSheetName;
+            this.chartSheet =
+                text(ownerSheet?.name) || this.activeSheetName;
 
-                this.chartAggregation =
-                    (chart.aggregation as ChartAggregation) || 'None';
+            // ==========================================
+            // NEW: Detect whether chart is from Pivot
+            // ==========================================
+
+            const pivotAnalysis =
+                this.getPivotAnalysisForChart(chart);
+
+                console.log('[Chart Selection]', {
+    chartId: chart?.id,
+    chartRange: chart?.range,
+    pivotAnalysis: pivotAnalysis?.sheetName,
+    isPivot: !!pivotAnalysis,
+    widgets: this.widgets.filter(
+        w => w.sourceType === 'PIVOT'
+    )
+});
+            this.isPivotChartSelected = !!pivotAnalysis;
+
+            this.selectedPivotSourceSheet = pivotAnalysis
+                ? text(pivotAnalysis.sheetName)
+                : null;
+
+            // ==========================================
+            // PIVOT CHART
+            // ==========================================
+
+            if (pivotAnalysis) {
+
+                // Display Pivot tab instead of helper range
+                this.chartRange = text(pivotAnalysis.sheetName);
+
+                // Category Axis and Data Series are
+                // controlled by Pivot View
+                this.categoryRange = '';
+                this.seriesRanges = [];
+
+                this.chartAggregation = 'None';
+
+            } else {
+
+                // ======================================
+                // NORMAL SPREADSHEET CHART
+                // ======================================
 
                 this.chartRange = text(
                     chart.originalRange ?? chart.range
                 );
+
+                this.chartAggregation =
+                    (chart.aggregation as ChartAggregation) || 'None';
 
                 if (
                     chart.categoryRange &&
                     Array.isArray(chart.seriesRanges) &&
                     chart.seriesRanges.length
                 ) {
-                    this.categoryRange = text(chart.categoryRange);
+
+                    this.categoryRange =
+                        text(chart.categoryRange);
 
                     this.seriesRanges = chart.seriesRanges
                         .map((range: any) => ({
@@ -3341,26 +3500,176 @@ insertedSelectedRecords =
                             )
                         }))
                         .filter((item: any) => !!item.range);
+
                 } else {
+
+                    // Existing behavior for normal charts
                     this.splitRangeToSeries();
                 }
+            }
 
-                this.showDataPanel = false;
-                this.showChartPanel = true;
-                this.cdr.markForCheck();
+            // ==========================================
+            // OPEN CHART PANEL
+            // ==========================================
 
-                // No resize here (it re-renders the ribbon and drops the contextual tab).
-                // Only make sure the Chart Design tab is visible.
-                setTimeout(() => this.showChartDesignTab(), 150);
+            this.showDataPanel = false;
+            this.showChartPanel = true;
 
-            }, 50);
-        };
+            this.cdr.markForCheck();
 
-        document.addEventListener('mouseup', onMouseUp, {
-            capture: true,
-            once: true
-        });
+            // Do not resize here.
+            // Resizing may remove the Chart Design ribbon tab.
+            setTimeout(() => {
+                this.showChartDesignTab();
+            }, 150);
+
+        }, 50);
+    };
+
+    document.addEventListener('mouseup', onMouseUp, {
+        capture: true,
+        once: true
+    });
+}
+
+
+    isPivotChartSelected = false;
+selectedPivotSourceSheet: string | null = null;
+
+// private getPivotAnalysisForChart(chart: any): SavedSheetAnalysis | null {
+//     const pivotName = text(chart?.pivotSheetName);
+
+//     if (pivotName) {
+//         return this.findAnalysis(pivotName) ?? null;
+//     }
+
+//     // Support existing saved charts without pivotSheetName.
+//     const dashboardRange = text(chart?.range);
+
+//     return this.analyses.find(analysis => {
+//         const widget = this.widgets.find((w: any) =>
+//             w.sourceSheetName === analysis.sheetName &&
+//             (
+//                 w.sourceRange === dashboardRange ||
+//                 removeSheetFromRange(text(w.sourceRange)) ===
+//                 removeSheetFromRange(dashboardRange)
+//             )
+//         );
+
+//         return !!widget;
+//     }) ?? null;
+// }
+
+private getPivotAnalysisForChart(chart: any): SavedSheetAnalysis | null {
+    if (!chart) {
+        return null;
     }
+
+    const chartId = text(chart.id);
+    const chartRange = removeSheetFromRange(text(chart.range));
+
+    // 1. Explicit Pivot metadata, when available.
+    const pivotName = text(chart.pivotSheetName);
+
+    if (pivotName) {
+        const analysis = this.findAnalysis(pivotName);
+        if (analysis) {
+            return analysis;
+        }
+    }
+
+    // 2. Match using the saved Pivot widget.
+    const widget = this.widgets.find((w: any) => {
+        if (w.sourceType !== 'PIVOT') {
+            return false;
+        }
+
+        const idMatches =
+            !!chartId &&
+            !!w.chartId &&
+            text(w.chartId) === chartId;
+
+        const rangeMatches =
+            !!chartRange &&
+            !!w.dashboardDataRange &&
+            removeSheetFromRange(text(w.dashboardDataRange)) === chartRange;
+
+        return idMatches || rangeMatches;
+    });
+
+    if (widget) {
+        const analysis = this.analyses.find((a: any) =>
+            a.id != null &&
+            widget.analysisId != null &&
+            String(a.id) === String(widget.analysisId)
+        );
+
+        if (analysis) {
+            return analysis;
+        }
+    }
+
+    // 3. Match the Pivot analysis directly.
+    // Works for existing charts that lack explicit metadata.
+    return this.analyses.find((a: any) => {
+        const idMatches =
+            !!chartId &&
+            !!a.dashboardChartId &&
+            text(a.dashboardChartId) === chartId;
+
+        const rangeMatches =
+            !!chartRange &&
+            !!a.dashboardDataRange &&
+            removeSheetFromRange(text(a.dashboardDataRange)) === chartRange;
+
+        return idMatches || rangeMatches;
+    }) ?? null;
+}
+
+async goToChartSource(): Promise<void> {
+    if (!this.selectedChart) {
+        return;
+    }
+
+    // Pivot chart
+    if (this.isPivotChartSelected && this.selectedPivotSourceSheet) {
+        const pivotSheetName = this.selectedPivotSourceSheet;
+        const analysis = this.findAnalysis(pivotSheetName);
+
+        if (!analysis) {
+            this.notify.warn('Pivot source not found.');
+            return;
+        }
+
+        this.closeChartPanel();
+
+        await this.activateSheet(pivotSheetName);
+        await this.openPivot(analysis);
+        return;
+    }
+
+    // Regular chart
+    const rangeText = text(
+        this.selectedChart.originalRange ??
+        this.selectedChart.range
+    );
+
+    const parsed = parseRange(rangeText);
+
+    if (!parsed) {
+        this.notify.warn('Chart source range not found.');
+        return;
+    }
+
+    this.closeChartPanel();
+
+    await this.activateSheet(parsed.sheetName);
+
+    // Select the source data range.
+    this.grid.selectRange(
+        removeSheetFromRange(rangeText)
+    );
+}
 
 
 private buildSelectedWorksheet(

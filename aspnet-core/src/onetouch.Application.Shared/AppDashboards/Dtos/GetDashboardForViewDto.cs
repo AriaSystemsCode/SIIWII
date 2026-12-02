@@ -24,7 +24,10 @@ namespace onetouch.AppDashboards.Dtos
         public virtual string SpreadsheetFilePath { get; set;}
         public virtual bool IsEditable { set; get; }
         public virtual bool IsTheOwner { set; get; }
+        public virtual string OwnerUserImg { set; get; }
         public virtual int SharingLevel { get; set; }
+        public virtual bool IsDefault { set; get; }
+        public virtual bool IsFavorite { get; set; }
     }
     public class GetAllDashboardsInput : PagedAndSortedResultRequestDto
     {
@@ -32,6 +35,11 @@ namespace onetouch.AppDashboards.Dtos
         public DashboardFilterType SharingLevel { get; set; } = 0;
         public string? TimeZoneValue { get; set; }
         public bool IsDashboard { set; get; } = true;
+    }
+    public class GetAllFavoriteDashboardsOutputDto
+    { 
+        public string Title { get; set; }
+        public long Id { get; set; }
     }
     public enum DashboardFilterType
     {

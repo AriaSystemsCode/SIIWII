@@ -9,6 +9,7 @@ using Abp.Domain.Repositories;
 using Abp.Domain.Uow;
 using Abp.EntityFrameworkCore.Uow;
 using Abp.Linq.Extensions;
+using Abp.Web.Api.Modeling;
 using DocumentFormat.OpenXml.Bibliography;
 using DocumentFormat.OpenXml.Drawing;
 using DocumentFormat.OpenXml.Spreadsheet;
@@ -136,8 +137,15 @@ namespace onetouch.AppDashboards
 
                     var userCreator = await UserManager.GetUserByIdAsync(dashboard.CreatorUserId);
                     if (userCreator != null)
+                    {
                         dashboard.CreatorUserName = userCreator.FullName;
-
+                        using (UnitOfWorkManager.Current.DisableFilter(AbpDataFilters.MustHaveTenant, AbpDataFilters.MayHaveTenant))
+                        {
+                            var userInfo = await _appEntitiesAppService.GetUserInformation(dashboard.CreatorUserId);
+                            if (userInfo != null)
+                                dashboard.OwnerUserImg = userInfo.UserImage;
+                        }
+                    }
                     if (!string.IsNullOrEmpty(dashboard.SpreadsheetFilePath) &&
                         System.IO.File.Exists(dashboard.SpreadsheetFilePath))
                     {
@@ -149,8 +157,12 @@ namespace onetouch.AppDashboards
                 .Where(z => z.EntityId == dashboard.Id &&
                 z.SharedUserId == AbpSession.UserId).FirstOrDefaultAsync();
                     if (sharing != null)
+                    {
+                        dashboard.IsDefault = sharing.IsDefault;
+                        dashboard.IsFavorite = sharing.IsFavorite;
+                        if (sharing.LastViewDate.Date != (new DateTime(1,1,1)).Date)
                         dashboard.LastViewDate = sharing.LastViewDate;
-
+                    }
 
                     //Timezone Conversion[start]
                     if (input.TimeZoneValue != null)
@@ -451,6 +463,148 @@ namespace onetouch.AppDashboards
 
             return dashboard;
         }
+        public async Task SetDashboardAsFavorite(long dashboardID) 
+        {
+            var dashboardObjectTypeId = await _helper.SystemTables.GetEntityObjectTypeDashboard();
+            var sharedDashboard = await _appEntitySharingRepository.GetAll()
+                .Where(z => z.EntityFk.EntityObjectTypeId == dashboardObjectTypeId
+                && z.SharedUserId == AbpSession.UserId &&
+                z.EntityId == dashboardID).FirstOrDefaultAsync();
+            if (sharedDashboard != null && sharedDashboard.IsFavorite == false)
+            {
+                sharedDashboard.IsFavorite = true;
+                await _appEntitySharingRepository.UpdateAsync(sharedDashboard);
+            }
+            await CurrentUnitOfWork.SaveChangesAsync();
+        }
+        public async Task RemoveFromFavoriteDashboards(List<long> dashboardIdsList)
+        {
+            var dashboardObjectTypeId = await _helper.SystemTables.GetEntityObjectTypeDashboard();
+            if (dashboardIdsList != null && dashboardIdsList.Count > 0)
+            {
+                foreach (var dashboardID in dashboardIdsList)
+                {
+                    var sharedDashboard = await _appEntitySharingRepository.GetAll()
+                        .Where(z => z.EntityFk.EntityObjectTypeId == dashboardObjectTypeId
+                        && z.SharedUserId == AbpSession.UserId &&
+                        z.EntityId == dashboardID).FirstOrDefaultAsync();
+                    if (sharedDashboard != null && sharedDashboard.IsFavorite == true)
+                    {
+                        sharedDashboard.IsFavorite = false;
+                        await _appEntitySharingRepository.UpdateAsync(sharedDashboard);
+                    }
+                }
+                await CurrentUnitOfWork.SaveChangesAsync();
+            }
+        }
+        public async Task<PagedResultDto<GetAllFavoriteDashboardsOutputDto>> GetAllFavoriteDashboards(PagedAndSortedResultRequestDto input)
+        {
+
+            var dashboardObjectTypeId = await _helper.SystemTables.GetEntityObjectTypeDashboard();
+            var favoriteDashboards = _appEntitySharingRepository.GetAll().Include(z => z.EntityFk)
+               .Where(z => z.EntityFk.EntityObjectTypeId == dashboardObjectTypeId
+               && z.SharedUserId == AbpSession.UserId &&
+               z.IsFavorite == true);
+            var pagedAndFilteredDashboards = favoriteDashboards
+                    .OrderBy(input.Sorting ?? "id asc")
+                    .PageBy(input);
+            var _dashboards = from o in pagedAndFilteredDashboards
+                              select new GetAllFavoriteDashboardsOutputDto
+                              {
+                                  Id = o.EntityId,
+                                  Title = o.EntityFk.Name
+
+                              };
+            var dashboardsList =await _dashboards.ToListAsync();
+            var totalCount = await favoriteDashboards.CountAsync();
+
+            var x = new PagedResultDto<GetAllFavoriteDashboardsOutputDto>(
+                        totalCount,
+                        dashboardsList
+                    );
+
+            return x;
+        }
+        public async Task<GetDashboardForViewDto> GetDefaultDashboard()
+        {
+            var dashboardObjectTypeId = await _helper.SystemTables.GetEntityObjectTypeDashboard();
+            var defaultDashboard = await _appEntitySharingRepository.GetAll()
+                .Where(z => z.EntityFk.EntityObjectTypeId == dashboardObjectTypeId
+                && z.SharedUserId == AbpSession.UserId &&
+                z.IsDefault == true).FirstOrDefaultAsync();
+            if (defaultDashboard != null)
+            { 
+                return await GetDashboardForView(defaultDashboard.EntityId);
+            }
+            else
+            {
+                var firstDashboard = await _appEntitySharingRepository.GetAll()
+                .Where(z => z.EntityFk.EntityObjectTypeId == dashboardObjectTypeId
+                && z.SharedUserId == AbpSession.UserId).FirstOrDefaultAsync();
+                if (firstDashboard != null)
+                {
+                    firstDashboard.IsDefault = true;
+                    await _appEntitySharingRepository.UpdateAsync(firstDashboard);
+                    await CurrentUnitOfWork.SaveChangesAsync();
+                    return await GetDashboardForView(firstDashboard.EntityId);
+                }
+            }
+            return null;
+        }
+        public async Task MarkDashboardAsDefault(long dashboardID)
+        {
+            var dashboardObjectTypeId = await _helper.SystemTables.GetEntityObjectTypeDashboard();
+            var defaultDashboard = await _appEntitySharingRepository.GetAll()
+                .Where(z=>z.EntityFk.EntityObjectTypeId == dashboardObjectTypeId
+                && z.SharedUserId== AbpSession.UserId &&
+                z.IsDefault==true).FirstOrDefaultAsync();
+            if (defaultDashboard != null && defaultDashboard.Id != dashboardID)
+            {
+                defaultDashboard.IsDefault = false;
+                _appEntitySharingRepository.UpdateAsync(defaultDashboard);
+            }
+            var newDefaultDashboard = await _appEntitySharingRepository.GetAll()
+                .Where(z => z.EntityFk.EntityObjectTypeId == dashboardObjectTypeId
+                && z.SharedUserId == AbpSession.UserId &&
+                z.EntityId == dashboardID).FirstOrDefaultAsync();
+            if (newDefaultDashboard != null)
+            {
+                if (newDefaultDashboard.IsDefault == false)
+                {
+                    newDefaultDashboard.IsDefault = true;
+                    await _appEntitySharingRepository.UpdateAsync(newDefaultDashboard);
+                }
+
+            }
+            else
+            {
+                var dashboardObj = await _appEntityRepository.GetAll()
+                   .Where(z => z.EntityObjectTypeId == dashboardObjectTypeId
+                     && z.Id == dashboardID).FirstOrDefaultAsync();
+                if (dashboardObj != null)
+                {
+                    var sharing = new AppEntitySharings();
+                    sharing.SharedTenantId = AbpSession.TenantId;
+                    sharing.EntityId = dashboardID;
+                    sharing.SharedUserId = AbpSession.UserId;
+                    sharing.CanEdit = (dashboardObj != null 
+                        && dashboardObj.CreatorUserId == AbpSession.UserId);
+
+                    sharing.EntityCode = dashboardObj.Code;
+                    sharing.EntityObjectTypeCode = dashboardObj.EntityObjectTypeCode;
+                    var tenantObj = await TenantManager.GetByIdAsync(int.Parse(AbpSession.TenantId.ToString()));
+                    if (tenantObj != null)
+                        sharing.SharedTenantName = tenantObj.TenancyName;
+                    var userObj = await UserManager.GetUserByIdAsync(long.Parse(AbpSession.UserId.ToString()));
+                    if (userObj != null)
+                        sharing.SharedUserName = userObj.UserName;
+                    sharing.IsDefault = true;
+                    await _appEntitySharingRepository.InsertAsync(sharing);
+                }
+            }
+            await CurrentUnitOfWork.SaveChangesAsync();
+
+        }
         [AbpAuthorize(AppPermissions.Pages_Dashboards_CreateOrEdit)]
         public async Task<long> CreateOrEdit(CreateOrEditDashboard input)
         {
@@ -472,9 +626,23 @@ namespace onetouch.AppDashboards
                 entity.EntityObjectTypeId = dashboardObjectTypeId;
                 var entityId = await _appEntitiesAppService.SaveEntity(entity);
                 await CurrentUnitOfWork.SaveChangesAsync();
-                await UpdateViewDate(entityId);
-                return entityId;
 
+                var sharing = new AppEntitySharings();
+                sharing.SharedTenantId = AbpSession.TenantId;
+                sharing.EntityId = entityId;
+                sharing.SharedUserId = AbpSession.UserId;
+                sharing.CanEdit = true;
+                sharing.EntityCode = entity.Code;
+                sharing.EntityObjectTypeCode = entity.EntityObjectTypeCode;
+                var tenantObj = await TenantManager.GetByIdAsync(int.Parse(AbpSession.TenantId.ToString()));
+                if (tenantObj != null)
+                    sharing.SharedTenantName = tenantObj.TenancyName;
+                var userObj = await UserManager.GetUserByIdAsync(long.Parse(AbpSession.UserId.ToString()));
+                if (userObj != null)
+                    sharing.SharedUserName = userObj.UserName;
+                await _appEntitySharingRepository.InsertAsync(sharing);
+                await CurrentUnitOfWork.SaveChangesAsync();
+                return entityId;
             }
             else
             {
@@ -541,6 +709,15 @@ namespace onetouch.AppDashboards
                 sharing.LastViewDate = DateTime.Now;
                 sharing.CanEdit = sharingAll != null ? sharingAll.CanEdit :
                     (dashboardObj != null && dashboardObj.CreatorUserId==AbpSession.UserId);
+
+                sharing.EntityCode = dashboardObj.Code;
+                sharing.EntityObjectTypeCode = dashboardObj.EntityObjectTypeCode;
+                var tenantObj = await TenantManager.GetByIdAsync(int.Parse(AbpSession.TenantId.ToString()));
+                if (tenantObj != null)
+                    sharing.SharedTenantName = tenantObj.TenancyName;
+                var userObj = await UserManager.GetUserByIdAsync(long.Parse(AbpSession.UserId.ToString()));
+                if (userObj != null)
+                    sharing.SharedUserName = userObj.UserName;
                 await _appEntitySharingRepository.InsertAsync(sharing);
             }
             await CurrentUnitOfWork.SaveChangesAsync();
@@ -688,8 +865,8 @@ namespace onetouch.AppDashboards
                             var allUsersRecords = await _appEntitySharingRepository.GetAll()
                         .Where(z => z.EntityId == dashboardObj.Id &&
                         z.SharedTenantId == AbpSession.TenantId &&
-                        z.SharedUserId != null &&
-                        z.CanEdit != ShareDashboardInfo.CanEdit).ToListAsync();
+                        z.SharedUserId != null && z.SharedUserId != dashboardObj.CreatorUserId
+                        && z.CanEdit != ShareDashboardInfo.CanEdit).ToListAsync();
                             if (allUsersRecords != null)
                             {
                                 foreach (var user in allUsersRecords)
@@ -708,8 +885,8 @@ namespace onetouch.AppDashboards
                         var allUsersRecords = await _appEntitySharingRepository.GetAll()
                        .Where(z => z.EntityId == dashboardObj.Id &&
                        z.SharedTenantId == AbpSession.TenantId &&
-                       z.SharedUserId != null &&
-                       z.CanEdit != ShareDashboardInfo.CanEdit).ToListAsync();
+                       z.SharedUserId != null && z.SharedUserId != dashboardObj.CreatorUserId
+                       && z.CanEdit != ShareDashboardInfo.CanEdit).ToListAsync();
                         if (allUsersRecords != null)
                         {
                             foreach (var user in allUsersRecords)
@@ -722,8 +899,14 @@ namespace onetouch.AppDashboards
                         await CurrentUnitOfWork.SaveChangesAsync();
                         sharingPublic = new AppEntitySharings();
                         sharingPublic.EntityId = dashboardObj.Id;
+                        sharingPublic.EntityCode = dashboardObj.Code;
+                        sharingPublic.EntityObjectTypeCode = dashboardObj.EntityObjectTypeCode;
                         sharingPublic.CanEdit = ShareDashboardInfo.CanEdit;
                         sharingPublic.SharedTenantId = AbpSession.TenantId;
+                        var tenantObj = await TenantManager.GetByIdAsync(int.Parse(AbpSession.TenantId.ToString()));
+                        if (tenantObj != null)
+                            sharingPublic.SharedTenantName = tenantObj.TenancyName;
+
                         sharingPublic.SharedUserId = null;
                         await _appEntitySharingRepository.InsertAsync(sharingPublic);
                         await CurrentUnitOfWork.SaveChangesAsync();
@@ -738,7 +921,7 @@ namespace onetouch.AppDashboards
                         var allUsersRecords = await _appEntitySharingRepository.GetAll()
                        .Where(z => z.EntityId == dashboardObj.Id &&
                        z.SharedTenantId == AbpSession.TenantId &&
-                       z.SharedUserId != null).ToListAsync();
+                       z.SharedUserId != null && z.SharedUserId!= dashboardObj.CreatorUserId).ToListAsync();
                         if (allUsersRecords != null && allUsersRecords.Count > 0)
                         {
                             foreach (var sharUser in allUsersRecords)
@@ -770,9 +953,18 @@ namespace onetouch.AppDashboards
                             {
                                 AppEntitySharings sharingUser = new AppEntitySharings();
                                 sharingUser.EntityId = dashboardObj.Id;
+                                sharingUser.EntityCode = dashboardObj.Code;
+                                sharingUser.EntityObjectTypeCode = dashboardObj.EntityObjectTypeCode;
                                 sharingUser.CanEdit = user.CanEdit;
                                 sharingUser.SharedTenantId = AbpSession.TenantId;
+                                var tenantObj = await TenantManager.GetByIdAsync(int.Parse(AbpSession.TenantId.ToString()));
+                                if (tenantObj != null)
+                                    sharingUser.SharedTenantName = tenantObj.TenancyName;
+
                                 sharingUser.SharedUserId = user.UserId;
+                                var userObj = await UserManager.GetUserByIdAsync(user.UserId); 
+                                if (userObj != null)
+                                  sharingUser.SharedUserName = userObj.UserName;
                                 await _appEntitySharingRepository.InsertAsync(sharingUser);
                             }
                             await CurrentUnitOfWork.SaveChangesAsync();

@@ -343,3 +343,152 @@ border-radius: 10px;
 .text-center-im {
   text-align: center !important;
 }
+
+
+.dashboard-create-area {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-shrink: 0;
+}
+
+.dashboard-create-inline {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  width: 350px;
+  max-width: 100%;
+}
+
+.dashboard-create-input-wrapper {
+  flex: 1;
+  min-width: 0;
+
+  .form-control {
+    width: 100%;
+    height: 44px;
+    border: 1px solid #d9d9d9;
+    border-radius: 10px;
+    font-size: 14px;
+
+    &:focus {
+      border-color: #4a0d4a;
+      box-shadow: 0 0 0 2px rgba(74, 13, 74, 0.1);
+    }
+  }
+
+  .dashboard-character-count {
+    display: block;
+    margin-top: 4px;
+    font-size: 11px;
+    text-align: start;
+  }
+}
+
+.dashboard-create-inline .btn {
+  flex-shrink: 0;
+  margin-top: 8px;
+  padding: 4px 6px;
+  font-size: 17px;
+}
+
+/* Tablet */
+@media (max-width: 991.98px) {
+  .dashboard-create-inline {
+    width: 280px;
+  }
+}
+
+/* Mobile */
+@media (max-width: 575.98px) {
+  .dashboard-create-area {
+    width: 100%;
+  }
+
+  .dashboard-create-inline {
+    width: 100%;
+  }
+
+  .dashboard-create-inline .form-control {
+    width: 100%;
+  }
+}
+
+
+.w-170{
+  width: 170px;
+}
+
+.w-75px {
+  width: 75px;
+}
+
+.w-155 {
+  width: 155px;
+}
+
+.w-100px{
+
+  width: 100px;
+}
+
+
+.dashboard-title-cell {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-width: 0;
+}
+
+.dashboard-title-text {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.dashboard-title-actions {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-left: auto;
+    flex-shrink: 0;
+}
+
+.dashboard-icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: #555;
+    cursor: pointer;
+    font-size: 14px;
+    transition: color 0.2s ease;
+
+    &:hover {
+        color: #4a0d4a;
+    }
+}
+
+.favourite-btn {
+    color: #a8a8a8;
+    flex-shrink: 0;
+
+    &.is-favourite {
+        color: #ffc107;
+    }
+}
+
+.default-btn {
+    color: #777;
+
+    &.is-default {
+        color: #4a0d4a;
+    }
+}

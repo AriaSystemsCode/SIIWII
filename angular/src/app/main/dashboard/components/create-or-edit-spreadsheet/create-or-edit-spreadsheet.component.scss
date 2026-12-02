@@ -3091,3 +3091,17 @@ gap: 4px;
         text-overflow: clip;
     }
 }
+
+.pivot-range-link {
+    cursor: pointer;
+
+    input {
+        cursor: pointer;
+        color: #4a0d4a;
+        font-weight: 600;
+    }
+
+    &:hover input {
+        text-decoration: underline;
+    }
+}
