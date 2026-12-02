@@ -201,8 +201,12 @@
                                     </span>
 
                                     <div class="selection-actions">
-                                        <div *ngIf="allPageSelected && !allMatchingSelected && matchingCount > currentRows.length"
-                                            class="select-all-banner">
+                                        <div *ngIf="!allMatchingSelected && (
+        (showHeader && headerViewMode === 'cards')
+            ? selectedCount > 0 && selectedCount < matchingCount
+            : allPageSelected && matchingCount > currentRows.length
+    )" class="select-all-banner">
+
                                             <a href="javascript:;" (click)="selectAllRecords()">
                                                 {{ matchingCount }} ({{ 'SelectAll' | localize }})
                                             </a>
