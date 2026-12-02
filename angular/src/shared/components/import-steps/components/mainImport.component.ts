@@ -896,6 +896,27 @@ export class MainImportComponent
         }
     }
 
+    onLoadAssociatedDataSearchPage(request: { skipCount: number; maxResultCount: number; searchId: number }) {
+        const resultKey = this.uploadingResult?.resultKey;
+        if (!resultKey || !this.importServiceProxy?.getValidateExcelResultPage) {
+            this.StatusModal.stopAssociatedDataSearchPage(request.searchId);
+            return;
+        }
+
+        this.importServiceProxy
+            .getValidateExcelResultPage(resultKey, request.skipCount, request.maxResultCount, "Data")
+            .subscribe(
+                (result: any) => {
+                    this.StatusModal.appendAssociatedDataSearchPage(
+                        result?.excelRecords || [],
+                        result?.totalDisplayRecords,
+                        request
+                    );
+                },
+                () => this.StatusModal.stopAssociatedDataSearchPage(request.searchId)
+            );
+    }
+
     onFinishImport($event: boolean) {
         this.finishImport.emit($event);
     }

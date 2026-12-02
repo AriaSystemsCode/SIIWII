@@ -174,7 +174,7 @@
                         <!-- Checkbox for "Image is Default" column -->
                         <div *ngSwitchCase="'Image is Default'">
                           <input type="checkbox" [checked]="getRecordValue(record, column.key)"
-                            [disabled]="!record._inAction"
+                            [disabled]="!record._inAction || (currentActionRecord && record !== currentActionRecord)"
                             (change)="setRecordValue(record, column.key, $event.target.checked)" />
                         </div>
 
@@ -202,6 +202,7 @@
                             </small>
 
                             <input type="text" class="form-control link-parent-input"
+                              [disabled]="currentActionRecord && record !== currentActionRecord"
                               [ngModel]="getRecordValue(record, 'code')"
                               (ngModelChange)="onCodeInputChange(record, $event)" placeholder="🔍Search.." #codeInputRef
                               (focus)="activeRecord = record" />
@@ -224,6 +225,7 @@
                             </small>
 
                             <input type="text" class="form-control link-parent-input"
+                              [disabled]="currentActionRecord && record !== currentActionRecord"
                               [ngModel]="getRecordValue(record, 'code')"
                               (ngModelChange)="onCodeInputChange(record, $event)" placeholder="🔍Search.." #codeInputRef
                               (focus)="activeRecord = record" />
@@ -253,6 +255,7 @@
                             </small>
 
                             <input type="text" class="form-control link-parent-input"
+                              [disabled]="currentActionRecord && record !== currentActionRecord"
                               [ngModel]="getRecordValue(record, 'colorCode')"
                               (ngModelChange)="onCodeInputChange(record, $event)" placeholder="🔍Search.."
                               #colorCodeInputRef (focus)="activeRecord = record" />
@@ -274,6 +277,7 @@
 
                             <ng-container *ngIf="column.name === 'Product Description'; else checkOtherColumns">
                               <input type="text" class="form-control" [attr.data-record-id]="record.id"
+                                [disabled]="currentActionRecord && record !== currentActionRecord"
                                 #codeInputContainer [ngModel]="getRecordValue(record, 'productDescription')"
                                 (ngModelChange)="setRecordValue(record, 'productDescription', $event)" [ngClass]="{
                                      'border-danger': isRequiredColumnForCreateNewCase(record, column.name) && 
@@ -288,6 +292,7 @@
 
                               <ng-container *ngIf="column.name === 'Code'; else checkColorCode">
                                 <input type="text" class="form-control" [attr.data-record-id]="record.id"
+                                  [disabled]="currentActionRecord && record !== currentActionRecord"
                                   #codeInputContainer [ngModel]="getRecordValue(record, 'code')"
                                   (ngModelChange)="setRecordValue(record, 'code', $event)" [ngClass]="{
                                        'border-danger': isRequiredColumnForCreateNewCase(record, column.name) && 
@@ -301,6 +306,7 @@
                               <ng-template #checkColorCode>
                                 <ng-container *ngIf="column.name === 'Color Code'; else checkParentCode">
                                   <input type="text" class="form-control" [attr.data-record-id]="record.id"
+                                    [disabled]="currentActionRecord && record !== currentActionRecord"
                                     #colorCodeInputContainer [ngModel]="getRecordValue(record, 'colorCode')"
                                     (ngModelChange)="setRecordValue(record, 'colorCode', $event)" [ngClass]="{
                                          'border-danger': isRequiredColumnForCreateNewCase(record, column.name) && 
@@ -316,6 +322,7 @@
                                 <ng-container *ngIf="column.name === 'Parent Code'; else checkPrice">
                                   <div #parentCodeInputContainer [attr.data-record-id]="record.id">
                                     <input type="text" class="form-control"
+                                      [disabled]="currentActionRecord && record !== currentActionRecord"
                                       [ngModel]="getRecordValue(record, 'parentCode')"
                                       (ngModelChange)="setRecordValue(record, 'parentCode', $event)" [ngClass]="{
                                            'border-danger': isRequiredColumnForCreateNewCase(record, column.name) && 
@@ -331,6 +338,7 @@
                               <ng-template #checkPrice>
                                 <ng-container *ngIf="column.name === 'Price'; else editableInput">
                                   <input type="text" class="form-control" [attr.data-record-id]="record.id"
+                                    [disabled]="currentActionRecord && record !== currentActionRecord"
                                     [ngModel]="getRecordValue(record, 'price')"
                                     (ngModelChange)="setRecordValue(record, 'price', $event)" inputmode="decimal"
                                     pattern="^-?\\d+(\\.\\d+)?$" [ngClass]="{
@@ -350,6 +358,7 @@
                                 <!-- Special case for Price Currency Code -->
                                 <ng-container *ngIf="column.name === 'Price Currency Code'; else normalEditableInput">
                                   <input type="text" class="form-control text-uppercase force-uppercase"
+                                    [disabled]="currentActionRecord && record !== currentActionRecord"
                                     [attr.data-record-id]="record.id"
                                     [ngModel]="getRecordValue(record, column.key)"
                                     (ngModelChange)="setRecordValue(record, column.key, $event?.toUpperCase())"
@@ -366,6 +375,7 @@
                                 <!-- Fallback to normal input -->
                                 <ng-template #normalEditableInput>
                                   <input type="text" class="form-control" [attr.data-record-id]="record.id"
+                                    [disabled]="currentActionRecord && record !== currentActionRecord"
                                     [ngModel]="getRecordValue(record, column.key)"
                                     (ngModelChange)="setRecordValue(record, column.key, $event)"
                                     [ngClass]="{
@@ -390,6 +400,7 @@
 
                             <ng-container *ngIf="record._isDataRecord; else normalMode">
                               <input type="text" class="form-control"
+                                [disabled]="currentActionRecord && record !== currentActionRecord"
                                 [ngModel]="getRecordValue(record, column.key)"
                                 (ngModelChange)="setRecordValue(record, column.key, $event)" />
                             </ng-container>
@@ -407,6 +418,7 @@
                                 <ng-container
                                   *ngIf="column.name === 'Code' && (record._isLinkNewParent ||  record._isLinkNewItemColor) ">
                                   <input (focus)="activeRecord = record" #codeInputContainer
+                                    [disabled]="currentActionRecord && record !== currentActionRecord"
                                     [attr.data-record-id]="record.id" class="position-relative" type="text"
                                     class="form-control" [ngModel]="getRecordValue(record, 'code')"
                                     (ngModelChange)="setRecordValue(record, 'code', $event)" [ngClass]="{
@@ -437,30 +449,40 @@
 
                                 <ng-container *ngIf="column.name === 'Color Code' && record._isLinkNewColorLookup">
                                   <input type="text" class="form-control" [attr.data-record-id]="record.id"
+                                    [disabled]="currentActionRecord && record !== currentActionRecord"
                                     (focus)="activeRecord = record" #colorCodeInputContainer
                                     [ngModel]="getRecordValue(record, 'colorCode')"
                                     (ngModelChange)="onAssCodeInputChange(record, $event)" [ngClass]="{
                                        'border-danger': isRequiredColumnForCreateNewCase(record, column.name) && 
                                                         !getRecordValue(record, 'colorCode')
                                      }" />
+                                  <small class="text-muted" *ngIf="activeRecord === record && loadingAssociatedDataRecords">
+                                    Searching imported data...
+                                  </small>
+                                  <small class="text-danger" *ngIf="activeRecord === record && associatedDataSearchFailed">
+                                    Unable to search all imported data. Try again.
+                                  </small>
                                   <small class="text-danger" *ngIf="!getRecordValue(record, 'colorCode')">
                                     {{ getExampleTextForCases(record, column.name) }}
                                   </small>
 
-                                  <ul class="search-dropdown bg-white border position-absolute mt-1  shadow-sm"
-                                    *ngIf="activeRecord === record   && record._isLinkNewColorLookup  && linkNewColorLookup_Data?.length > 0">
+                                  <ul class="search-dropdown bg-white border position-absolute mt-1 shadow-sm"
+                                    *ngIf="activeRecord === record && record._isLinkNewColorLookup && associatedDataSearchValue.trim()">
                                     <li *ngFor="let item of linkNewColorLookup_Data"
                                       (click)="selectSuggestion(record, item)" class="dropdown-item pointer">
                                       {{item.displayName}}
                                     </li>
-                                  </ul> 
+                                    <li class="dropdown-item text-muted" *ngIf="associatedDataSearchComplete && !linkNewColorLookup_Data?.length">
+                                      No matching color codes found.
+                                    </li>
+                                  </ul>
                                 </ng-container>
 
                                 <input *ngIf="column.name === 'Price Currency Code'" type="text"
                                   class="form-control force-uppercase"
                                   [ngModel]="getRecordValue(record, column.key)"
                                   (ngModelChange)="setRecordValue(record, column.key, $event?.toUpperCase())"
-                                  [disabled]="record.recordType === 'Image' || !record._inAction"
+                                  [disabled]="record.recordType === 'Image' || !record._inAction || (currentActionRecord && record !== currentActionRecord)"
                                   [ngClass]="{ 'link-parent-input': record.recordType !== 'Image' && record._inAction }"
                                   [ngStyle]="{ 'cursor': record.recordType === 'Image' || !record._inAction ? 'not-allowed' : 'text' }" />
 
@@ -469,7 +491,7 @@
                                 <input type="text" class="form-control fit-content-input"
                                   [ngModel]="getRecordValue(record, column.key)"
                                   (ngModelChange)="setRecordValue(record, column.key, $event)"
-                                  [disabled]="!(column.name === 'Code' && (record._isLinkingParent || record._isLinkingItemColor || record._isLinkNewParent ||  record._isLinkNewItemColor))"
+                                  [disabled]="(currentActionRecord && record !== currentActionRecord) || !(column.name === 'Code' && (record._isLinkingParent || record._isLinkingItemColor || record._isLinkNewParent ||  record._isLinkNewItemColor))"
                                   [ngClass]="{
                                      'link-parent-input': column.name === 'Code' && 
                                                           (record._isLinkingParent || record._isLinkingItemColor  || record._isLinkNewParent ||  record._isLinkNewItemColor)

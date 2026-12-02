@@ -78,7 +78,8 @@
 .uploadStatusContainer input:disabled,
 .uploadStatusContainer select:disabled,
 .uploadStatusContainer textarea:disabled {
-  cursor: not-allowed;
+  cursor: not-allowed !important;
+  caret-color: transparent;
 }
 
 /* ============================
@@ -330,7 +331,6 @@
 }
 
 .disabled-row {
-  pointer-events: none;
   opacity: 0.4;
 }
 
