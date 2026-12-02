@@ -85,6 +85,8 @@ export class uploadStatusComponent extends AppComponentBase implements OnInit, O
   @Output() updatedRecords = new EventEmitter<UploadStatusResult>();
   @Output() _validateRecord = new EventEmitter<UploadStatusRecord>();
   @Output() loadMoreRecords = new EventEmitter<{ skipCount: number; maxResultCount: number; recordType: string }>();
+  @Output() loadAssociatedDataSearchPage = new EventEmitter<{ skipCount: number; maxResultCount: number; searchId: number }>();
+  @Output() searchAssociatedColorCodes = new EventEmitter<{ filter: string; searchId: number }>();
   isConfirm: boolean = false;
   linkNewParentItem_Data: any;
   linkNewItemColor_Data: any;
@@ -93,9 +95,16 @@ export class uploadStatusComponent extends AppComponentBase implements OnInit, O
   pageSize: number = 25;
   loadingMoreRecords: boolean = false;
   private recordTotals: { [recordType: string]: number } = {};
-  private loadingAssociatedDataRecords: boolean = false;
+  loadingAssociatedDataRecords: boolean = false;
+  private associatedDataSearchRecords = new Map<string, UploadStatusRecord>();
+  private associatedDataSearchOffset: number = 0;
+  associatedDataSearchComplete: boolean = false;
+  associatedDataSearchFailed: boolean = false;
+  private associatedDataSearchId: number = 0;
+  private associatedDataSearchPageInFlight: boolean = false;
+  private colorLookupSearchRequestId: number = 0;
   private associatedDataSearchRecord: UploadStatusRecord = null as any;
-  private associatedDataSearchValue: string = '';
+  associatedDataSearchValue: string = '';
 
 
   public constructor(
@@ -119,6 +128,10 @@ export class uploadStatusComponent extends AppComponentBase implements OnInit, O
 
 
     if (changes['uploadingResult'] && this.uploadingResult) {
+      this.cancelAssociatedDataSearch();
+      this.associatedDataSearchRecords.clear();
+      this.associatedDataSearchOffset = 0;
+      this.associatedDataSearchComplete = false;
       const pageSkipCount = this.uploadingResult?.pageSkipCount || 0;
       this.uploadingResult.excelRecords = this.uploadingResult?.excelRecords.map((r, idx) => ({
         ...r,
@@ -173,7 +186,8 @@ export class uploadStatusComponent extends AppComponentBase implements OnInit, O
 
       const updatedRec = this.mergeRecord(record, newData);
       let indx = this.records.findIndex(r => r.id == record.id);
-      this.records[indx] = updatedRec;
+      if (indx >= 0)
+        this.records[indx] = updatedRec;
       this.currentActionRecord = updatedRec;
 
       if (this.isConfirm)
@@ -276,6 +290,11 @@ export class uploadStatusComponent extends AppComponentBase implements OnInit, O
   }
 
   resetRecords(record: UploadStatusRecord, originalIndex: number) {
+    this.cancelAssociatedDataSearch();
+    this.colorLookupSearchRequestId++;
+    this.associatedDataSearchRecord = null as any;
+    this.associatedDataSearchValue = '';
+
     const resetFlags = (rec: any) => {
       rec._isDataRecord = false;
       rec._isLinkingParent = false;
@@ -363,20 +382,21 @@ export class uploadStatusComponent extends AppComponentBase implements OnInit, O
     this.hasDataRecords = !!this.imData || this.uploadingResult.excelRecords.some(r => r.recordType !== 'Image');
     this.hasImageRecords = !!this.imImages || this.uploadingResult.excelRecords.some(r => r.recordType === 'Image');
     this.loadingMoreRecords = false;
-    this.cdr.detectChanges();
 
-    if (this.loadingAssociatedDataRecords) {
+    if (this.associatedDataSearchRecord) {
       this.refreshAssociatedDataSuggestions();
-      this.loadNextAssociatedDataPage();
     }
 
     // Image rows can be after several pages of data rows. When the Images tab
     // is selected, continue paging until an image row is found or all rows are loaded.
     this.loadNextPageForEmptyActiveTab();
+    this.cdr.detectChanges();
   }
 
   switchTab(type: string) {
-    if (this.isActionInProgress()) {
+    // Keep an action locked until it is confirmed, but allow tab navigation
+    // while its confirmation request is being validated.
+    if (this.isActionInProgress() && !this.isConfirm) {
       return;
     }
 
@@ -384,7 +404,9 @@ export class uploadStatusComponent extends AppComponentBase implements OnInit, O
     this.refreshVisibleColumns();
 
     this.records = this.filteredRecords()?.map((r, idx) => ({
-      ...this.cloneRecordForEditing(r),
+      ...this.cloneRecordForEditing(
+        this.currentActionRecord?.id === r.id ? this.currentActionRecord : r
+      ),
       id: r.id ?? idx
     })) || [];
 
@@ -419,32 +441,119 @@ export class uploadStatusComponent extends AppComponentBase implements OnInit, O
       : records.filter(r => r?.recordType !== 'Image').length;
   }
 
-  private loadNextAssociatedDataPage(): void {
-    if (!this.loadingAssociatedDataRecords || this.loadingMoreRecords || !this.uploadingResult?.isPagedResult)
+  private startAssociatedDataSearch(): void {
+    if (!this.uploadingResult?.isPagedResult || this.associatedDataSearchComplete || this.loadingAssociatedDataRecords)
       return;
 
-    const loadedCount = this.getLoadedRecordCount('Data');
-    const totalCount = this.recordTotals['Data']
+    this.associatedDataSearchFailed = false;
+    this.associatedDataSearchOffset = Math.max(
+      this.associatedDataSearchOffset,
+      this.getLoadedRecordCount('Data')
+    );
+    const totalCount = this.getDataRecordTotal();
+    if (this.associatedDataSearchOffset >= totalCount) {
+      this.associatedDataSearchComplete = true;
+      return;
+    }
+
+    this.loadingAssociatedDataRecords = true;
+    this.associatedDataSearchId++;
+    this.requestAssociatedDataSearchPage();
+  }
+
+  private requestAssociatedDataSearchPage(): void {
+    if (!this.loadingAssociatedDataRecords || this.associatedDataSearchPageInFlight)
+      return;
+
+    const totalCount = this.getDataRecordTotal();
+    if (this.associatedDataSearchOffset >= totalCount) {
+      this.loadingAssociatedDataRecords = false;
+      this.associatedDataSearchComplete = true;
+      this.cdr.markForCheck();
+      return;
+    }
+
+    this.associatedDataSearchPageInFlight = true;
+    this.loadAssociatedDataSearchPage.emit({
+      skipCount: this.associatedDataSearchOffset,
+      maxResultCount: Math.max(this.pageSize, 100),
+      searchId: this.associatedDataSearchId
+    });
+  }
+
+  appendAssociatedDataSearchPage(
+    newRecords: UploadStatusRecord[],
+    totalCount: number | undefined,
+    request: { skipCount: number; searchId: number }
+  ): void {
+    if (request.searchId !== this.associatedDataSearchId)
+      return;
+
+    this.associatedDataSearchPageInFlight = false;
+    if (totalCount !== undefined)
+      this.recordTotals['Data'] = totalCount;
+    this.associatedDataSearchFailed = false;
+
+    const pageRecords = newRecords || [];
+    pageRecords.forEach((record, index) => {
+      const id = record.recordIndex ?? request.skipCount + index;
+      const excelDto = record.excelDto || {};
+      const normalizedRecord: UploadStatusRecord = {
+        id,
+        recordIndex: id,
+        recordType: record.recordType || excelDto.recordType,
+        code: record.code || excelDto.code,
+        colorCode: record.colorCode || excelDto.colorCode || excelDto.ColorCode,
+        colorName: record.colorName || excelDto.colorName || excelDto.ColorName,
+        excelDto: {
+          recordType: excelDto.recordType,
+          code: excelDto.code,
+          colorCode: excelDto.colorCode || excelDto.ColorCode,
+          colorName: excelDto.colorName || excelDto.ColorName
+        }
+      };
+      this.associatedDataSearchRecords.set(String(id), normalizedRecord);
+    });
+
+    this.associatedDataSearchOffset = request.skipCount + pageRecords.length;
+    this.refreshAssociatedDataSuggestions();
+
+    if (!pageRecords.length || this.associatedDataSearchOffset >= this.getDataRecordTotal()) {
+      this.loadingAssociatedDataRecords = false;
+      this.associatedDataSearchComplete = true;
+    } else {
+      this.requestAssociatedDataSearchPage();
+    }
+
+    this.cdr.markForCheck();
+  }
+
+  stopAssociatedDataSearchPage(searchId: number): void {
+    if (searchId !== this.associatedDataSearchId)
+      return;
+
+    this.associatedDataSearchPageInFlight = false;
+    this.loadingAssociatedDataRecords = false;
+    this.associatedDataSearchFailed = true;
+    this.cdr.markForCheck();
+  }
+
+  private getDataRecordTotal(): number {
+    return this.recordTotals['Data']
       ?? this.uploadingResult?.totalDisplayRecords
       ?? this.uploadingResult?.totalRecords
       ?? 0;
+  }
 
-    if (loadedCount >= totalCount) {
-      this.loadingAssociatedDataRecords = false;
-      return;
-    }
- 
-    this.loadingMoreRecords = true;
-    this.loadMoreRecords.emit({
-      skipCount: loadedCount,
-      maxResultCount: this.pageSize,
-      recordType: 'Data'
-    });
+  private cancelAssociatedDataSearch(): void {
+    this.associatedDataSearchId++;
+    this.associatedDataSearchPageInFlight = false;
+    this.loadingAssociatedDataRecords = false;
+    this.associatedDataSearchFailed = false;
   }
 
   stopLoadingMoreRecords(): void {
     this.loadingMoreRecords = false;
-    this.loadingAssociatedDataRecords = false;
   }
 
   private refreshAssociatedDataSuggestions(): void {
@@ -1151,13 +1260,19 @@ export class uploadStatusComponent extends AppComponentBase implements OnInit, O
 
   onAssCodeInputChange(record: any, value: string) {
     record._selectionMade = false;
+    this.activeRecord = record;
     this.associatedDataSearchRecord = record;
     this.associatedDataSearchValue = value || '';
+    this.colorLookupSearchRequestId++;
 
     if (record._isLinkNewParent || record._isLinkNewItemColor) {
       this.setRecordValue(record, 'code', value);
     } else if (record._isLinkNewColorLookup) {
       this.setRecordValue(record, 'colorCode', value);
+    }
+
+    if (!String(value || '').trim()) {
+      this.cancelAssociatedDataSearch();
     }
 
     const result = this.getAssCodeSuggestions(value, record);
@@ -1168,19 +1283,45 @@ export class uploadStatusComponent extends AppComponentBase implements OnInit, O
       this.linkNewItemColor_Data = result;
     } else if (record._isLinkNewColorLookup) {
       this.linkNewColorLookup_Data = result;
+      if (String(value || '').trim()) {
+        this.searchAssociatedColorCodes.emit({
+          filter: String(value).trim(),
+          searchId: this.colorLookupSearchRequestId
+        });
+      }
     }
 
-    if (this.uploadingResult?.isPagedResult && this.getLoadedRecordCount('Data') <
-      (this.recordTotals['Data'] ?? this.uploadingResult?.totalDisplayRecords ?? this.uploadingResult?.totalRecords ?? 0)) {
-      this.loadingAssociatedDataRecords = true;
-      this.loadNextAssociatedDataPage();
+    if (String(value || '').trim()) {
+      if (!this.uploadingResult?.isPagedResult || this.getLoadedRecordCount('Data') >= this.getDataRecordTotal())
+        this.associatedDataSearchComplete = true;
+      else
+        this.startAssociatedDataSearch();
+    } else {
+      this.associatedDataSearchComplete = false;
     }
+  }
+
+  private getAssociatedDataRecords(): UploadStatusRecord[] {
+    const recordsById = new Map<string, UploadStatusRecord>();
+    (this.uploadingResult?.excelRecords || []).forEach(record => {
+      recordsById.set(String(record.id), record);
+    });
+    this.associatedDataSearchRecords.forEach((record, id) => recordsById.set(id, record));
+    return Array.from(recordsById.values());
+  }
+
+  setAssociatedColorCodeSearchResults(results: any[], searchId: number): void {
+    if (searchId !== this.colorLookupSearchRequestId)
+      return;
+
+    this.linkNewColorLookup_Data = results || [];
+    this.cdr.markForCheck();
   }
 
   private getAssCodeSuggestions(value: string, record: any): any[] {
 
     if (record._isLinkNewParent) {
-      return this.uploadingResult.excelRecords
+      return this.getAssociatedDataRecords()
         .filter(r =>
           r.id !== record.id &&
           r.recordType === "Item" &&
@@ -1195,7 +1336,7 @@ export class uploadStatusComponent extends AppComponentBase implements OnInit, O
     }
 
     else if (record._isLinkNewItemColor) {
-      const recordsByBaseName = this.uploadingResult.excelRecords
+      const recordsByBaseName = this.getAssociatedDataRecords()
         .filter(r =>
           r.id !== record.id &&
           r.recordType === "Item Variant" &&
@@ -1227,18 +1368,35 @@ export class uploadStatusComponent extends AppComponentBase implements OnInit, O
 
     //I44-BE not return color records 
     else if (record._isLinkNewColorLookup) {
-      return this.uploadingResult.excelRecords
-        .filter(r =>
-          r.id !== record.id &&
-          r.recordType === "Color" &&
-          r.excelDto?.colorCode &&
-          r.excelDto.colorCode.toLowerCase().includes(value.toLowerCase())
-        )
-        .map(r => ({
+      const filter = String(value || '').trim().toLowerCase();
+      if (!filter)
+        return [];
+
+      const suggestionsByCode = new Map<string, any>();
+      this.getAssociatedDataRecords().forEach(r => {
+        const recordType = String(r.recordType || r.excelDto?.recordType || '').trim().toLowerCase();
+        if (r.id === record.id || recordType === 'image')
+          return;
+
+        // Color codes may be on a Color row's Code column or on an associated
+        // Item/Item Variant row's Color Code column.
+        const colorCode = r.colorCode || r.excelDto?.colorCode || r.excelDto?.ColorCode ||
+          (recordType === 'color'
+            ? r.code || r.excelDto?.code || r.excelDto?.Code
+            : '');
+        const normalizedCode = String(colorCode || '').trim();
+        const normalizedKey = normalizedCode.toLowerCase();
+        if (!normalizedCode || !normalizedKey.includes(filter) || suggestionsByCode.has(normalizedKey))
+          return;
+
+        suggestionsByCode.set(normalizedKey, {
           id: r.id,
-          displayName: r.excelDto?.colorCode,
-          colorName: r.excelDto?.colorName
-        }));
+          displayName: normalizedCode,
+          colorName: r.colorName || r.excelDto?.colorName || r.excelDto?.ColorName
+        });
+      });
+
+      return Array.from(suggestionsByCode.values());
     }
     return [];
 
@@ -1338,6 +1496,8 @@ export class uploadStatusComponent extends AppComponentBase implements OnInit, O
     }
 
     record._selectionMade = true;
+    this.cancelAssociatedDataSearch();
+    this.colorLookupSearchRequestId++;
     this.activeRecord = null;
     this.cdr.markForCheck();
 
