@@ -146,7 +146,7 @@ export class TreeMultiSelectionFilterComponent
 
     private extractIds(
         value: any[]
-    ): number[] {
+    ): string[] {
 
         return (value || [])
             .map(
@@ -156,16 +156,14 @@ export class TreeMultiSelectionFilterComponent
                         typeof item ===
                         'number'
                     ) {
-                        return item;
+                        return String(item);
                     }
 
                     if (
                         typeof item ===
                         'string'
                     ) {
-                        return Number(
-                            item
-                        );
+                        return item;
                     }
 
                     /**
@@ -182,9 +180,7 @@ export class TreeMultiSelectionFilterComponent
                         classificationId !==
                         null
                     ) {
-                        return Number(
-                            classificationId
-                        );
+                        return String(classificationId);
                     }
 
                     /**
@@ -201,31 +197,29 @@ export class TreeMultiSelectionFilterComponent
                         categoryId !==
                         null
                     ) {
-                        return Number(
-                            categoryId
-                        );
+                        return String(categoryId);
                     }
 
                     /**
                      * Generic fallback
                      */
-                    return Number(
-                        item?.value ??
-                        item?.id
-                    );
+                    const itemId = item?.value ?? item?.id;
+                    return itemId === undefined || itemId === null
+                        ? null
+                        : String(itemId);
                 }
             )
             .filter(
-                id =>
+                (id): id is string =>
                     id !== null &&
                     id !== undefined &&
-                    !isNaN(id)
+                    id !== ''
             );
     }
 
     private findNodesByIds(
         nodes: any[],
-        ids: number[]
+        ids: string[]
     ): any[] {
 
         const result: any[] = [];
@@ -273,7 +267,7 @@ export class TreeMultiSelectionFilterComponent
 
     private getNodeId(
         node: any
-    ): number | null {
+    ): string | null {
 
         const classificationId =
             node?.data
@@ -286,9 +280,7 @@ export class TreeMultiSelectionFilterComponent
             classificationId !==
             null
         ) {
-            return Number(
-                classificationId
-            );
+            return String(classificationId);
         }
 
         const categoryId =
@@ -302,9 +294,7 @@ export class TreeMultiSelectionFilterComponent
             categoryId !==
             null
         ) {
-            return Number(
-                categoryId
-            );
+            return String(categoryId);
         }
 
         const genericId =
@@ -321,9 +311,7 @@ export class TreeMultiSelectionFilterComponent
             return null;
         }
 
-        return Number(
-            genericId
-        );
+        return String(genericId);
     }
 
 
