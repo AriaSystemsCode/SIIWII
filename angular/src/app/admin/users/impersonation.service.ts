@@ -1,4 +1,3 @@
-
 import { Injectable } from '@angular/core';
 import { AppAuthService } from '@app/shared/common/auth/app-auth.service';
 import {
@@ -22,31 +21,22 @@ export class ImpersonationService {
         userDelegationId?: number
     ): string {
 
-        const targetUrl = new URL(
-            '/',
-            window.location.origin
-        );
+        const baseUrl = window.location.origin + '/';
 
-        targetUrl.searchParams.set(
-            'impersonationToken',
-            token
-        );
+        let targetUrl =
+            baseUrl +
+            '?impersonationToken=' +
+            encodeURIComponent(token);
 
         if (tenantId != null) {
-            targetUrl.searchParams.set(
-                'tenantId',
-                tenantId.toString()
-            );
+            targetUrl += '&tenantId=' + tenantId;
         }
 
         if (userDelegationId != null) {
-            targetUrl.searchParams.set(
-                'userDelegationId',
-                userDelegationId.toString()
-            );
+            targetUrl += '&userDelegationId=' + userDelegationId;
         }
 
-        return targetUrl.toString();
+        return targetUrl;
     }
 
     impersonate(userId: number, tenantId?: number): void {
@@ -63,18 +53,7 @@ export class ImpersonationService {
                     input.tenantId
                 );
 
-                console.log(
-                    'Current origin:',
-                    window.location.origin
-                );
-
-                console.log(
-                    'Generated origin:',
-                    new URL(targetUrl).origin
-                );
-
                 this._authService.logout(false);
-
                 window.location.href = targetUrl;
             });
     }
@@ -97,7 +76,6 @@ export class ImpersonationService {
                 );
 
                 this._authService.logout(false);
-
                 window.location.href = targetUrl;
             });
     }
@@ -107,8 +85,7 @@ export class ImpersonationService {
         this._accountService.backToImpersonator()
             .subscribe((result: ImpersonateOutput) => {
 
-                const tenantId =
-                    abp.session.impersonatorTenantId;
+                const tenantId = abp.session.impersonatorTenantId;
 
                 const targetUrl = this.getImpersonationUrl(
                     result.impersonationToken,
@@ -116,7 +93,6 @@ export class ImpersonationService {
                 );
 
                 this._authService.logout(false);
-
                 window.location.href = targetUrl;
             });
     }
