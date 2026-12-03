@@ -1964,7 +1964,17 @@ if (this.accountInfoTemp?.accountTypeId === 21) {
         this.showConnectionsDialog = true;
     }
 
-         ngOnDestroy(): void {
-    localStorage.removeItem('marketplaceAccountsBrowseState');
+  
+
+    get branchViewMode(): boolean {
+    if (this.fromMarketplace) {
+        return true;
+    }
+
+    return this.viewMode && this.accountDataForView?.isManual !== true;
+}
+
+       ngOnDestroy(): void {
+    localStorage.removeItem('accountsBrowseState');
   }
 }
