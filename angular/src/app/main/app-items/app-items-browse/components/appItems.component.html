@@ -62,8 +62,9 @@
                                     [ngStyle]="isArabic ? {'right':'3%'} : {'left':'3%'}">
 
 
-                                    <img [src]="attachmentBaseUrl + '/' + logoPhoto"
-                                        onerror="this.src='../../../../../assets/placeholders/appitem-placeholder.png'"
+                                    <!-- <img [src]="attachmentBaseUrl + '/' + logoPhoto" -->
+                                   <img [src]="logoPhoto"
+                                    (error)="onLogoPhotoError($event)"
                                         class="dev-logo-img" />
 
 

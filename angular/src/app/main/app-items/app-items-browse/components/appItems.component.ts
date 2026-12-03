@@ -106,7 +106,8 @@ export class AppItemsComponent extends AppComponentBase {
     applySelectionTitle:string = 'Apply'
     oldValue;
     coverPhoto: any = ""
-    logoPhoto: any = ""
+    private readonly logoPlaceholder = "assets/placeholders/appitem-placeholder.png";
+    logoPhoto: string = this.logoPlaceholder;
 sycAttachmentCategoryLogo :SycAttachmentCategoryDto
     sycAttachmentCategoryBanner :SycAttachmentCategoryDto
     sycAttachmentCategoryImage :SycAttachmentCategoryDto
@@ -195,7 +196,7 @@ showOverlay :boolean=false
         this.getAllForAccountInfo()
     }
 
-   async getAllForAccountInfo() {
+    getAllForAccountInfo() {
         this.getSycAttachmentCategoriesByCodes(['LOGO',"BANNER","IMAGE"]).subscribe((result)=>{
             result.forEach(item=>{
                 if(item.code == "LOGO") this.sycAttachmentCategoryLogo = item
@@ -208,18 +209,43 @@ showOverlay :boolean=false
                   })
         })
 
-        this.showMainSpinner()
-        const result = await this._AccountsServiceProxy.getAccountForView(this.appSession.user.accountId,5)
-        .toPromise()
-        .finally(
-            ()=> {
-                this.hideMainSpinner()
-            }
-        )
-        let accountDataForView = result ? result.account : undefined
-        if (accountDataForView?.coverUrl) this.coverPhoto = `${this?.attachmentBaseUrl}/${accountDataForView?.coverUrl}`;
-        if (accountDataForView?.logoUrl) this.logoPhoto = `${this?.attachmentBaseUrl}/${accountDataForView?.logoUrl}`;
+        // Get the small account summary first so the logo does not wait for
+        // the heavier account-view response.
+        this._AccountsServiceProxy.getAccountSummary().subscribe(summary => {
+            if (summary?.logoUrl)
+                this.logoPhoto = this.getLogoPhotoUrl(summary.logoUrl);
+        });
 
+        const accountId = this.appSession.user?.accountId;
+        if (!accountId)
+            return;
+
+        // Keep loading the full view only for the cover image; don't block page
+        // rendering on it. It can also provide the logo if the summary omits it.
+        this._AccountsServiceProxy.getAccountForView(accountId, 5).subscribe(result => {
+            const accountDataForView = result?.account;
+            if (accountDataForView?.coverUrl)
+                this.coverPhoto = `${this.attachmentBaseUrl}/${accountDataForView.coverUrl}`;
+            if (accountDataForView?.logoUrl)
+                this.logoPhoto = this.getLogoPhotoUrl(accountDataForView.logoUrl);
+        });
+
+    }
+
+    private getLogoPhotoUrl(logoUrl?: string): string {
+        const path = String(logoUrl || '').trim();
+        if (!path)
+            return this.logoPlaceholder;
+
+        return `${this?.attachmentBaseUrl}/${path}`;
+    }
+
+    onLogoPhotoError(event: Event): void {
+        const image = event.target as HTMLImageElement;
+        if (!image || image.src.endsWith(this.logoPlaceholder))
+            return;
+
+        this.logoPhoto = this.logoPlaceholder;
     }
 
     setMainPageFilter(filter:ItemsFilterTypesEnum){
