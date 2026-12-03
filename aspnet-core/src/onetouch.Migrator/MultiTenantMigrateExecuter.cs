@@ -1,15 +1,12 @@
 using System;
-using System.Collections.Generic;
-using Abp.Data;
+using System.Linq;
 using Abp.Dependency;
-using Abp.Domain.Repositories;
-using Abp.Domain.Uow;
 using Abp.Extensions;
-using Abp.MultiTenancy;
-using Abp.Runtime.Security;
+using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using onetouch.EntityFrameworkCore;
-using onetouch.Migrations.Seed;
-using onetouch.MultiTenancy;
+using onetouch.Migrations.Deployment;
 
 namespace onetouch.Migrator
 {
@@ -17,97 +14,109 @@ namespace onetouch.Migrator
     {
         public Log Log { get; private set; }
 
-        private readonly AbpZeroDbMigrator _migrator;
-        private readonly IRepository<Tenant> _tenantRepository;
-        private readonly IDbPerTenantConnectionStringResolver _connectionStringResolver;
-
-        public MultiTenantMigrateExecuter(
-            AbpZeroDbMigrator migrator, 
-            IRepository<Tenant> tenantRepository,
-            Log log,
-            IDbPerTenantConnectionStringResolver connectionStringResolver)
+        public MultiTenantMigrateExecuter(Log log)
         {
             Log = log;
-
-            _migrator = migrator;
-            _tenantRepository = tenantRepository;
-            _connectionStringResolver = connectionStringResolver;
         }
 
-        public void Run(bool skipConnVerification)
+        public bool Run(DeploymentEnvironment environment, bool skipConfirmation)
         {
-            var hostConnStr = _connectionStringResolver.GetNameOrConnectionString(new ConnectionStringResolveArgs(MultiTenancySides.Host));
-            if (hostConnStr.IsNullOrWhiteSpace())
-            {
-                Log.Write("Configuration file should contain a connection string named 'Default'");
-                return;
-            }
+            var targets = ClientDatabaseRegistry.LoadTargets(
+                MigratorConfiguration.Current.GetConnectionString("AriaMaster"), environment);
 
-            Log.Write("Host database: " + ConnectionStringHelper.GetConnectionString(hostConnStr));
-            if (!skipConnVerification)
+            Log.Write($"Selected {targets.Count} {environment} database(s) from Aria.Master dbo.Clients:");
+            foreach (var target in targets)
+                Log.Write($"  {target.Label}");
+
+            if (!skipConfirmation)
             {
-                Log.Write("Continue to migration for this host database and all tenants..? (Y/N): ");
-                var command = Console.ReadLine();
-                if (!command.IsIn("Y", "y"))
+                Log.Write("Continue with schema migrations for these databases? (Y/N): ");
+                var answer = Console.ReadLine();
+                if (!answer.IsIn("Y", "y"))
                 {
-                    Log.Write("Migration canceled.");
-                    return;
+                    Log.Write("Migration canceled. No client databases were processed.");
+                    return false;
                 }
             }
 
-            Log.Write("HOST database migration started...");
+            var failed = false;
+            foreach (var target in targets)
+            {
+                Log.Write($"{environment} database={target.Label}: connection={DescribeConnection(target.ConnectionString)}");
+                LogMigrationStatus(target, "BEFORE", Log);
+                try
+                {
+                    using (var context = CreateContext(target.ConnectionString))
+                        context.Database.Migrate();
 
+                    Log.Write($"{environment} database={target.Label}: MIGRATED");
+                    LogMigrationStatus(target, "AFTER", Log);
+                }
+                catch (Exception ex)
+                {
+                    failed = true;
+                    var sql = FindSqlException(ex);
+                    Log.Write($"{environment} database={target.Label}: FAILED type={ex.GetType().Name} sqlNumber={sql?.Number}{Environment.NewLine}{ex}");
+                    LogMigrationStatus(target, "AFTER FAILURE", Log);
+                }
+            }
+
+            Log.Write(failed
+                ? $"Migration finished for {environment} with failures. Review each database result above."
+                : $"Migration completed successfully for all {targets.Count} {environment} database(s).");
+            return !failed;
+        }
+
+        private static string DescribeConnection(string connectionString)
+        {
+            var connection = new SqlConnectionStringBuilder(connectionString);
+            var authentication = connection.IntegratedSecurity
+                ? "Windows integrated"
+                : string.IsNullOrWhiteSpace(connection.UserID)
+                    ? "SQL/default credentials"
+                    : $"SQL login={connection.UserID}";
+
+            return $"Server={connection.DataSource}; Database={connection.InitialCatalog}; Authentication={authentication}; " +
+                   $"Encrypt={connection["Encrypt"]}; TrustServerCertificate={connection["TrustServerCertificate"]}; " +
+                   $"ConnectTimeout={connection.ConnectTimeout} seconds; Password=(redacted)";
+        }
+
+        private static void LogMigrationStatus(ClientDatabaseTarget target, string phase, Log log)
+        {
             try
             {
-                _migrator.CreateOrMigrateForHost(SeedHelper.SeedHostDb);
+                using var context = CreateContext(target.ConnectionString);
+
+                var appMigrations = context.Database.GetMigrations().ToList();
+                var databaseMigrations = context.Database.GetAppliedMigrations().ToList();
+                var pendingMigrations = appMigrations.Except(databaseMigrations).ToList();
+                log.Write($"{phase} migration status database={target.Label}: " +
+                          $"currentDbMigration={databaseMigrations.LastOrDefault() ?? "(none)"}; " +
+                          $"currentAppMigration={appMigrations.LastOrDefault() ?? "(none)"}; " +
+                          $"pendingMigrations={pendingMigrations.Count} [{string.Join(", ", pendingMigrations)}]");
             }
             catch (Exception ex)
             {
-                Log.Write("An error occured during migration of host database:");
-                Log.Write(ex.ToString());
-                Log.Write("Canceled migrations.");
-                return;
+                log.Write($"{phase} migration status unavailable database={target.Label}: {ex}");
             }
+        }
 
-            Log.Write("HOST database migration completed.");
-            Log.Write("--------------------------------------------------------");
+        private static onetouchDbContext CreateContext(string connectionString)
+        {
+            var options = new DbContextOptionsBuilder<onetouchDbContext>();
+            onetouchDbContextConfigurer.Configure(options, connectionString);
+            return new onetouchDbContext(options.Options);
+        }
 
-            var migratedDatabases = new HashSet<string>();
-            var tenants = _tenantRepository.GetAllList(t => t.ConnectionString != null && t.ConnectionString != "");
-            for (int i = 0; i < tenants.Count; i++)
+        private static SqlException FindSqlException(Exception exception)
+        {
+            for (var current = exception; current != null; current = current.InnerException)
             {
-                var tenant = tenants[i];
-                Log.Write(string.Format("Tenant database migration started... ({0} / {1})", (i + 1), tenants.Count));
-                Log.Write("Name              : " + tenant.Name);
-                Log.Write("TenancyName       : " + tenant.TenancyName);
-                Log.Write("Tenant Id         : " + tenant.Id);
-                Log.Write("Connection string : " + SimpleStringCipher.Instance.Decrypt(tenant.ConnectionString));
-
-                if (!migratedDatabases.Contains(tenant.ConnectionString))
-                {
-                    try
-                    {
-                        _migrator.CreateOrMigrateForTenant(tenant);
-                    }
-                    catch (Exception ex)
-                    {
-                        Log.Write("An error occured during migration of tenant database:");
-                        Log.Write(ex.ToString());
-                        Log.Write("Skipped this tenant and will continue for others...");
-                    }
-
-                    migratedDatabases.Add(tenant.ConnectionString);
-                }
-                else
-                {
-                    Log.Write("This database has already migrated before (you have more than one tenant in same database). Skipping it....");
-                }
-
-                Log.Write(string.Format("Tenant database migration completed. ({0} / {1})", (i + 1), tenants.Count));
-                Log.Write("--------------------------------------------------------");
+                if (current is SqlException sqlException)
+                    return sqlException;
             }
 
-            Log.Write("All databases have been migrated.");
+            return null;
         }
     }
 }
