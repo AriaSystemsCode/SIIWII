@@ -1,5 +1,3 @@
-import { AppConsts } from '@shared/AppConsts';
-
 export class AttachmentUrlHelper {
     static getUrl(baseUrl: string, attachmentPath: string): string {
         const value = (attachmentPath || '').trim().replace(/\\/g, '/');
@@ -16,12 +14,20 @@ export class AttachmentUrlHelper {
         const url = isAbsoluteUrl ? new URL(value) : undefined;
         const path = (url ? url.pathname : value).replace(/^\/+/, '');
         const segments = path.split('/');
-        const appFolder = (AppConsts.siiwiiName || '').trim();
+        const hostname = typeof window !== 'undefined'
+            ? window.location.hostname.toLowerCase()
+            : '';
+        const hostParts = hostname.split('.');
+        const hostLabel = hostParts.length > 2 && hostParts.slice(-2).join('.') === 'siiwii.net'
+            ? hostParts[0]
+            : '';
+        const appName = hostLabel.replace(/-(?:testing|staging|production|prod|development|dev|qa|uat)$/, '');
+        const appFolder = appName && appName !== 'app' ? appName : '';
 
         if (
-            appFolder.toLowerCase() === 'orbit' &&
+            appFolder &&
             segments[0]?.toLowerCase() === 'attachments' &&
-            segments[1]?.toLowerCase() !== appFolder.toLowerCase()
+            segments[1]?.toLowerCase() !== appFolder
         ) {
             segments.splice(1, 0, appFolder);
         }
