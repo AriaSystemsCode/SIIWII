@@ -490,12 +490,26 @@ namespace onetouch.SystemObjects
                         var sectionTypeExtraDate = section.EntityExtraData.FirstOrDefault(z => z.AttributeId == 1001);
                         if (sectionTypeExtraDate != null)
                         {
-                            var sectionEntity = await _appEntityRepository.GetAll().Where(z => z.Id == long.Parse(sectionTypeExtraDate.AttributeValueId.ToString())).FirstOrDefaultAsync();
+                            var sectionEntity = await _appEntityRepository.GetAll().Include (z=>z.EntityExtraData).Where(z => z.Id == long.Parse(sectionTypeExtraDate.AttributeValueId.ToString())).FirstOrDefaultAsync();
                             if (sectionEntity != null)
                             {
                                 try
                                 {
+                                    if (sectionEntity.EntityExtraData != null && sectionEntity.EntityExtraData.Count > 0)
+                                    {
+                                        var backGround = sectionEntity.EntityExtraData.Where(z => z.AttributeId == 2000).FirstOrDefault();
+                                        if (backGround != null && !string.IsNullOrEmpty(backGround.AttributeValue))
+                                        {
+                                           item.BackgroundColor =   backGround.AttributeValue;
+                                        }
+                                        var txtClr = sectionEntity.EntityExtraData.Where(z => z.AttributeId == 2001).FirstOrDefault();
+                                        if (txtClr != null && !string.IsNullOrEmpty(txtClr.AttributeValue))
+                                        {
+                                            item.TextColor = txtClr.AttributeValue;
+                                        }
+                                    }
                                     item.Type = (SliderEnum)Enum.Parse(typeof(SliderEnum), sectionEntity.Code);
+
                                 }
                                 catch { }
                                 
@@ -907,25 +921,26 @@ namespace onetouch.SystemObjects
         }
 
         [AbpAllowAnonymous]
-        public async Task SendContactUsInfo(string firstName, string lastName, string email,string phone,string message)
+        public async Task SendContactUsInfo(string firstName, string lastName, string email,string phone,string message,string subject)
         {
             string salesEmail = await _appEntitiesAppService.GetHostSettingValue(1219);
             string contactUsEmailTemplate = await _appEntitiesAppService.GetHostSettingValue(1220);
             
             //string salesEmail = "customercare@ariasystems.biz";
-            string contactUsData = "First Name:" + firstName + "\r\n" +
-                        "Last Name:" + lastName + "\r\n" +
-                        "Email:" + email + "\r\n" +
-                        "Phone :" + phone + "\r\n" +
-                        "Message:" + message + "\r\n" ;
+            string contactUsData = "<font size=\"4\"><strong>Details:</strong><br>" +
+                        "<strong>Name: </strong>" + firstName +" "+lastName+ "\r\n" +
+                        //"Last Name:" + lastName + "\r\n" +
+                        "<strong>Email: </strong>" + email + "\r\n" +
+                        "<strong>Phone: </strong>" + phone + "\r\n" + "<br>"+
+                        "<strong>Message: </strong><br>" + message + "</font>\r\n";
             string body = contactUsEmailTemplate.Replace("CONTACTUSINFO", contactUsData);
-            body = body.Replace("\r\n", "<br><br>");
-            body = body.Replace("\n", "<br><br>");
+            body = body.Replace("\r\n", "<br>");
+            body = body.Replace("\n", "<br>");
             await _emailSender.SendAsync(new MailMessage
             {
                 To = { salesEmail },
-                Subject = "Registration Request",
-                Body = "<!DOCTYPE html><html><head/><body><p>"+body+ "<br><br></body></html>",
+                Subject = subject,//"Registration Request",
+                Body = "<!DOCTYPE html><html><head/><body><p>"+body+ "<br></body></html>",
                 /*Body = "<!DOCTYPE html><html><head/><body><p>Dear Support, " + "<br><br>" +
                         "A new enquiry has been made on the Orbit website,\r\nDetails are as follows:" + "<br><br>" +
                         "First Name:"+ firstName + "<br><br>"+
