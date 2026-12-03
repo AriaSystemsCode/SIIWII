@@ -1963,4 +1963,12 @@ if (this.accountInfoTemp?.accountTypeId === 21) {
     openConnectionsDialog(): void {
         this.showConnectionsDialog = true;
     }
+
+    get branchViewMode(): boolean {
+    if (this.fromMarketplace) {
+        return true;
+    }
+
+    return this.viewMode && this.accountDataForView?.isManual !== true;
+}
 }
