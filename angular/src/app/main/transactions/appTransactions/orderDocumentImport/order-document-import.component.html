@@ -1,0 +1,84 @@
+<div class="kt-content kt-grid__item kt-grid__item--fluid kt-grid kt-grid--hor order-import-page">
+    <div class="kt-portlet kt-portlet--mobile">
+        <div class="kt-portlet__head">
+            <div class="kt-portlet__head-label">
+                <h3 class="kt-portlet__head-title">AI Order Import</h3>
+            </div>
+        </div>
+        <div class="kt-portlet__body">
+            <p class="text-muted">Upload a text-based order PDF. PDF text is read in your browser and processed by the local Ollama model. This creates an editable draft; it does not create a transaction.</p>
+
+            <div class="form-group mb-2">
+                    <label for="orderPdf">Order PDF</label>
+                    <input id="orderPdf" type="file" class="form-control-file" accept="application/pdf,.pdf" (change)="onFileSelected($event)" />
+                    <small class="form-text text-muted">PDF files up to 20 MB. Local extraction can take a few minutes; scanned image-only PDFs need OCR.</small>
+            </div>
+            <div class="mb-4">
+                <button type="button" class="btn btn-primary" [disabled]="!selectedFile || isExtracting" (click)="extractOrder()">
+                    <i *ngIf="isExtracting" class="fa fa-spinner fa-spin mr-2"></i>
+                    {{ isExtracting ? 'Reading order…' : 'Read PDF' }}
+                </button>
+            </div>
+
+            <div *ngIf="errorMessage" class="alert alert-danger">{{ errorMessage }}</div>
+
+            <section *ngIf="draft as orderDraft" class="order-draft">
+                <div class="alert alert-info">
+                    Review and correct every field.
+                    <span *ngIf="orderDraft.uncertainFields.length">Check these uncertain fields: <strong>{{ orderDraft.uncertainFields.join(', ') }}</strong>.</span>
+                    <span *ngIf="!orderDraft.uncertainFields.length">The model did not flag uncertain fields; verify the values against the PDF anyway.</span>
+                    This screen does not save to the transaction database.
+                </div>
+                <div *ngFor="let warning of orderDraft.warnings" class="alert alert-warning py-2">{{ warning }}</div>
+
+                <h4 class="mb-3">Order details</h4>
+                <div class="form-row">
+                    <div class="form-group col-md-3"><label>Order number</label><input class="form-control" [(ngModel)]="orderDraft.orderNumber" name="orderNumber"></div>
+                    <div class="form-group col-md-3"><label>Order date</label><input class="form-control" [(ngModel)]="orderDraft.orderDate" name="orderDate" placeholder="YYYY-MM-DD"></div>
+                    <div class="form-group col-md-3"><label>Reference</label><input class="form-control" [(ngModel)]="orderDraft.reference" name="reference"></div>
+                    <div class="form-group col-md-3"><label>Currency</label><input class="form-control" [(ngModel)]="orderDraft.currencyCode" name="currencyCode"></div>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group col-md-3"><label>Buyer company</label><input class="form-control" [(ngModel)]="orderDraft.buyerCompanyName" name="buyerCompanyName"></div>
+                    <div class="form-group col-md-3"><label>Buyer company code</label><input class="form-control" [(ngModel)]="orderDraft.buyerCompanyCode" name="buyerCompanyCode"></div>
+                    <div class="form-group col-md-3"><label>Buyer contact</label><input class="form-control" [(ngModel)]="orderDraft.buyerContactName" name="buyerContactName"></div>
+                    <div class="form-group col-md-3"><label>Buyer email</label><input class="form-control" [(ngModel)]="orderDraft.buyerEmail" name="buyerEmail"></div>
+                </div>
+                <div class="form-row">
+                    <div class="form-group col-md-3"><label>Seller company</label><input class="form-control" [(ngModel)]="orderDraft.sellerCompanyName" name="sellerCompanyName"></div>
+                    <div class="form-group col-md-3"><label>Seller company code</label><input class="form-control" [(ngModel)]="orderDraft.sellerCompanyCode" name="sellerCompanyCode"></div>
+                    <div class="form-group col-md-3"><label>Seller contact</label><input class="form-control" [(ngModel)]="orderDraft.sellerContactName" name="sellerContactName"></div>
+                    <div class="form-group col-md-3"><label>Seller email</label><input class="form-control" [(ngModel)]="orderDraft.sellerEmail" name="sellerEmail"></div>
+                </div>
+
+                <div class="d-flex justify-content-between align-items-center mb-2 mt-3">
+                    <h4 class="mb-0">Order lines</h4>
+                    <button type="button" class="btn btn-sm btn-outline-primary" (click)="addLine()">Add line</button>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-bordered table-sm">
+                        <thead><tr><th>Item code</th><th>Description</th><th>Quantity</th><th>Unit price</th><th>Discount</th><th>Amount</th><th></th></tr></thead>
+                        <tbody>
+                            <tr *ngFor="let item of orderDraft.items; let i = index">
+                                <td><input class="form-control form-control-sm" [(ngModel)]="item.itemCode" [name]="'itemCode' + i"></td>
+                                <td><input class="form-control form-control-sm" [(ngModel)]="item.description" [name]="'description' + i"></td>
+                                <td><input class="form-control form-control-sm" type="number" min="0" step="any" [(ngModel)]="item.quantity" [name]="'quantity' + i"></td>
+                                <td><input class="form-control form-control-sm" type="number" min="0" step="any" [(ngModel)]="item.unitPrice" [name]="'unitPrice' + i"></td>
+                                <td><input class="form-control form-control-sm" type="number" min="0" step="any" [(ngModel)]="item.discount" [name]="'discount' + i"></td>
+                                <td>{{ calculateAmount(item) ?? '—' }}</td>
+                                <td><button type="button" class="btn btn-sm btn-link text-danger" (click)="removeLine(i)">Remove</button></td>
+                            </tr>
+                        </tbody>
+                        <tfoot><tr><th colspan="5" class="text-right">Draft total</th><th>{{ totalAmount }}</th><th></th></tr></tfoot>
+                    </table>
+                </div>
+
+                <button type="button" class="btn btn-primary" (click)="validateDraft()">Run basic checks</button>
+                <div *ngIf="validationMessages.length" class="alert alert-secondary mt-3 mb-0">
+                    <div *ngFor="let message of validationMessages">{{ message }}</div>
+                </div>
+            </section>
+        </div>
+    </div>
+</div>

@@ -1,0 +1,42 @@
+using System.Collections.Generic;
+
+namespace onetouch.AppSiiwiiTransaction.OrderImport
+{
+    public class OrderImportFile
+    {
+        public string FileName { get; set; }
+        public string ContentType { get; set; }
+        public byte[] Content { get; set; }
+        public string ExtractedText { get; set; }
+    }
+
+    public class OrderImportDraftDto
+    {
+        public string Provider { get; set; }
+        public string OrderNumber { get; set; }
+        public string OrderDate { get; set; }
+        public string Reference { get; set; }
+        public string BuyerCompanyName { get; set; }
+        public string BuyerCompanyCode { get; set; }
+        public string BuyerContactName { get; set; }
+        public string BuyerEmail { get; set; }
+        public string SellerCompanyName { get; set; }
+        public string SellerCompanyCode { get; set; }
+        public string SellerContactName { get; set; }
+        public string SellerEmail { get; set; }
+        public string CurrencyCode { get; set; }
+        public List<string> UncertainFields { get; set; } = new List<string>();
+        public List<string> Warnings { get; set; } = new List<string>();
+        public List<OrderImportLineDraftDto> Items { get; set; } = new List<OrderImportLineDraftDto>();
+    }
+
+    public class OrderImportLineDraftDto
+    {
+        public string ItemCode { get; set; }
+        public string Description { get; set; }
+        public decimal? Quantity { get; set; }
+        public decimal? UnitPrice { get; set; }
+        public decimal? Discount { get; set; }
+        public decimal? Amount { get; set; }
+    }
+}
