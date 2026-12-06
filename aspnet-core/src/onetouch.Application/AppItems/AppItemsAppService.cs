@@ -5397,6 +5397,42 @@ namespace onetouch.AppItems
             return CreateValidateExcelPagedResult(fullResult, resultKey, skipCount, maxResultCount, recordType);
         }
 
+        public async Task<PagedResultDto<AssociatedColorLookupItemDto>> SearchAssociatedColorLookupCodes(
+            string resultKey,
+            string filter,
+            int skipCount = 0,
+            int maxResultCount = 20)
+        {
+            if (string.IsNullOrWhiteSpace(filter))
+                return new PagedResultDto<AssociatedColorLookupItemDto>(0, new List<AssociatedColorLookupItemDto>());
+
+            var fullResult = await LoadValidateExcelResultJson(resultKey);
+            var normalizedFilter = filter.Trim();
+            var matchingRecords = (fullResult.ExcelRecords ?? new List<AppItemtExcelRecordDTO>())
+                .Select((record, index) => new { Record = record, Index = index })
+                .Where(x => string.Equals(x.Record?.RecordType, "Color", StringComparison.OrdinalIgnoreCase)
+                    && !string.IsNullOrWhiteSpace(x.Record?.ExcelDto?.ColorCode)
+                    && x.Record.ExcelDto.ColorCode.Contains(normalizedFilter, StringComparison.OrdinalIgnoreCase))
+                .OrderBy(x => x.Record.ExcelDto.ColorCode)
+                .ToList();
+
+            skipCount = Math.Max(0, skipCount);
+            maxResultCount = maxResultCount <= 0 ? 20 : Math.Min(maxResultCount, 100);
+
+            var items = matchingRecords
+                .Skip(skipCount)
+                .Take(maxResultCount)
+                .Select(x => new AssociatedColorLookupItemDto
+                {
+                    Id = x.Index.ToString(),
+                    DisplayName = x.Record.ExcelDto.ColorCode,
+                    ColorName = x.Record.ExcelDto.ColorName
+                })
+                .ToList();
+
+            return new PagedResultDto<AssociatedColorLookupItemDto>(matchingRecords.Count, items);
+        }
+
         public async Task<AppItemExcelResultsDTO> ValidatePriceCSV(string guidFile, string[] imagesList)
         {
             var resultDto = new AppItemExcelResultsDTO

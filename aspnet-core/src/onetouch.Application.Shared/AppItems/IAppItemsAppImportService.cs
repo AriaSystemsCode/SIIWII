@@ -21,6 +21,7 @@ namespace onetouch.AppItems
         Task<long> SaveImageToItem(long input, AppItemtExcelRecordDTO appItemtExcelRecordDTO);
         Task<long> SaveImageToItemColor(long input, AppItemtExcelRecordDTO appItemtExcelRecordDTO);
         Task<PagedResultDto<LookupItems>> GetAllColorsLookUp(GetAllAppEntitiesInput input);
+        Task<PagedResultDto<AssociatedColorLookupItemDto>> SearchAssociatedColorLookupCodes(string resultKey, string filter, int skipCount = 0, int maxResultCount = 20);
         Task<AppItemtExcelRecordDTO> GetAppItemColorForEditData(string input, AppItemtExcelRecordDTO appItemtExcelRecordDTO);
 
         Task<long> SaveImageToColor(string colorEntityId, AppItemtExcelRecordDTO appItemtExcelRecordDTO);
