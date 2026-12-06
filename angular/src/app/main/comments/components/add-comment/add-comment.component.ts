@@ -1,7 +1,8 @@
 import { Component, EventEmitter, ElementRef, Injector,HostListener, Input, OnInit, Output, ViewChild } from '@angular/core';
 import { AppComponentBase } from '@shared/common/app-component-base';
 import { AppPostsServiceProxy, CreateMessageInput, GetMessagesForViewDto, MesasgeObjectType,
-     MessageServiceProxy, ProfileServiceProxy,AppEntitiesServiceProxy, MentionedUserInfo } from '@shared/service-proxies/service-proxies';
+     MessageServiceProxy, ProfileServiceProxy,AppEntitiesServiceProxy, MentionedUserInfo, 
+     MessagesDto} from '@shared/service-proxies/service-proxies';
 import { finalize } from 'rxjs/operators';
 
 @Component({
@@ -248,15 +249,15 @@ export class AddCommentComponent extends AppComponentBase {
         });
     }
     
-    show(comment:any){
-        this.active = true
-        this.commentObject = comment
-        this.comment.init(CreateMessageInput.fromJS(this.commentObject))
-        if(this.isAuthenticated){
-          this.getProfilePicture()
+    // show(comment:any){
+    //     this.active = true
+    //     this.commentObject = comment
+    //     this.comment.init(CreateMessageInput.fromJS(this.commentObject))
+    //     if(this.isAuthenticated){
+    //       this.getProfilePicture()
 
-        }
-    }
+    //     }
+    // }
     getProfilePicture(): void {
         this._profileService.getProfilePicture().subscribe(result => {
             if (result && result.profilePicture) {
@@ -264,11 +265,42 @@ export class AddCommentComponent extends AppComponentBase {
             }
         });
     }
-    reset(){
-        this.hasText = false
-        this.comment.init(CreateMessageInput.fromJS(this.commentObject))
-        this.CommentTextArea.nativeElement.innerHTML=null
+    // reset(){
+    //     this.hasText = false
+    //     this.comment.init(CreateMessageInput.fromJS(this.commentObject))
+    //     this.CommentTextArea.nativeElement.innerHTML=null
+    // }
+
+
+   show(comment: CreateMessageInput | MessagesDto | undefined): void {
+    if (!comment) {
+        return;
     }
+
+    this.commentObject = CreateMessageInput.fromJS(comment);
+    this.reset();
+    this.active = true;
+
+    if (this.isAuthenticated) {
+        this.getProfilePicture();
+    }
+}
+
+reset(): void {
+    this.comment = CreateMessageInput.fromJS(this.commentObject ?? {});
+    this.comment.body = '';
+
+    this.hasText = false;
+    this.writtenChars = 0;
+    this.mentionedUsers = [];
+    this.showContactSuggstions = false;
+    this.mentionSuggList = [];
+
+    const editor = this.CommentTextArea?.nativeElement;
+    if (editor) {
+        editor.textContent = '';
+    }
+}
     hide(){
         this.active = false
     }
