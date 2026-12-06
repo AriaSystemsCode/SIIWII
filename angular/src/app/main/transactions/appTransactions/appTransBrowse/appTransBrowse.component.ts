@@ -15,6 +15,26 @@ import {
     InsertInSpreadsheetDialogComponent
 } from '@app/main/dashboard/components/insert-in-spreadsheet-dialog/insert-in-spreadsheet-dialog.component';
 type RowKey = string | number;
+type HeaderViewMode = 'table' | 'cards' | 'gantt';
+
+interface TransactionGanttSource {
+    id: number;
+    code?: string | number | null;
+    name?: string | null;
+    entityObjectStatusCode?: string | null;
+    startDate?: unknown;
+    completeDate?: unknown;
+    availableDate?: unknown;
+}
+
+interface TransactionGanttRow {
+    id: number;
+    name: string;
+    status: string;
+    startDate: Date | null;
+    endDate: Date | null;
+    availableDate: Date | null;
+}
 
 @Component({
     selector: 'appTransBrowse',
@@ -84,7 +104,20 @@ export class AppTransactionsBrowseComponent extends AppComponentBase implements 
     currentLang: string
     isArabic: boolean
 
-    headerViewMode: 'table' | 'cards' = 'table';
+    headerViewMode: HeaderViewMode = 'table';
+    readonly headerViews = {
+        table: { label: 'Table', icon: 'pi-list' },
+        cards: { label: 'Cards', icon: 'pi-th-large' },
+        gantt: { label: 'Gantt', icon: 'pi-calendar' }
+    };
+
+    ganttRows: TransactionGanttRow[] = [];
+    readonly ganttTaskFields = {
+        id: 'id',
+        name: 'name',
+        startDate: 'startDate',
+        endDate: 'endDate'
+    };
     transactionPdfUrls = new Map<RowKey, string>();
     transactionPdfPreviews = new Map<string, string | null>();
     private pdfPreviewSubscription?: Subscription;
@@ -378,6 +411,9 @@ export class AppTransactionsBrowseComponent extends AppComponentBase implements 
             this.loading = false;
             this.primengTableHelper.totalRecordsCount = result.totalCount;
             this.primengTableHelper.records = result.items;
+            if (this.headerViewMode === 'gantt') {
+                this.ganttRows = (result.items ?? []).map(record => this.toGanttRow(record));
+            }
             this.loadTransactionPdfPreviews();
             this.primengTableHelper.hideLoadingIndicator();
         });
@@ -396,12 +432,53 @@ export class AppTransactionsBrowseComponent extends AppComponentBase implements 
         this.shoppingCartModal.show(this.orderId, true, true, mode);
     }
 
-    setHeaderViewMode(mode: 'table' | 'cards'): void {
+    private toGanttRow(record: TransactionGanttSource): TransactionGanttRow {
+        const startDate = this.toGanttDate(record.startDate);
+        const endDate = this.toGanttDate(record.completeDate, true);
+
+        return {
+            id: record.id,
+            name: record.name?.trim() || `#${record.code ?? record.id}`,
+            status: record.entityObjectStatusCode ?? '',
+            startDate,
+            endDate: startDate && endDate && endDate < startDate ? null : endDate,
+            availableDate: this.toGanttDate(record.availableDate)
+        };
+    }
+
+    private toGanttDate(value: unknown, endOfWorkday = false): Date | null {
+        // Keep the calendar day in the payload for the day-level timeline.
+        const isoDay = typeof value === 'string'
+            ? value.trim().slice(0, 10)
+            : moment.isMoment(value) || value instanceof Date
+                ? moment(value).format('YYYY-MM-DD')
+                : '';
+        const date = moment(isoDay, 'YYYY-MM-DD', true);
+        if (!date.isValid() || date.year() <= 1) {
+            return null;
+        }
+
+        return date.hour(endOfWorkday ? 17 : 8).toDate();
+    }
+
+    openGanttTransaction(id: number): void {
+        this.onSelectionChange(this.currentRows.find(record => record.id === id));
+    }
+
+    setGanttRowChecked(id: number, checked: boolean): void {
+        const record = this.currentRows.find(row => row.id === id);
+        if (record) {
+            this.setRowChecked(record, checked);
+        }
+    }
+
+    setHeaderViewMode(mode: HeaderViewMode): void {
         if (this.headerViewMode === mode) {
             return;
         }
 
         this.headerViewMode = mode;
+        this.ganttRows = [];
         this.getAppTransactions();
     }
 

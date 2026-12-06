@@ -68,6 +68,7 @@ import { CreateOrEditSalesRepInfoComponent } from './app-TransactionTabsInfo/Com
 import { ViewSalesRepInfoComponent } from './app-TransactionTabsInfo/Components/salesRep-info/view-salesRep-info/view-sales-rep-info.component';
 import { TransactionsFilterComponent } from './appTransactions/transactions-filter/transactions-filter.component';
 import { DashboardModule } from '../dashboard/dashboard.module';
+import { GanttModule } from '@syncfusion/ej2-angular-gantt';
 
 @NgModule({
     declarations: [
@@ -148,7 +149,8 @@ import { DashboardModule } from '../dashboard/dashboard.module';
         SharedDynamicInputsModule,
         InteractionsModule,
         NotesModule,
-        DashboardModule
+        DashboardModule,
+        GanttModule
     
 
     ],

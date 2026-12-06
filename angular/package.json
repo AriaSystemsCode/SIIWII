@@ -38,6 +38,7 @@
     "@ng-select/ng-select": "^11.0.0",
     "@schematics/angular": "^16.1.0",
     "@swimlane/ngx-charts": "^20.1.2",
+    "@syncfusion/ej2-angular-gantt": "34.2.8",
     "@syncfusion/ej2-angular-pivotview": "^34.2.9",
     "@syncfusion/ej2-angular-spreadsheet": "^34.2.9",
     "@syncfusion/ej2-locale": "34.2.2",

@@ -139,14 +139,14 @@
     ora "5.4.1"
     rxjs "7.8.1"
 
-"@angular/animations@^11.0.0 || ^12.0.0", "@angular/animations@^15.2.2", "@angular/animations@>=12.0.0", "@angular/animations@15.2.10":
+"@angular/animations@^15.2.2":
   version "15.2.10"
   resolved "https://registry.npmjs.org/@angular/animations/-/animations-15.2.10.tgz"
   integrity sha512-yxfN8qQpMaukRU5LjFkJBmy85rqrOp86tYVCsf+hmPEFRiXBMUj6xYLeCMcpk3Mt1JtnWGBR34ivGx+7bNeAow==
   dependencies:
     tslib "^2.3.0"
 
-"@angular/cdk@^15.2.2", "@angular/cdk@>=12.0.0":
+"@angular/cdk@^15.2.2":
   version "15.2.9"
   resolved "https://registry.npmjs.org/@angular/cdk/-/cdk-15.2.9.tgz"
   integrity sha512-koaM07N1AIQ5oHU27l0/FoQSSoYAwlAYwVZ4Di3bYrJsTBNCN2Xsby7wI8gZxdepMnV4Fe9si382BDBov+oO4Q==
@@ -179,14 +179,14 @@
     symbol-observable "4.0.0"
     yargs "17.6.2"
 
-"@angular/common@^10.0.0", "@angular/common@^11.0.0 || ^12.0.0", "@angular/common@^14.0.0", "@angular/common@^15.0.0", "@angular/common@^15.0.0 || ^16.0.0", "@angular/common@^15.0.3", "@angular/common@^15.0.4", "@angular/common@^15.2.1", "@angular/common@^15.2.2", "@angular/common@^16.0.0", "@angular/common@^9.1.0", "@angular/common@>= 15.0.0", "@angular/common@>=12.0.0", "@angular/common@>=13.0.0", "@angular/common@>=14.0.0", "@angular/common@>=9.0.0", "@angular/common@15.2.10":
+"@angular/common@^15.2.2":
   version "15.2.10"
   resolved "https://registry.npmjs.org/@angular/common/-/common-15.2.10.tgz"
   integrity sha512-jdBn3fctkqoNrJn9VLsUHpcCEhCxWSczdsR+BBbD6T0oLl6vMrAVNjPwfBejnlgfWN1KoRU9kgOYsMxa5apIWQ==
   dependencies:
     tslib "^2.3.0"
 
-"@angular/compiler-cli@^15.0.0", "@angular/compiler-cli@^15.2.2":
+"@angular/compiler-cli@^15.2.2":
   version "15.2.10"
   resolved "https://registry.npmjs.org/@angular/compiler-cli/-/compiler-cli-15.2.10.tgz"
   integrity sha512-mCFIxrs60XicKfA2o42hA7LrQvhybi9BQveWuZn/2iIEOXx7R62Iemz8E21pLWftAZHGxEW3NECfBrY1d3gVmA==
@@ -202,42 +202,42 @@
     tslib "^2.3.0"
     yargs "^17.2.1"
 
-"@angular/compiler@^15.2.2", "@angular/compiler@>=12.0.0", "@angular/compiler@15.2.10":
+"@angular/compiler@^15.2.2":
   version "15.2.10"
   resolved "https://registry.npmjs.org/@angular/compiler/-/compiler-15.2.10.tgz"
   integrity sha512-M0XkeU0O73UlJZwDvOyp8/apetz9UKj78eTFDseMYJDLcxe6MpkbkxqpsGZnKYDj7LIep8PmCAKEkhtenE82zw==
   dependencies:
     tslib "^2.3.0"
 
-"@angular/core@^10.0.0", "@angular/core@^11.0.0 || ^12.0.0", "@angular/core@^14.0.0", "@angular/core@^15.0.0", "@angular/core@^15.0.0 || ^16.0.0", "@angular/core@^15.0.3", "@angular/core@^15.0.4", "@angular/core@^15.2.1", "@angular/core@^15.2.2", "@angular/core@^16.0.0", "@angular/core@^8.0.3", "@angular/core@^9.1.0", "@angular/core@>= 15.0.0", "@angular/core@>=12.0.0", "@angular/core@>=13.0.0", "@angular/core@>=14.0.0", "@angular/core@>=9.0.0", "@angular/core@15.2.10":
+"@angular/core@^15.2.2":
   version "15.2.10"
   resolved "https://registry.npmjs.org/@angular/core/-/core-15.2.10.tgz"
   integrity sha512-meGGidnitQJGDxYd9/LrqYiVlId+vGaLoiLgJdKBz+o2ZO6OmXQGuNw2VBqf17/Cc0/UjzrOY7+kILNFKkk/WQ==
   dependencies:
     tslib "^2.3.0"
 
-"@angular/forms@^11.0.0 || ^12.0.0", "@angular/forms@^15.2.1", "@angular/forms@^15.2.2", "@angular/forms@^16.0.0", "@angular/forms@>=12.0.0", "@angular/forms@>=9.0.0":
+"@angular/forms@^15.2.2":
   version "15.2.10"
   resolved "https://registry.npmjs.org/@angular/forms/-/forms-15.2.10.tgz"
   integrity sha512-NIntGsNcN6o8L1txsbWXOf6f3K/CUBizdKsxsYVYGJIXEW5qU6UnWmfAZffNNXsT/XvbgUCjgDwT0cAwcqZPuQ==
   dependencies:
     tslib "^2.3.0"
 
-"@angular/platform-browser-dynamic@^15.2.2", "@angular/platform-browser-dynamic@>=12.0.0", "@angular/platform-browser-dynamic@15.2.10":
+"@angular/platform-browser-dynamic@^15.2.2":
   version "15.2.10"
   resolved "https://registry.npmjs.org/@angular/platform-browser-dynamic/-/platform-browser-dynamic-15.2.10.tgz"
   integrity sha512-JHP6W+FX715Qv7DhqvfZLuBZXSDJrboiQsR06gUAgDSjAUyhbqmpVg/2YOtgeWpPkzNDtXdPU2PhcRdIv5J3Yg==
   dependencies:
     tslib "^2.3.0"
 
-"@angular/platform-browser@^15.2.2", "@angular/platform-browser@>=12.0.0", "@angular/platform-browser@15.2.10":
+"@angular/platform-browser@^15.2.2":
   version "15.2.10"
   resolved "https://registry.npmjs.org/@angular/platform-browser/-/platform-browser-15.2.10.tgz"
   integrity sha512-9tbgVGSJqwfrOzT8aA/kWBLNhJSQ9gUg0CJxwFBSJm8VkBUJrszoBlDsnSvlxx8/W2ejNULKHFTXeUzq0O/+RQ==
   dependencies:
     tslib "^2.3.0"
 
-"@angular/platform-server@^15.0.0", "@angular/platform-server@^15.2.2":
+"@angular/platform-server@^15.2.2":
   version "15.2.10"
   resolved "https://registry.npmjs.org/@angular/platform-server/-/platform-server-15.2.10.tgz"
   integrity sha512-fniyZJI59CFQaVeKnDvXZg/TW6EltzXO0WnozSG58ZNehJQF5g3ZjmPYsnmzb5VYNRXgve2itudNXmd6NeOoYg==
@@ -284,7 +284,7 @@
   resolved "https://registry.npmjs.org/@babel/compat-data/-/compat-data-7.26.8.tgz"
   integrity sha512-oH5UPLMWR3L2wEFLnFJ1TZXqHufiTKAiLfqw5zkhS4dKXLJ10yVztfil/twG8EDTA4F/tvVNw9nOl4ZMslB8rQ==
 
-"@babel/core@^7.0.0", "@babel/core@^7.0.0-0", "@babel/core@^7.0.0-0 || ^8.0.0-0 <8.0.0", "@babel/core@^7.12.0", "@babel/core@^7.12.3", "@babel/core@^7.13.0", "@babel/core@^7.4.0-0", "@babel/core@7.20.12":
+"@babel/core@^7.12.3", "@babel/core@7.20.12":
   version "7.20.12"
   resolved "https://registry.npmjs.org/@babel/core/-/core-7.20.12.tgz"
   integrity sha512-XsMfHovsUYHFMdrIHkZphTN/2Hzzi78R08NuHfDBehym2VsPDL6Zn/JAD/JQdnRvbSsbQc4mVaU1m6JgtTEElg==
@@ -1202,7 +1202,7 @@
   dependencies:
     "@jridgewell/trace-mapping" "0.3.9"
 
-"@devexpress/analytics-core@^22.2.4", "@devexpress/analytics-core@22.2.7":
+"@devexpress/analytics-core@^22.2.4":
   version "22.2.7"
   resolved "https://registry.npmjs.org/@devexpress/analytics-core/-/analytics-core-22.2.7.tgz"
   integrity sha512-LUnShECONOgezC4CPRh6rLy7AIMMk8G11DF5xZbLShMCPbM70oschdOqCkAl0REmmuUegdpTW+Ur33CW8NE4Yg==
@@ -1596,6 +1596,15 @@
     "@syncfusion/ej2-base" "~34.2.8"
     "@syncfusion/ej2-icons" "~34.2.8"
 
+"@syncfusion/ej2-angular-gantt@34.2.8":
+  version "34.2.8"
+  resolved "https://registry.npmjs.org/@syncfusion/ej2-angular-gantt/-/ej2-angular-gantt-34.2.8.tgz"
+  integrity sha512-FI2kdRzniu2RXV7GNv7G69ONoJV6pRMxPYhhfhA/oGZSznhNZQ60s6Pj7M1UhZcaHgqS19N0S8ZvB2oU9Zs2iw==
+  dependencies:
+    "@syncfusion/ej2-angular-base" "~34.2.8"
+    "@syncfusion/ej2-base" "~34.2.8"
+    "@syncfusion/ej2-gantt" "34.2.8"
+
 "@syncfusion/ej2-angular-pivotview@^34.2.9":
   version "34.2.9"
   resolved "https://registry.npmjs.org/@syncfusion/ej2-angular-pivotview/-/ej2-angular-pivotview-34.2.9.tgz"
@@ -1692,7 +1701,44 @@
   resolved "https://registry.npmjs.org/@syncfusion/ej2-file-utils/-/ej2-file-utils-34.2.8.tgz"
   integrity sha512-CgaaiV4QZGf5Mndy1peS7wqu8ElQJiG9MRqg//G2rnAmT++hd1jN6/0ZW1y8BtHRza9mYhq7lhyYljK6JhEZWw==
 
-"@syncfusion/ej2-grids@~34.2.9":
+"@syncfusion/ej2-filemanager@~34.2.9":
+  version "34.2.9"
+  resolved "https://registry.npmjs.org/@syncfusion/ej2-filemanager/-/ej2-filemanager-34.2.9.tgz"
+  integrity sha512-U35kUYJB8Q9w+S6UZWNNgnWB/5DgHMMROuohlEv/b8bxKKSF/l7miNfWYrM3Ps4oZRrmic5CLwNsbZXinOs6sg==
+  dependencies:
+    "@syncfusion/ej2-base" "~34.2.8"
+    "@syncfusion/ej2-buttons" "~34.2.8"
+    "@syncfusion/ej2-data" "~34.2.8"
+    "@syncfusion/ej2-grids" "~34.2.9"
+    "@syncfusion/ej2-inputs" "~34.2.8"
+    "@syncfusion/ej2-layouts" "~34.2.8"
+    "@syncfusion/ej2-lists" "~34.2.8"
+    "@syncfusion/ej2-navigations" "~34.2.8"
+    "@syncfusion/ej2-popups" "~34.2.8"
+    "@syncfusion/ej2-splitbuttons" "~34.2.8"
+
+"@syncfusion/ej2-gantt@34.2.8":
+  version "34.2.8"
+  resolved "https://registry.npmjs.org/@syncfusion/ej2-gantt/-/ej2-gantt-34.2.8.tgz"
+  integrity sha512-McjoFGE/ydtIgW79XZu4Tq1GbfBx10tykaiJWELclyr4DMQuZLslyF5efBikh/aG/7oOxC938xZdPKw4yHJdkg==
+  dependencies:
+    "@syncfusion/ej2-base" "~34.2.8"
+    "@syncfusion/ej2-buttons" "~34.2.8"
+    "@syncfusion/ej2-calendars" "~34.2.8"
+    "@syncfusion/ej2-data" "~34.2.8"
+    "@syncfusion/ej2-dropdowns" "~34.2.8"
+    "@syncfusion/ej2-grids" "~34.2.8"
+    "@syncfusion/ej2-inputs" "~34.2.8"
+    "@syncfusion/ej2-layouts" "~34.2.8"
+    "@syncfusion/ej2-lists" "~34.2.8"
+    "@syncfusion/ej2-navigations" "~34.2.8"
+    "@syncfusion/ej2-notifications" "~34.2.8"
+    "@syncfusion/ej2-popups" "~34.2.8"
+    "@syncfusion/ej2-richtexteditor" "~34.2.8"
+    "@syncfusion/ej2-svg-base" "~34.2.8"
+    "@syncfusion/ej2-treegrid" "~34.2.8"
+
+"@syncfusion/ej2-grids@~34.2.8", "@syncfusion/ej2-grids@~34.2.9":
   version "34.2.9"
   resolved "https://registry.npmjs.org/@syncfusion/ej2-grids/-/ej2-grids-34.2.9.tgz"
   integrity sha512-OmRTX6ch1pv0WfJkZ2pOT/MK4iX29rWKgUCLjJOncdiFGY4gYXBGJtsRHjjSGqMNoDV50ZAAKyJ8wL1qAE3a9Q==
@@ -1832,6 +1878,22 @@
     "@syncfusion/ej2-base" "~34.2.8"
     "@syncfusion/ej2-buttons" "~34.2.8"
 
+"@syncfusion/ej2-richtexteditor@~34.2.8":
+  version "34.2.9"
+  resolved "https://registry.npmjs.org/@syncfusion/ej2-richtexteditor/-/ej2-richtexteditor-34.2.9.tgz"
+  integrity sha512-dN39l5jep1BbkoLSsSgRoKy/UDTjOYVjuGrNSS/6nsiut6j9rvvFsayXb0qeixSbhxsAclyQaSfrJ6Ois/C0bg==
+  dependencies:
+    "@syncfusion/ej2-base" "~34.2.8"
+    "@syncfusion/ej2-buttons" "~34.2.8"
+    "@syncfusion/ej2-dropdowns" "~34.2.8"
+    "@syncfusion/ej2-filemanager" "~34.2.9"
+    "@syncfusion/ej2-inputs" "~34.2.8"
+    "@syncfusion/ej2-interactive-chat" "~34.2.8"
+    "@syncfusion/ej2-markdown-converter" "~34.2.8"
+    "@syncfusion/ej2-navigations" "~34.2.8"
+    "@syncfusion/ej2-popups" "~34.2.8"
+    "@syncfusion/ej2-splitbuttons" "~34.2.8"
+
 "@syncfusion/ej2-splitbuttons@~34.2.8":
   version "34.2.8"
   resolved "https://registry.npmjs.org/@syncfusion/ej2-splitbuttons/-/ej2-splitbuttons-34.2.8.tgz"
@@ -1858,6 +1920,16 @@
   integrity sha512-bu38ZlFHUk2kixAG8tcd1LyaGZzroP+yWemMUdlwWl9ODw80B/IoREKosP1yFEXGCE1UJNIs35RMGUxciwk2vw==
   dependencies:
     "@syncfusion/ej2-base" "~34.2.8"
+
+"@syncfusion/ej2-treegrid@~34.2.8":
+  version "34.2.8"
+  resolved "https://registry.npmjs.org/@syncfusion/ej2-treegrid/-/ej2-treegrid-34.2.8.tgz"
+  integrity sha512-VgC9fwvB3R/joA5DQIyrLNuuAlKGP5SAF+/ZvcihAqZONCmjK/22U8vUAGosyrQnMFWGhlIi0KHxslIgmZovug==
+  dependencies:
+    "@syncfusion/ej2-base" "~34.2.8"
+    "@syncfusion/ej2-data" "~34.2.8"
+    "@syncfusion/ej2-grids" "~34.2.8"
+    "@syncfusion/ej2-popups" "~34.2.8"
 
 "@tootallnate/once@2":
   version "2.0.0"
@@ -2459,7 +2531,7 @@ acorn-walk@^8.1.1:
   resolved "https://registry.npmjs.org/acorn-walk/-/acorn-walk-8.2.0.tgz"
   integrity sha512-k+iyHEuPgSw6SbuDpGQM+06HQUa04DZ3o+F6CSzXMvvI5KMvnaEqXe+YVe555R9nn6GPt404fos4wcgpw12SDA==
 
-acorn@^8, acorn@^8.15.0, acorn@^8.4.1, acorn@^8.5.0, acorn@^8.7.1:
+acorn@^8.15.0, acorn@^8.4.1, acorn@^8.5.0, acorn@^8.7.1:
   version "8.18.0"
   resolved "https://registry.npmjs.org/acorn/-/acorn-8.18.0.tgz"
   integrity sha512-lGq+9yr1/GuAWaVYIHRjvvySG5/4VfKIvC8EWxStPdcDh/Ka7FG3twP6v4d5BkravUilhIAsG4Qj83t02LWUPQ==
@@ -2558,7 +2630,7 @@ ajv@^6.12.3:
     json-schema-traverse "^0.4.1"
     uri-js "^4.2.2"
 
-ajv@^6.12.5, ajv@^6.9.1:
+ajv@^6.12.5:
   version "6.15.0"
   resolved "https://registry.npmjs.org/ajv/-/ajv-6.15.0.tgz"
   integrity sha512-fgFx7Hfoq60ytK2c7DhnF8jIvzYgOMxfugjLOSMHjLIPgenqa7S7oaagATUq99mV6IYvN2tRmC0wnTYX6iPbMw==
@@ -2568,7 +2640,7 @@ ajv@^6.12.5, ajv@^6.9.1:
     json-schema-traverse "^0.4.1"
     uri-js "^4.2.2"
 
-ajv@^8.0.0, ajv@^8.12.0, ajv@^8.8.2, ajv@^8.9.0, ajv@8.12.0:
+ajv@^8.0.0, ajv@^8.12.0, ajv@^8.9.0, ajv@8.12.0:
   version "8.12.0"
   resolved "https://registry.npmjs.org/ajv/-/ajv-8.12.0.tgz"
   integrity sha512-sRu1kpcO9yLtYxBKvqfTeh9KzZEwO3STyX1HT+4CaDzC6HpTGYhIhPIzj9XuKU7KYDwnaeh5hcOwjy1QuJzBPA==
@@ -3073,7 +3145,7 @@ braces@^3.0.2, braces@^3.0.3, braces@~3.0.2:
   dependencies:
     fill-range "^7.1.1"
 
-browserslist@^4.14.5, browserslist@^4.21.4, "browserslist@>= 4.21.0", browserslist@4.21.5:
+browserslist@^4.14.5, browserslist@^4.21.4, browserslist@4.21.5:
   version "4.21.5"
   resolved "https://registry.npmjs.org/browserslist/-/browserslist-4.21.5.tgz"
   integrity sha512-tUkiguQGW7S3IhB7N+c2MV/HZPSCPAAiYBZXLsBhFB/PCy6ZKKsZrmBayHV9fdGV/ARIfJ14NkxKzRDjvp7L6w==
@@ -3324,7 +3396,7 @@ chart.js@^4.2.1:
   dependencies:
     "@kurkle/color" "^0.3.0"
 
-chokidar@^3.0.0, chokidar@^3.5.1, chokidar@^3.5.2, chokidar@^3.5.3, "chokidar@>=3.0.0 <4.0.0", chokidar@3.5.3:
+chokidar@^3.0.0, chokidar@^3.5.1, chokidar@^3.5.3, "chokidar@>=3.0.0 <4.0.0", chokidar@3.5.3:
   version "3.5.3"
   resolved "https://registry.npmjs.org/chokidar/-/chokidar-3.5.3.tgz"
   integrity sha512-Dr3sfKRP6oTcjf2JmUmFJfeVMvXBdegxB0iVQ5eb2V10uFJUCAS8OByZdVAyVb8xXNz3GjjTgj9kLWsZTqE6kw==
@@ -3855,7 +3927,7 @@ d3-scale@^4.0.2:
     d3-time "2.1.1 - 3"
     d3-time-format "2 - 4"
 
-d3-selection@^3.0.0, "d3-selection@2 - 3", d3-selection@3:
+d3-selection@^3.0.0, d3-selection@3:
   version "3.0.0"
   resolved "https://registry.npmjs.org/d3-selection/-/d3-selection-3.0.0.tgz"
   integrity sha512-fmTRWbNMmsmWq6xJV8D19U/gw/bwrHfNXxrIN+HfZgnzqTHp9jOmKMhsTUjXOJnZOdZY9Q28y4yebKzqDKlxlQ==
@@ -4150,7 +4222,7 @@ devextreme-showdown@^1.0.1:
   dependencies:
     yargs "^17.2.1"
 
-devextreme@^22.2.4, devextreme@22.2.7:
+devextreme@^22.2.4:
   version "22.2.7"
   resolved "https://registry.npmjs.org/devextreme/-/devextreme-22.2.7.tgz"
   integrity sha512-ncEOsEQiEVt45IYimLN9HZWTcvD9YslmDVzXiirndJ2zuLqZiyR8HOR+QRR7RksFBYK160MlzHbaZkYK3aesUg==
@@ -4307,7 +4379,7 @@ encodeurl@~2.0.0:
   resolved "https://registry.npmjs.org/encodeurl/-/encodeurl-2.0.0.tgz"
   integrity sha512-Q0n9HRi4m6JuGIV1eFlmvJB7ZEVxu93IrMyiMsGC0lrMJMWzRgx6WGquyfQgZVb31vhGgXnfmPNNXmxnOkRBrg==
 
-encoding@^0.1.0, encoding@^0.1.13:
+encoding@^0.1.13:
   version "0.1.13"
   resolved "https://registry.npmjs.org/encoding/-/encoding-0.1.13.tgz"
   integrity sha512-ETBauow1T35Y/WZMkio9jiM0Z5xjHHmJ4XmjZOq1l/dXz3lr2sRn87nJy20RupqSh1F2m3HHPSp8ShIPQJrJ3A==
@@ -6310,7 +6382,7 @@ jackspeak@^3.1.2:
   optionalDependencies:
     "@pkgjs/parseargs" "^0.11.0"
 
-"jasmine-core@^4.0.0 || ^5.0.0", jasmine-core@^4.1.0, jasmine-core@^4.5.0:
+jasmine-core@^4.1.0, jasmine-core@^4.5.0:
   version "4.6.0"
   resolved "https://registry.npmjs.org/jasmine-core/-/jasmine-core-4.6.0.tgz"
   integrity sha512-O236+gd0ZXS8YAjFx8xKaJ94/erqUliEkJTDedyE7iHvv4ZVqi+q+8acJxu05/WJDKm512EUNn809In37nWlAQ==
@@ -6357,7 +6429,7 @@ jquery-ui@^1.12.1:
   dependencies:
     jquery ">=1.8.0 <4.0.0"
 
-jquery@^3.1.1, "jquery@>=1.8.0 <4.0.0", "jquery@1.9.1 - 3":
+jquery@^3.1.1, "jquery@>=1.8.0 <4.0.0":
   version "3.7.1"
   resolved "https://registry.npmjs.org/jquery/-/jquery-3.7.1.tgz"
   integrity sha512-m4avr8yL8kmFN8psrbFFFmB/If14iN5o9nw/NgnnM+kybDJpRsAynV2BsfpTYrTRysYUdADVD7CkUUizgkpLfg==
@@ -6538,7 +6610,7 @@ karma-jasmine-html-reporter@^2.0.0:
   resolved "https://registry.npmjs.org/karma-jasmine-html-reporter/-/karma-jasmine-html-reporter-2.1.0.tgz"
   integrity sha512-sPQE1+nlsn6Hwb5t+HHwyy0A1FNCVKuL1192b+XNauMYWThz2kweiBVW1DqloRpVvZIJkIoHVB7XRpK78n1xbQ==
 
-karma-jasmine@^5.0.0, karma-jasmine@^5.1.0:
+karma-jasmine@^5.1.0:
   version "5.1.0"
   resolved "https://registry.npmjs.org/karma-jasmine/-/karma-jasmine-5.1.0.tgz"
   integrity sha512-i/zQLFrfEpRyQoJF9fsCdTMOF5c2dK7C7OmsuKg2D0YSsuZSfQDiLuaiktbuio6F2wiCsZSnSnieIQ0ant/uzQ==
@@ -6552,7 +6624,7 @@ karma-source-map-support@1.4.0:
   dependencies:
     source-map-support "^0.5.5"
 
-karma@^6.0.0, karma@^6.3.0, karma@~6.4.1:
+karma@~6.4.1:
   version "6.4.2"
   resolved "https://registry.npmjs.org/karma/-/karma-6.4.2.tgz"
   integrity sha512-C6SU/53LB31BEgRg+omznBEMY4SjHU3ricV6zBcAe1EeILKkeScr+fZXtaI5WyDbkVowJxxAI6h73NcFPmXolQ==
@@ -6648,7 +6720,7 @@ less@^3.12.2:
     native-request "^1.0.5"
     source-map "~0.6.0"
 
-"less@^3.5.0 || ^4.0.0", "less@^3.7.1 || ^4.0.0", less@4.1.3:
+"less@^3.7.1 || ^4.0.0", less@4.1.3:
   version "4.1.3"
   resolved "https://registry.npmjs.org/less/-/less-4.1.3.tgz"
   integrity sha512-w16Xk/Ta9Hhyei0Gpz9m7VS8F28nieJaL/VyShID7cYvP6IL5oHeL6p4TXSDJqZE/lNv0oJ2pGVjJsRkfwm5FA==
@@ -6871,7 +6943,7 @@ lodash.templatesettings@^3.0.0:
     lodash._reinterpolate "^3.0.0"
     lodash.escape "^3.0.0"
 
-lodash@^4.0.0, lodash@^4.17.13, lodash@^4.17.14, lodash@^4.17.21:
+lodash@^4.17.13, lodash@^4.17.14, lodash@^4.17.21:
   version "4.17.21"
   resolved "https://registry.npmjs.org/lodash/-/lodash-4.17.21.tgz"
   integrity sha512-v2kDEe57lecTulaDIuNTPy3Ry4gLGJ6Z1O3vE1krgXZNrsQ+LFTGHVxVjcXPs17LhbZVGedAJv8XZ1tvj5FvSg==
@@ -8243,11 +8315,6 @@ plugin-error@^1.0.0, plugin-error@^1.0.1, plugin-error@1.0.1:
     arr-union "^3.1.0"
     extend-shallow "^3.0.2"
 
-popper.js@^1.16.1:
-  version "1.16.1"
-  resolved "https://registry.npmjs.org/popper.js/-/popper.js-1.16.1.tgz"
-  integrity sha512-Wb4p1J4zyFTbM+u6WuO4XstYx4Ky9Cewe4DWrel7B0w6VVICvPwdOpotjzcf6eD8TsckVnIMNONQyPIUFOUbCQ==
-
 posix-character-classes@^0.1.0:
   version "0.1.1"
   resolved "https://registry.npmjs.org/posix-character-classes/-/posix-character-classes-0.1.1.tgz"
@@ -8321,7 +8388,7 @@ postcss-value-parser@^4.1.0, postcss-value-parser@^4.2.0:
   resolved "https://registry.npmjs.org/postcss-value-parser/-/postcss-value-parser-4.2.0.tgz"
   integrity sha512-1NNCs6uurfkVbeXG4S8JFT9t19m45ICnif8zWLd5oPSZ50QnwMfK+H3jv408d4jw/7Bttv5axS5IiHoLaVNHeQ==
 
-"postcss@^7.0.0 || ^8.0.1", postcss@^8.0.0, postcss@^8.1.0, postcss@^8.2.14, postcss@^8.3.7, postcss@^8.4.19, postcss@>=8.0.9, postcss@8.4.31:
+postcss@^8.2.14, postcss@^8.3.7, postcss@^8.4.19, postcss@8.4.31:
   version "8.4.31"
   resolved "https://registry.npmjs.org/postcss/-/postcss-8.4.31.tgz"
   integrity sha512-PS08Iboia9mts/2ygV3eLpY5ghnUcfLV/EXTOW1E2qYxJKGGBUtNjN76FYHnMs36RmARn41bC0AZmn+rR0OVpQ==
@@ -8385,7 +8452,7 @@ promise-retry@^2.0.1:
     err-code "^2.0.2"
     retry "^0.12.0"
 
-protractor@^3.3.0, protractor@^7.0.0:
+protractor@^3.3.0:
   version "3.3.0"
   resolved "https://registry.npmjs.org/protractor/-/protractor-3.3.0.tgz"
   integrity sha512-kQ1U59aUf/nqhe+ZykJrZP4nfdrFbJd59wE1c8YIBxW0swabJrGgGfgtKc7MepYl1l779pYi7VcsqiPgT05SvA==
@@ -8952,7 +9019,7 @@ run-parallel@^1.1.9:
   dependencies:
     queue-microtask "^1.2.2"
 
-"rxjs@^6.0.0 || ^7.5.0", "rxjs@^6.5.3 || ^7.4.0", rxjs@^7.5.5, rxjs@^7.8.0, rxjs@7.8.1:
+rxjs@^7.5.5, rxjs@^7.8.0, rxjs@7.8.1:
   version "7.8.1"
   resolved "https://registry.npmjs.org/rxjs/-/rxjs-7.8.1.tgz"
   integrity sha512-AA3TVj+0A2iuIoQkWEK/tqFjBq2j+6PO6Y0zJcvzLAFhEFIO3HL0vls9hWLncZbAAbK0mar7oZ4V079I/qPMxg==
@@ -9001,7 +9068,7 @@ sass-loader@13.2.0:
     klona "^2.0.4"
     neo-async "^2.6.2"
 
-sass@^1.3.0, sass@1.58.1:
+sass@1.58.1:
   version "1.58.1"
   resolved "https://registry.npmjs.org/sass/-/sass-1.58.1.tgz"
   integrity sha512-bnINi6nPXbP1XNRaranMFEBZWUfdW/AF16Ql5+ypRxfTvCRTTKrLsMIakyDcayUt2t/RZotmL4kgJwNH5xO+bg==
@@ -10024,7 +10091,7 @@ tree-kill@1.2.2:
   resolved "https://registry.npmjs.org/tree-kill/-/tree-kill-1.2.2.tgz"
   integrity sha512-L0Orpi8qGpRG//Nd+H90vFB+3iHnue1zSSGmNOOCh1GLJ7rUKVwV2HvijphGQS2UmhUZewS9VgvxYIdgr+fG1A==
 
-ts-node@^10.9.1, ts-node@>=9.0.0:
+ts-node@^10.9.1:
   version "10.9.1"
   resolved "https://registry.npmjs.org/ts-node/-/ts-node-10.9.1.tgz"
   integrity sha512-NtVysVPkxxrwFGUUxGYhfux8k78pQB3JqYBXlLRZgdGUqTO5wU/UyHop5p70iEbGhB7q5KmiZiU0Y3KlJrScEw==
@@ -10088,7 +10155,7 @@ tslib@2.5.0:
   resolved "https://registry.npmjs.org/tslib/-/tslib-2.5.0.tgz"
   integrity sha512-336iVw3rtn2BUK7ORdIAHTyxHGRIHVReokCR3XjbckJMK7ms8FysBfhLR8IXnAgy7T0PTPNBWKiH514FOW/WSg==
 
-tslint@^3.9.0, tslint@~6.1.0:
+tslint@~6.1.0:
   version "6.1.3"
   resolved "https://registry.npmjs.org/tslint/-/tslint-6.1.3.tgz"
   integrity sha512-IbR4nkT96EQOvKE2PW/djGz8iGNeJ4rF2mBfiYaR/nvUWYKJhLwimoJKgjIFEIDibBtOevj7BqCRL4oHeWWUCg==
@@ -10165,7 +10232,7 @@ typed-assert@^1.0.8:
   resolved "https://registry.npmjs.org/typed-assert/-/typed-assert-1.0.9.tgz"
   integrity sha512-KNNZtayBCtmnNmbo5mG47p1XsCyrx6iVqomjcZnec/1Y5GGARaxPs6r49RnSPeUP3YjNYiU9sQHAtY4BBvnZwg==
 
-"typescript@>=2.1.0 || >=2.1.0-dev || >=2.2.0-dev || >=2.3.0-dev || >=2.4.0-dev || >=2.5.0-dev || >=2.6.0-dev || >=2.7.0-dev || >=2.8.0-dev || >=2.9.0-dev || >= 3.0.0-dev || >= 3.1.0-dev", "typescript@>=2.3.0-dev || >=2.4.0-dev || >=2.5.0-dev || >=2.6.0-dev || >=2.7.0-dev || >=2.8.0-dev || >=2.9.0-dev || >=3.0.0-dev || >= 3.1.0-dev || >= 3.2.0-dev || >= 4.0.0-dev", typescript@>=2.7, "typescript@>=4.8.2 <5.0", typescript@4.9.5:
+typescript@4.9.5:
   version "4.9.5"
   resolved "https://registry.npmjs.org/typescript/-/typescript-4.9.5.tgz"
   integrity sha512-1FXk9E2Hm+QzZQ7z+McJiHL4NW1F2EzMu9Nq9i3zAaGqibafqYwCVU6WyWAuyQRRzOlxou8xZSyXLEN8oKj24g==
@@ -10503,7 +10570,7 @@ webpack-dev-middleware@6.1.2:
     range-parser "^1.2.1"
     schema-utils "^4.0.0"
 
-webpack-dev-server@^4.0.0, webpack-dev-server@4.11.1:
+webpack-dev-server@4.11.1:
   version "4.11.1"
   resolved "https://registry.npmjs.org/webpack-dev-server/-/webpack-dev-server-4.11.1.tgz"
   integrity sha512-lILVz9tAUy1zGFwieuaQtYiadImb5M3d+H+L1zDYalYoDl0cksAB1UNyuE5MMWJrG6zR1tXkCP2fitl7yoUJiw==
@@ -10558,7 +10625,7 @@ webpack-subresource-integrity@5.1.0:
   dependencies:
     typed-assert "^1.0.8"
 
-"webpack@^4.0.0 || ^5.0.0", "webpack@^4.37.0 || ^5.0.0", webpack@^5.0.0, webpack@^5.1.0, webpack@^5.111.1, webpack@^5.112.0, webpack@^5.12.0, webpack@^5.30.0, webpack@^5.54.0, webpack@^5.72.1, webpack@>=5:
+webpack@^5.111.1:
   version "5.112.2"
   resolved "https://registry.npmjs.org/webpack/-/webpack-5.112.2.tgz"
   integrity sha512-B2tp1LI9D8GVpPDqprdt12ukTkXXahj9MzqSWJq4faSPgOUM7CdZaGAB6HrL/8E6UwbBpdj4vzWDbKoFnVoU6g==
@@ -10832,7 +10899,7 @@ yn@3.1.1:
   resolved "https://registry.npmjs.org/yn/-/yn-3.1.1.tgz"
   integrity sha512-Ux4ygGWsu2c7isFWe8Yu1YluJmqVhxqK2cLXNQA5AcC3QfbGNpM7fu0Y8b/z16pXLnFxZYvWhd3fhBY9DLmC6Q==
 
-"zone.js@^0.10.2 || ^0.11.0 || ^0.12.0 || ^0.13.0", zone.js@^0.13.0, "zone.js@~0.11.4 || ~0.12.0 || ~0.13.0":
+zone.js@^0.13.0:
   version "0.13.3"
   resolved "https://registry.npmjs.org/zone.js/-/zone.js-0.13.3.tgz"
   integrity sha512-MKPbmZie6fASC/ps4dkmIhaT5eonHkEt6eAy80K42tAm0G2W+AahLJjbfi6X9NPdciOE9GRFTTM8u2IiF6O3ww==

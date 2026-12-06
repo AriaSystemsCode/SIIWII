@@ -145,13 +145,13 @@
                                                 <div *ngIf="showHeader" class="transaction-view-dropdown" dropdown>
                                                     <button type="button" class="transaction-view-trigger"
                                                         dropdownToggle [attr.aria-label]="('View' | localize) + ' – ' +
-            ((headerViewMode === 'cards' ? 'Cards' : 'Table') | localize)">
+            (headerViews[headerViewMode].label | localize)">
 
                                                         <i class="pi"
-                                                            [ngClass]="headerViewMode === 'cards' ? 'pi-th-large' : 'pi-list'"
+                                                            [ngClass]="headerViews[headerViewMode].icon"
                                                             aria-hidden="true"></i>
 
-                                                        <span>{{ (headerViewMode === 'cards' ? 'Cards' : 'Table') |
+                                                        <span>{{ headerViews[headerViewMode].label |
                                                             localize }}</span>
                                                         <i class="pi pi-chevron-down transaction-view-chevron"
                                                             aria-hidden="true"></i>
@@ -185,6 +185,19 @@
                                                                     aria-hidden="true"></i>
                                                             </button>
                                                         </li>
+                                                        <li>
+                                                            <button type="button"
+                                                                class="dropdown-item transaction-view-option"
+                                                                [class.active]="headerViewMode === 'gantt'"
+                                                                [attr.aria-pressed]="headerViewMode === 'gantt'"
+                                                                (click)="setHeaderViewMode('gantt')">
+                                                                <i class="pi pi-calendar" aria-hidden="true"></i>
+                                                                <span>{{ 'Gantt' | localize }}</span>
+                                                                <i *ngIf="headerViewMode === 'gantt'"
+                                                                    class="pi pi-check transaction-view-check"
+                                                                    aria-hidden="true"></i>
+                                                            </button>
+                                                        </li>
                                                     </ul>
                                                 </div>
                                             </div>
@@ -193,7 +206,7 @@
                                 </div>
                             </form>
 
-                            <div class="selection-wrap mt-4">
+                            <div class="selection-wrap mt-4" *ngIf="!showHeader || headerViewMode !== 'gantt'">
                                 <div *ngIf="selectedCount > 0" class="selection-bar" role="region"
                                     [attr.aria-label]="'Selected' | localize">
                                     <span class="selection-count" aria-live="polite">
@@ -232,7 +245,7 @@
                                 <div class="primeng-datatable-container col-12" [busyIf]="primengTableHelper.isLoading"
                                     [ngClass]="isArabic ? 'rtl-autoC' : 'ltr-autoC'">
 
-                                    <p-table #dataTable [hidden]="headerViewMode === 'cards'"
+                                    <p-table #dataTable [class.d-none]="headerViewMode !== 'table'"
                                         [value]="primengTableHelper.records" [lazy]="true"
                                         (onLazyLoad)="getAppTransactions($event)" [loading]="loading"
                                         [rows]="primengTableHelper.defaultRecordsCountPerPage" [paginator]="false"
@@ -430,6 +443,44 @@
                                             </article>
                                         </div>
                                     </ng-container>
+
+                                    <div class="transaction-gantt"
+                                        *ngIf="showHeader && headerViewMode === 'gantt' && !loading && ganttRows.length">
+                                        <ejs-gantt
+                                            [dataSource]="ganttRows"
+                                            [taskFields]="ganttTaskFields"
+                                            [allowSelection]="false"
+                                            [splitterSettings]="{ position: '45%' }"
+                                            width="100%"
+                                            [allowUnscheduledTasks]="true"
+                                            [includeWeekend]="true"
+                                            [enableRtl]="isArabic"
+                                            taskMode="Manual"
+                                            dateFormat="dd MMM yyyy"
+                                            height="480px">
+                                            <e-columns>
+                                                <e-column field="name" [headerText]="'Transaction' | localize" [width]="235">
+                                                    <ng-template #template let-data>
+                                                        <button type="button" class="btn btn-link p-0"
+                                                            (click)="openGanttTransaction(data.id)">
+                                                            {{ data.name }}
+                                                        </button>
+                                                    </ng-template>
+                                                </e-column>
+                                                <e-column field="startDate" [headerText]="'StartDate' | localize"
+                                                    type="date" format="dd MMM yyyy" [width]="125"></e-column>
+                                                <e-column field="endDate" [headerText]="'CompleteDate' | localize"
+                                                    type="date" format="dd MMM yyyy" [width]="125"></e-column>
+                                                <!-- <e-column field="availableDate" [headerText]="'AvailableDate' | localize"
+                                                    type="date" format="dd MMM yyyy" [width]="125"></e-column> -->
+                                                <e-column field="status" [headerText]="'Status' | localize" [width]="110">
+                                                    <ng-template #template let-data>
+                                                        {{ data.status | localize }}
+                                                    </ng-template>
+                                                </e-column>
+                                            </e-columns>
+                                        </ejs-gantt>
+                                    </div>
 
                                     <div class="primeng-no-data" *ngIf="primengTableHelper.totalRecordsCount === 0">
                                         {{ l('NoData') }}

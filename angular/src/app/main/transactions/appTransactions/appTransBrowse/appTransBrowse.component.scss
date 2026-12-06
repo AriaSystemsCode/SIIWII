@@ -692,3 +692,15 @@ z-index: 1;
     outline: 2px solid #4a0d4a;
     outline-offset: 1px;
 }
+
+.transaction-gantt {
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+}
+
+.transaction-gantt ejs-gantt {
+    display: block;
+    min-width: 0;
+}
