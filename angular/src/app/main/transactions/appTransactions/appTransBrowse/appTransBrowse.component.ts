@@ -405,10 +405,6 @@ export class AppTransactionsBrowseComponent extends AppComponentBase implements 
         this.getAppTransactions();
     }
 
-    ngOnDestroy(): void {
-        this.pdfPreviewSubscription?.unsubscribe();
-    }
-
     private getTransactionPdfUrl(record: {
         orderConfirmationFileUrl?: string | null;
     }): string | undefined {
@@ -803,6 +799,7 @@ export class AppTransactionsBrowseComponent extends AppComponentBase implements 
 
 
      ngOnDestroy(): void {
+          this.pdfPreviewSubscription?.unsubscribe();
     localStorage.removeItem('accountsBrowseState');
   }
 }
