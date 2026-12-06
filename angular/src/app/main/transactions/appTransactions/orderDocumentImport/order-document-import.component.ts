@@ -1,4 +1,4 @@
-import { Component } from "@angular/core";
+import { Component, OnDestroy } from "@angular/core";
 import * as pdfjsLib from "pdfjs-dist/legacy/build/pdf";
 import { finalize } from "rxjs/operators";
 import { OrderDocumentImportService } from "./order-document-import.service";
@@ -9,14 +9,44 @@ import { OrderImportDraft } from "./order-document-import.models";
     templateUrl: "./order-document-import.component.html",
     styleUrls: ["./order-document-import.component.scss"]
 })
-export class OrderDocumentImportComponent {
+export class OrderDocumentImportComponent implements OnDestroy {
     selectedFile: File | null = null;
     draft: OrderImportDraft | null = null;
     isExtracting = false;
     errorMessage = "";
     validationMessages: string[] = [];
+    processingState: "idle" | "processing" | "complete" | "empty" | "error" = "idle";
+    processingStage = 0;
+    elapsedSeconds = 0;
+    processingDurationSeconds: number | null = null;
+    stepDurationsSeconds: Array<number | null> = [null, null, null];
+    private processingStartedAt: number | null = null;
+    private currentStepStartedAt: number | null = null;
+    private elapsedTimer: number | null = null;
 
     constructor(private readonly importService: OrderDocumentImportService) {}
+
+    ngOnDestroy(): void {
+        this.clearElapsedTimer();
+    }
+
+    get isExcelFile(): boolean {
+        return !!this.selectedFile?.name.toLowerCase().endsWith(".xlsx");
+    }
+
+    get isEmailFile(): boolean {
+        return !!this.selectedFile?.name.toLowerCase().endsWith(".eml");
+    }
+
+    get processingSteps(): string[] {
+        if (this.isExcelFile) {
+            return ["Read workbook data", "Extract with local Ollama", "Prepare draft for review"];
+        }
+        if (this.isEmailFile) {
+            return ["Read email and attachments", "Extract with local Ollama", "Prepare draft for review"];
+        }
+        return ["Read PDF text", "Extract with local Ollama", "Prepare draft for review"];
+    }
 
     onFileSelected(event: Event): void {
         const input = event.target as HTMLInputElement;
@@ -24,17 +54,23 @@ export class OrderDocumentImportComponent {
         this.errorMessage = "";
         this.validationMessages = [];
         this.draft = null;
+        if (!this.isExtracting) {
+            this.processingState = "idle";
+            this.processingDurationSeconds = null;
+            this.elapsedSeconds = 0;
+        }
 
-        if (file && !file.name.toLowerCase().endsWith(".pdf")) {
+        const supportedFile = file && [".pdf", ".xlsx", ".eml"].some(extension => file.name.toLowerCase().endsWith(extension));
+        if (file && !supportedFile) {
             this.selectedFile = null;
-            this.errorMessage = "Choose a PDF file.";
+            this.errorMessage = "Choose a PDF, Excel workbook (.xlsx), or email file (.eml).";
             input.value = "";
             return;
         }
 
         if (file && file.size > 20 * 1024 * 1024) {
             this.selectedFile = null;
-            this.errorMessage = "The PDF must be 20 MB or smaller.";
+            this.errorMessage = "The order file must be 20 MB or smaller.";
             input.value = "";
             return;
         }
@@ -50,36 +86,195 @@ export class OrderDocumentImportComponent {
         this.errorMessage = "";
         this.validationMessages = [];
         this.isExtracting = true;
-        this.readPdfText(this.selectedFile)
-            .then(extractedText => this.importService.extract(this.selectedFile!, extractedText)
-                .pipe(finalize(() => this.isExtracting = false))
-                .subscribe({
-                    next: draft => {
-                        const hasOrderContent = !!(
-                            draft.orderNumber || draft.orderDate || draft.buyerCompanyName ||
-                            draft.sellerCompanyName || draft.reference || draft.items?.length
-                        );
-                        this.draft = {
-                            ...draft,
-                            uncertainFields: draft.uncertainFields || [],
-                            warnings: draft.warnings || [],
-                            items: (draft.items || []).map(item => ({
-                                ...item,
-                                amount: item.amount ?? this.calculateAmount(item)
-                            }))
-                        };
-                        if (!hasOrderContent) {
-                            this.draft.warnings.unshift("The local model returned no order fields. Check that the PDF text is readable, then try again or enter the draft manually.");
+        this.startProcessingTimer();
+        this.readDocumentText(this.selectedFile)
+            .then(extractedText => {
+                if (!this.isExcelFile && !this.isEmailFile) {
+                    this.stepDurationsSeconds[0] = this.getCurrentStepElapsedSeconds();
+                }
+                this.processingStage = 1;
+                this.currentStepStartedAt = Date.now();
+                this.importService.extract(this.selectedFile!, extractedText)
+                    .pipe(finalize(() => this.isExtracting = false))
+                    .subscribe({
+                        next: draft => {
+                            if (draft.sourceReadDurationSeconds != null) {
+                                this.stepDurationsSeconds[0] = draft.sourceReadDurationSeconds;
+                            }
+                            this.stepDurationsSeconds[1] = draft.aiExtractionDurationSeconds ?? this.getCurrentStepElapsedSeconds();
+                            this.processingStage = 2;
+                            this.currentStepStartedAt = Date.now();
+                            const hasOrderContent = !!(
+                                draft.orderNumber || draft.orderDate || draft.buyerCompanyName ||
+                                draft.sellerCompanyName || draft.reference || draft.items?.length
+                            );
+                            this.draft = {
+                                ...draft,
+                                uncertainFields: draft.uncertainFields || [],
+                                warnings: draft.warnings || [],
+                                items: (draft.items || []).map(item => ({
+                                    ...item,
+                                    amount: item.amount ?? this.calculateAmount(item)
+                                }))
+                            };
+                            if (!hasOrderContent) {
+                                this.draft.warnings.unshift("The local model returned no order fields. Check that the source text is readable, then try again or enter the draft manually.");
+                                this.finishProcessing("empty");
+                                return;
+                            }
+
+                            this.finishProcessing("complete");
+                        },
+                        error: error => {
+                            this.errorMessage = error?.error?.error?.message || error?.error?.message || "Could not extract the order. Check that the configured local model is running.";
+                            this.finishProcessing("error");
                         }
-                    },
-                    error: error => {
-                        this.errorMessage = error?.error?.error?.message || error?.error?.message || "Could not extract the order. Check that the configured local model is running.";
-                    }
-                }))
+                    });
+            })
             .catch(error => {
-                this.isExtracting = false;
-                this.errorMessage = error?.message || "Could not read the PDF text.";
+                this.errorMessage = error?.message || "Could not prepare the selected order document.";
+                this.finishProcessing("error");
             });
+    }
+
+    private readDocumentText(file: File): Promise<string> {
+        return file.name.toLowerCase().endsWith(".pdf") ? this.readPdfText(file) : Promise.resolve("");
+    }
+
+    private startProcessingTimer(): void {
+        this.clearElapsedTimer();
+        this.processingState = "processing";
+        this.processingStage = 0;
+        this.processingDurationSeconds = null;
+        this.stepDurationsSeconds = [null, null, null];
+        this.processingStartedAt = Date.now();
+        this.currentStepStartedAt = this.processingStartedAt;
+        this.elapsedSeconds = 0;
+        this.elapsedTimer = window.setInterval(() => {
+            if (this.processingStartedAt != null) {
+                this.elapsedSeconds = Math.floor((Date.now() - this.processingStartedAt) / 1000);
+            }
+        }, 1000);
+    }
+
+    private finishProcessing(state: "complete" | "empty" | "error"): void {
+        if (this.currentStepStartedAt != null && this.stepDurationsSeconds[this.processingStage] == null) {
+            this.stepDurationsSeconds[this.processingStage] = this.getCurrentStepElapsedSeconds();
+        }
+        if (this.processingStartedAt != null) {
+            this.processingDurationSeconds = Math.ceil((Date.now() - this.processingStartedAt) / 1000);
+            this.elapsedSeconds = this.processingDurationSeconds;
+        }
+        this.processingState = state;
+        this.isExtracting = false;
+        this.clearElapsedTimer();
+        this.processingStartedAt = null;
+        this.currentStepStartedAt = null;
+    }
+
+    private clearElapsedTimer(): void {
+        if (this.elapsedTimer != null) {
+            window.clearInterval(this.elapsedTimer);
+            this.elapsedTimer = null;
+        }
+    }
+
+    get processingStatusTitle(): string {
+        if (this.processingState === "complete") {
+            return "Draft ready for review";
+        }
+        if (this.processingState === "empty") {
+            return "Processing finished, but no order data was found";
+        }
+        if (this.processingState === "error") {
+            return "Processing failed";
+        }
+        return this.processingStage === 0
+            ? this.isEmailFile ? "Reading email" : this.isExcelFile ? "Reading workbook" : "Reading PDF text"
+            : "Extracting order with local Ollama";
+    }
+
+    get processingStatusDetail(): string {
+        if (this.processingState === "complete") {
+            return "Check the extracted values against the source PDF before continuing.";
+        }
+        if (this.processingState === "empty") {
+            return "The model finished, but it could not identify order fields. You can retry or enter the draft manually.";
+        }
+        if (this.processingState === "error") {
+            return "See the message below for the reason and next step.";
+        }
+        if (this.processingStage === 0) {
+            if (this.isEmailFile) {
+                return "Preparing the email and supported attachments for local extraction.";
+            }
+            return this.isExcelFile ? "Preparing the workbook for local extraction." : "Reading selectable text from each PDF page in your browser.";
+        }
+        if (this.isEmailFile) {
+            return "The backend is reading the email and supported attachments while Ollama extracts the order. This can take a few minutes.";
+        }
+        return this.isExcelFile
+            ? "The backend is reading workbook cells while Ollama extracts the order. This can take a few minutes."
+            : "The local model is processing the order. This can take a few minutes.";
+    }
+
+    isStepComplete(index: number): boolean {
+        if (this.processingState === "complete") {
+            return true;
+        }
+        if (this.processingState === "empty") {
+            return index < 2;
+        }
+        if (this.processingState === "error") {
+            return index < this.processingStage;
+        }
+        return this.processingState === "processing" && index < this.processingStage;
+    }
+
+    isStepActive(index: number): boolean {
+        return this.processingState === "processing" && index === this.processingStage;
+    }
+
+    isStepFailed(index: number): boolean {
+        return this.processingState === "error" && index === this.processingStage;
+    }
+
+    isStepWarning(index: number): boolean {
+        return this.processingState === "empty" && index === 2;
+    }
+
+    formatDuration(totalSeconds: number): string {
+        const seconds = Math.max(0, Math.floor(totalSeconds));
+        const minutes = Math.floor(seconds / 60);
+        const remainingSeconds = seconds % 60;
+        return minutes ? `${minutes}m ${remainingSeconds.toString().padStart(2, "0")}s` : `${remainingSeconds}s`;
+    }
+
+    getStepDuration(index: number): string {
+        let duration = this.stepDurationsSeconds[index];
+        if (duration == null && this.processingState === "processing" && index === this.processingStage) {
+            duration = this.getCurrentStepElapsedSeconds();
+        }
+        if (duration != null) {
+            return `Duration: ${this.formatStepDuration(duration)}`;
+        }
+        if (this.processingState === "processing" && index < this.processingStage) {
+            return "Timing from server";
+        }
+        return this.processingState === "processing" ? "Not started" : "Not available";
+    }
+
+    private getCurrentStepElapsedSeconds(): number {
+        return this.currentStepStartedAt == null ? 0 : Math.max(0, (Date.now() - this.currentStepStartedAt) / 1000);
+    }
+
+    private formatStepDuration(totalSeconds: number): string {
+        if (totalSeconds < 60) {
+            return `${totalSeconds.toFixed(1)}s`;
+        }
+        const minutes = Math.floor(totalSeconds / 60);
+        const seconds = (totalSeconds - minutes * 60).toFixed(1).padStart(4, "0");
+        return `${minutes}m ${seconds}s`;
     }
 
     private async readPdfText(file: File): Promise<string> {

@@ -26,7 +26,7 @@ namespace onetouch.Web.Controllers
         {
             if (file == null)
             {
-                throw new Abp.UI.UserFriendlyException("Choose a PDF order document to import.");
+                throw new Abp.UI.UserFriendlyException("Choose a PDF, XLSX, or EML order document to import.");
             }
 
             using var memoryStream = new MemoryStream();

@@ -2,6 +2,215 @@
     padding: 1.5rem;
 }
 
+.order-import-status {
+    margin: 1rem 0 1.5rem;
+    padding: 1rem 1.25rem;
+    border: 1px solid #e5e5e5;
+    border-left: 4px solid #4A0D4A;
+    border-radius: 6px;
+    background: #fff;
+}
+
+.order-import-status.is-complete {
+    border-left-color: #28a745;
+    background: #fbfffc;
+}
+
+.order-import-status.is-empty {
+    border-left-color: #e0a000;
+    background: #fffdf7;
+}
+
+.order-import-status.is-error {
+    border-left-color: #dc3545;
+    background: #fffafa;
+}
+
+.order-import-status__header,
+.order-import-status__summary {
+    display: flex;
+    align-items: center;
+}
+
+.order-import-status__header {
+    justify-content: space-between;
+    gap: 1rem;
+}
+
+.order-import-status__summary {
+    min-width: 0;
+    gap: 0.75rem;
+}
+
+.order-import-status__icon {
+    display: inline-flex;
+    flex: 0 0 2rem;
+    width: 2rem;
+    height: 2rem;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    color: #fff;
+    background: #4A0D4A;
+}
+
+.is-complete .order-import-status__icon {
+    background: #28a745;
+}
+
+.is-empty .order-import-status__icon {
+    background: #e0a000;
+}
+
+.is-error .order-import-status__icon {
+    background: #dc3545;
+}
+
+.order-import-status__summary h4 {
+    margin: 0 0 0.2rem;
+    color: #1B101B;
+    font-size: 1rem;
+    font-weight: 600;
+}
+
+.order-import-status__summary p {
+    margin: 0;
+    color: #777;
+}
+
+.order-import-status__time {
+    flex: 0 0 auto;
+    min-width: 6.5rem;
+    text-align: right;
+}
+
+.order-import-status__time small,
+.order-import-status__time strong {
+    display: block;
+}
+
+.order-import-status__time small {
+    color: #777;
+}
+
+.order-import-status__time strong {
+    color: #4A0D4A;
+    font-size: 1.1rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.order-import-status__steps {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.75rem;
+    margin-top: 1.25rem;
+}
+
+.order-import-step {
+    display: flex;
+    min-width: 0;
+    align-items: flex-start;
+    gap: 0.55rem;
+    color: #777;
+    font-size: 0.875rem;
+}
+
+.order-import-step__content {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 0.15rem;
+    line-height: 1.25;
+}
+
+.order-import-step__content small {
+    color: #85808a;
+    font-size: 0.75rem;
+    font-variant-numeric: tabular-nums;
+    font-weight: 400;
+}
+
+.order-import-step__marker {
+    display: inline-flex;
+    flex: 0 0 1.65rem;
+    width: 1.65rem;
+    height: 1.65rem;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid #c9c9c9;
+    border-radius: 50%;
+    color: #777;
+    background: #fff;
+    font-size: 0.75rem;
+    font-weight: 600;
+}
+
+.order-import-step.is-complete {
+    color: #246b38;
+}
+
+.order-import-step.is-complete .order-import-step__marker {
+    border-color: #28a745;
+    color: #fff;
+    background: #28a745;
+}
+
+.order-import-step.is-active {
+    color: #4A0D4A;
+    font-weight: 600;
+}
+
+.order-import-step.is-active .order-import-step__marker {
+    border: 2px solid #4A0D4A;
+    color: #4A0D4A;
+}
+
+.order-import-step.is-failed,
+.order-import-step.is-warning {
+    color: #a66b00;
+    font-weight: 600;
+}
+
+.order-import-step.is-failed .order-import-step__marker,
+.order-import-step.is-warning .order-import-step__marker {
+    border-color: #e0a000;
+    color: #fff;
+    background: #e0a000;
+}
+
+.is-error .order-import-step.is-failed,
+.is-error .order-import-step.is-failed .order-import-step__marker {
+    border-color: #dc3545;
+    color: #dc3545;
+}
+
+.is-error .order-import-step.is-failed .order-import-step__marker {
+    color: #fff;
+    background: #dc3545;
+}
+
+.order-import-progress {
+    height: 4px;
+    margin-top: 1rem;
+    overflow: hidden;
+    border-radius: 4px;
+    background: #eee5ee;
+}
+
+.order-import-progress span {
+    display: block;
+    width: 35%;
+    height: 100%;
+    border-radius: inherit;
+    background: #4A0D4A;
+    animation: order-import-progress 1.5s ease-in-out infinite;
+}
+
+@keyframes order-import-progress {
+    from { transform: translateX(-110%); }
+    to { transform: translateX(310%); }
+}
+
 .order-draft {
     border-top: 1px solid #e5e5e5;
     padding-top: 1.5rem;
@@ -13,4 +222,19 @@
 
 .order-draft table th {
     white-space: nowrap;
+}
+
+@media (max-width: 767.98px) {
+    .order-import-page {
+        padding: 0.75rem;
+    }
+
+    .order-import-status__header {
+        align-items: flex-start;
+    }
+
+    .order-import-status__steps {
+        grid-template-columns: 1fr;
+        gap: 0.6rem;
+    }
 }

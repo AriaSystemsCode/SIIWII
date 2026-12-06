@@ -9,6 +9,8 @@ export interface OrderImportLineDraft {
 
 export interface OrderImportDraft {
     provider: string;
+    sourceReadDurationSeconds?: number | null;
+    aiExtractionDurationSeconds?: number | null;
     orderNumber: string | null;
     orderDate: string | null;
     reference: string | null;

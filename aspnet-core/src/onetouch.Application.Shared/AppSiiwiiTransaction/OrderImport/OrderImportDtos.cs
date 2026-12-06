@@ -13,6 +13,8 @@ namespace onetouch.AppSiiwiiTransaction.OrderImport
     public class OrderImportDraftDto
     {
         public string Provider { get; set; }
+        public double? SourceReadDurationSeconds { get; set; }
+        public double? AiExtractionDurationSeconds { get; set; }
         public string OrderNumber { get; set; }
         public string OrderDate { get; set; }
         public string Reference { get; set; }

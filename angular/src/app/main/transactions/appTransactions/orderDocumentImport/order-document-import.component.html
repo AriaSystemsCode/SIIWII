@@ -6,19 +6,65 @@
             </div>
         </div>
         <div class="kt-portlet__body">
-            <p class="text-muted">Upload a text-based order PDF. PDF text is read in your browser and processed by the local Ollama model. This creates an editable draft; it does not create a transaction.</p>
+            <p class="text-muted">Upload a PDF, Excel workbook, or EML email. PDF text is read in your browser; XLSX cells and EML email content are read by the backend. The local Ollama model prepares an editable draft, but does not create a transaction.</p>
 
             <div class="form-group mb-2">
-                    <label for="orderPdf">Order PDF</label>
-                    <input id="orderPdf" type="file" class="form-control-file" accept="application/pdf,.pdf" (change)="onFileSelected($event)" />
-                    <small class="form-text text-muted">PDF files up to 20 MB. Local extraction can take a few minutes; scanned image-only PDFs need OCR.</small>
+                    <label for="orderFile">Order document</label>
+                    <input id="orderFile" type="file" class="form-control-file" accept="application/pdf,.pdf,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,.eml,message/rfc822" [disabled]="isExtracting" (change)="onFileSelected($event)" />
+                    <small class="form-text text-muted">PDF, XLSX, or EML, up to 20 MB. EML body text and XLSX attachments are supported; PDF attachments inside EML must be saved and uploaded separately. Scanned PDFs need OCR.</small>
             </div>
             <div class="mb-4">
                 <button type="button" class="btn btn-primary" [disabled]="!selectedFile || isExtracting" (click)="extractOrder()">
                     <i *ngIf="isExtracting" class="fa fa-spinner fa-spin mr-2"></i>
-                    {{ isExtracting ? 'Reading order…' : 'Read PDF' }}
+                    {{ isExtracting ? 'Processing order…' : 'Read order file' }}
                 </button>
             </div>
+
+            <section *ngIf="processingState !== 'idle'" class="order-import-status" [ngClass]="'is-' + processingState" aria-live="polite">
+                <div class="order-import-status__header">
+                    <div class="order-import-status__summary">
+                        <span class="order-import-status__icon">
+                            <i *ngIf="processingState === 'processing'" class="fa fa-spinner fa-spin"></i>
+                            <i *ngIf="processingState === 'complete'" class="fa fa-check"></i>
+                            <i *ngIf="processingState === 'empty'" class="fa fa-exclamation"></i>
+                            <i *ngIf="processingState === 'error'" class="fa fa-times"></i>
+                        </span>
+                        <div>
+                            <h4>{{ processingStatusTitle }}</h4>
+                            <p>{{ processingStatusDetail }}</p>
+                        </div>
+                    </div>
+                    <div class="order-import-status__time">
+                        <small>{{ processingState === 'processing' ? 'Elapsed time' : 'Total time' }}</small>
+                        <strong>{{ formatDuration(processingState === 'processing' ? elapsedSeconds : (processingDurationSeconds || 0)) }}</strong>
+                    </div>
+                </div>
+
+                <div class="order-import-status__steps">
+                    <div *ngFor="let step of processingSteps; let i = index" class="order-import-step"
+                        [ngClass]="{
+                            'is-complete': isStepComplete(i),
+                            'is-active': isStepActive(i),
+                            'is-failed': isStepFailed(i),
+                            'is-warning': isStepWarning(i)
+                        }">
+                        <span class="order-import-step__marker">
+                            <i *ngIf="isStepComplete(i)" class="fa fa-check"></i>
+                            <i *ngIf="isStepFailed(i)" class="fa fa-times"></i>
+                            <i *ngIf="isStepWarning(i)" class="fa fa-exclamation"></i>
+                            <span *ngIf="!isStepComplete(i) && !isStepFailed(i) && !isStepWarning(i)">{{ i + 1 }}</span>
+                        </span>
+                        <div class="order-import-step__content">
+                            <span>{{ step }}</span>
+                            <small>{{ getStepDuration(i) }}</small>
+                        </div>
+                    </div>
+                </div>
+
+                <div *ngIf="processingState === 'processing'" class="order-import-progress" aria-label="Order processing in progress">
+                    <span></span>
+                </div>
+            </section>
 
             <div *ngIf="errorMessage" class="alert alert-danger">{{ errorMessage }}</div>
 
@@ -26,7 +72,7 @@
                 <div class="alert alert-info">
                     Review and correct every field.
                     <span *ngIf="orderDraft.uncertainFields.length">Check these uncertain fields: <strong>{{ orderDraft.uncertainFields.join(', ') }}</strong>.</span>
-                    <span *ngIf="!orderDraft.uncertainFields.length">The model did not flag uncertain fields; verify the values against the PDF anyway.</span>
+                    <span *ngIf="!orderDraft.uncertainFields.length">The model did not flag uncertain fields; verify the values against the source file anyway.</span>
                     This screen does not save to the transaction database.
                 </div>
                 <div *ngFor="let warning of orderDraft.warnings" class="alert alert-warning py-2">{{ warning }}</div>
