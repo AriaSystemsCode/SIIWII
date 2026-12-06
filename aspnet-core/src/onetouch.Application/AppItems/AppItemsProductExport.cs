@@ -4,11 +4,13 @@ using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Threading.Tasks;
+using System.Xml.Serialization;
 using Abp.UI;
 using Microsoft.EntityFrameworkCore;
 using NPOI.SS.UserModel;
 using NPOI.XSSF.UserModel;
 using onetouch.AppEntities;
+using onetouch.AppItems.Dtos;
 using onetouch.Dto;
 using onetouch.Storage;
 
@@ -26,7 +28,8 @@ namespace onetouch.AppItems
             "BrandName", "Start Ship Date", "Dimension 1 sizes", "Dimension 2 sizes", "Dimension 3 sizes",
             "Dimension 1 Name", "Dimension 2 Name", "Dimension 3 Name", "No of Dimensions", "COLOR-HEX",
             "COLOR-IMAGE", "COLOR-SCHEME", "COLOR-NRF", "SIZE MARKET PLACE CODE", "SIZE-NRF",
-            "Dimension1Position", "Dimension2Position", "Dimension3Position", "Price A", "Price B", "Price C", "Price D"
+            "Dimension1Position", "Dimension2Position", "Dimension3Position", "Price A", "Price B", "Price C", "Price D",
+            "Manufacturer Code"
         };
 
         private readonly ITempFileCacheManager _productExportFileCache;
@@ -69,6 +72,8 @@ namespace onetouch.AppItems
                 throw new UserFriendlyException("No selected products are available for export.");
 
             var variants = products.Where(x => x.ParentId.HasValue).ToLookup(x => x.ParentId.Value);
+            var headers = ProductExportColumns.ToList();
+            var extraColumns = GetProductExportExtraColumns(products, headers);
             var currency = (await TenantManager.GetTenantCurrency())?.Code;
             var file = new FileDto("products-export.zip", "application/zip");
             using var output = new MemoryStream();
@@ -77,7 +82,7 @@ namespace onetouch.AppItems
             {
                 archive.CreateEntry("images/");
                 var sheet = workbook.CreateSheet("Products");
-                WriteProductExportRow(sheet.CreateRow(0), ProductExportColumns);
+                WriteProductExportRow(sheet.CreateRow(0), headers.ToArray());
                 var validation = workbook.CreateSheet("Validation Rules");
                 WriteProductExportRow(validation.CreateRow(0), "Template columns and validation rules and entries", "Validation Rules", "Valid Entries");
                 WriteProductExportRow(validation.CreateRow(1), "Template Version", "Mandatory", "01.00.00");
@@ -85,9 +90,9 @@ namespace onetouch.AppItems
                 var imageNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 foreach (var product in parents)
                 {
-                    WriteProductExportItem(sheet, archive, imageNames, product, null, currency);
+                    WriteProductExportItem(sheet, archive, imageNames, product, null, currency, extraColumns);
                     foreach (var variant in variants[product.Id].OrderBy(x => x.Code).ThenBy(x => x.Id))
-                        WriteProductExportItem(sheet, archive, imageNames, variant, product, currency);
+                        WriteProductExportItem(sheet, archive, imageNames, variant, product, currency, extraColumns);
                 }
 
                 var colors = products.SelectMany(x => x.EntityFk.EntityExtraData)
@@ -125,8 +130,79 @@ namespace onetouch.AppItems
             return file;
         }
 
+        private Dictionary<long, List<(ExtraAttribute Field, int Column, bool LookupCode)>> GetProductExportExtraColumns(
+            List<AppItem> products, List<string> headers)
+        {
+            var columnsByType = new Dictionary<long, List<(ExtraAttribute Field, int Column, bool LookupCode)>>();
+            string Normalize(string name) => string.Concat(name.Where(c => !char.IsWhiteSpace(c)));
+            var usedHeaders = new HashSet<string>(headers.Select(Normalize), StringComparer.OrdinalIgnoreCase);
+            var existingColumnIndexes = headers
+                .Select((header, index) => new { Header = Normalize(header), Index = index })
+                .ToDictionary(x => x.Header, x => x.Index, StringComparer.OrdinalIgnoreCase);
+            var columnIndexes = new Dictionary<(long AttributeId, string Code, string Header, bool IsLookup, string LookupType), int>();
+            var serializer = new XmlSerializer(typeof(ItemExtraAttributes));
+            var types = products.Select(x => x.EntityFk.EntityObjectTypeFk)
+                .Where(x => !string.IsNullOrWhiteSpace(x?.ExtraAttributes))
+                .DistinctBy(x => x.Id).OrderBy(x => x.Id);
+            foreach (var type in types)
+            {
+                ItemExtraAttributes definition;
+                try
+                {
+                    using var reader = new StringReader(type.ExtraAttributes);
+                    definition = (ItemExtraAttributes)serializer.Deserialize(reader);
+                }
+                catch (InvalidOperationException)
+                {
+                    throw new UserFriendlyException($"The extra fields for product type {type.Code} could not be read.");
+                }
+
+                var columns = new List<(ExtraAttribute Field, int Column, bool LookupCode)>();
+                columnsByType.Add(type.Id, columns);
+                foreach (var field in definition?.ExtraAttributes ?? Enumerable.Empty<ExtraAttribute>())
+                {
+                    if (string.IsNullOrWhiteSpace(field?.Name))
+                        continue;
+
+                    var name = field.Name.Trim();
+                    foreach (var header in field.IsLookup ? new[] { name + " Code", name + " Name" } : new[] { name })
+                    {
+                        var normalized = Normalize(header);
+                        var key = (field.AttributeId, (field.Code ?? field.Name).ToUpperInvariant(),
+                            normalized.ToUpperInvariant(), field.IsLookup, (field.EntityObjectTypeCode ?? "").ToUpperInvariant());
+                        if (!columnIndexes.TryGetValue(key, out var index))
+                        {
+                            if (existingColumnIndexes.TryGetValue(normalized, out var existingIndex))
+                            {
+                                index = existingIndex;
+                            }
+                            else
+                            {
+                                var label = header;
+                                if (!usedHeaders.Add(normalized))
+                                {
+                                    label = $"{header} ({type.Code})";
+                                    for (var suffix = 2; !usedHeaders.Add(Normalize(label)); suffix++)
+                                        label = $"{header} ({type.Code} {suffix})";
+                                }
+                                if (headers.Count >= 16384)
+                                    throw new UserFriendlyException("The selected product types exceed Excel's column limit.");
+                                index = headers.Count;
+                                headers.Add(label);
+                                columnIndexes.Add(key, index);
+                            }
+                        }
+
+                        columns.Add((field, index, field.IsLookup && header == name + " Code"));
+                    }
+                }
+            }
+            return columnsByType;
+        }
+
         private void WriteProductExportItem(ISheet sheet, ZipArchive archive, HashSet<string> usedNames,
-            AppItem item, AppItem parent, string currency)
+            AppItem item, AppItem parent, string currency,
+            Dictionary<long, List<(ExtraAttribute Field, int Column, bool LookupCode)>> extraColumns)
         {
             var entity = item.EntityFk;
             var attributes = entity.EntityExtraData.OrderBy(x => x.Id).ToLookup(
@@ -145,7 +221,8 @@ namespace onetouch.AppItems
                 string.Join("|", sizes.Where(x => x.DimensionName == name).Select(x => x.SizeCode));
             var imageNames = AddProductExportImages(archive, usedNames, entity, parent == null ? "I-" : "V-", item.Code);
 
-            WriteProductExportRow(sheet.CreateRow(sheet.LastRowNum + 1),
+            var row = sheet.CreateRow(sheet.LastRowNum + 1);
+            WriteProductExportRow(row,
                 entity.EntityObjectTypeFk?.Code ?? entity.EntityObjectTypeCode, parent == null ? "Item" : "Item Variant",
                 parent?.Code, item.Code, item.Name, item.Description,
                 classification?.Code, classification?.Name, category?.Code, category?.Name,
@@ -166,7 +243,35 @@ namespace onetouch.AppItems
                 AttributeName("COLOR-NRF"), AttributeName("SIZEMARKETPLACECODE"), AttributeName("SIZE-NRF"),
                 parent == null ? null : size?.D1Position, parent == null ? null : size?.D2Position,
                 parent == null ? null : size?.D3Position, prices["A"].FirstOrDefault()?.Price,
-                prices["B"].FirstOrDefault()?.Price, prices["C"].FirstOrDefault()?.Price, prices["D"].FirstOrDefault()?.Price);
+                prices["B"].FirstOrDefault()?.Price, prices["C"].FirstOrDefault()?.Price, prices["D"].FirstOrDefault()?.Price,
+                item.ManufacturerCode ?? ((item.TenantOwner == AbpSession.TenantId || item.TenantOwner == null || item.TenantOwner == 0)
+                    ? item.Code : null));
+
+            if (!extraColumns.TryGetValue(entity.EntityObjectTypeId, out var fields))
+                return;
+
+            var attributesById = entity.EntityExtraData.OrderBy(x => x.Id).ToLookup(x => x.AttributeId);
+            var attributesByCode = entity.EntityExtraData
+                .OrderBy(x => x.Id)
+                .ToLookup(x => NormalizeProductExportAttributeCode(x.AttributeCode), StringComparer.OrdinalIgnoreCase);
+            foreach (var (field, column, lookupCode) in fields)
+            {
+                var values = field.AttributeId > 0 && attributesById[field.AttributeId].Any()
+                    ? attributesById[field.AttributeId]
+                    : attributesByCode[NormalizeProductExportAttributeCode(field.Code ?? field.Name)];
+                var text = string.Join("|", values.Select(x => !field.IsLookup ? x.AttributeValue
+                    : lookupCode ? x.AttributeValueFk?.Code ?? x.AttributeCode ?? x.AttributeValue
+                    : x.AttributeValueFk?.Name ?? x.AttributeValue).Where(x => !string.IsNullOrEmpty(x)));
+                if (text.Length > 0)
+                    row.CreateCell(column).SetCellValue(text);
+            }
+        }
+
+        private static string NormalizeProductExportAttributeCode(string code)
+        {
+            return string.IsNullOrWhiteSpace(code)
+                ? string.Empty
+                : string.Concat(code.Where(char.IsLetterOrDigit));
         }
 
         private List<string> AddProductExportImages(ZipArchive archive, HashSet<string> usedNames, AppEntity entity,
