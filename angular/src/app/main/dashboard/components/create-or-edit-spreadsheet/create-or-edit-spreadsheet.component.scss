@@ -262,11 +262,11 @@ $danger-bg: #fff0f0;
 
 .create-or-edit-spreadsheet-page > .d-flex:first-child .btn-light {
 
-    width: 40px;
+    // width: 40px;
 
 
 
-    padding: 0;
+    padding: 8px;
 
 
 
@@ -3062,6 +3062,35 @@ gap: 4px;
     }
 }
 
+.workbook-heading {
+    min-inline-size: 0;
+}
+
+.spreadsheet-title-input {
+    inline-size: min(340px, 42vw);
+    min-inline-size: 0;
+    padding: 5px 9px;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    background: transparent;
+    color: #29232d;
+    font-size: 1.125rem;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    cursor: text;
+
+    &:hover {
+        border-color: #d9cfdd;
+    }
+
+    &:focus {
+        border-color: #4a0d4a;
+        outline: 2px solid #4a0d4a;
+        outline-offset: 1px;
+        background: #fff;
+        text-overflow: clip;
+    }
+}
 
 .pivot-range-link {
     cursor: pointer;

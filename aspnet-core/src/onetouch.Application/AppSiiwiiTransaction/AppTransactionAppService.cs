@@ -2774,6 +2774,7 @@ namespace onetouch.AppSiiwiiTransaction
             {
                 var filteredAppTransactions = _appTransactionsHeaderRepository.GetAll()
                     .AsNoTracking().Include(x => x.AppTransactionContacts)//.ThenInclude(s => s.ContactAddressFk)
+                    .Include(z=>z.EntityAttachments).ThenInclude(z=>z.AttachmentFk)
                                          .WhereIf(!string.IsNullOrWhiteSpace(input.Filter), e => e.Name.Contains(input.Filter))
                                          .WhereIf(!string.IsNullOrWhiteSpace(input.Filter), e => e.Code.Contains(input.Filter))
                                          .WhereIf(!string.IsNullOrWhiteSpace(input.Filter), e => e.Code.Contains(input.Filter))
@@ -2841,6 +2842,16 @@ namespace onetouch.AppSiiwiiTransaction
                 var appTrans = ObjectMapper.Map<List<GetAllAppTransactionsForViewDto>>(objList);
                 foreach (var tran in appTrans)
                 {
+                    if (tran.EntityAttachments != null && tran.EntityAttachments.Count > 0)
+                    {
+                        string filePath = _appConfiguration[$"Attachment:Path"] + @"\" + (tran.TenantId == null ? "-1" : tran.TenantId.ToString()) + @"\" + tran.EntityAttachments[0].FileName;
+                        if (System.IO.File.Exists(filePath))
+                        {
+                            
+                            tran.OrderConfirmationFileUrl = @"attachments/" + (tran.TenantId == null ? -1 : tran.TenantId) + @"/" + tran.EntityAttachments[0].FileName;
+                        }
+                    }
+                     
                     if (tran.TenantOwner != null)
                     {
                         try

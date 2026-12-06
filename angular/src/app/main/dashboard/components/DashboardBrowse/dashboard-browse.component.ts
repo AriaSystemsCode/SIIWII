@@ -16,7 +16,7 @@ import {
     map,
     switchMap
 } from 'rxjs/operators';
-
+import { MenuItem } from 'primeng/api';
 
 @Component({
     selector: 'app-dashboard-browse.component',
@@ -51,6 +51,8 @@ export class DashboardBrowseComponent
     readonly maxDashboardNameLength = 50;
     newDashboardNameTouched = false;
     renameDashboardNameTouched = false;
+
+    private readonly dashboardSearchChanges = new Subject<string>();
 
     isDashboardNameValid(name: string): boolean {
         const length = (name || '').trim().length;
@@ -119,6 +121,16 @@ export class DashboardBrowseComponent
         this.maxResultCount = this.primengTableHelper.defaultRecordsCountPerPage || 10;
 
         this.setDashboardTitleValidation();
+        this.subscriptions.push(
+    this.dashboardSearchChanges.pipe(
+        debounceTime(500),
+        distinctUntilChanged()
+    ).subscribe(searchText => {
+        this.filterText = searchText;
+        this.skipCount = 0;
+        this.reloadFromFirstPage();
+    })
+);
         this.getDashboards();
         this.checkScreenSize();
         window.addEventListener('resize', this.checkScreenSize.bind(this));
@@ -223,11 +235,10 @@ export class DashboardBrowseComponent
     }
 
 
-    onGlobalSearch(event: Event): void {
-        this.filterText = (event.target as HTMLInputElement).value?.trim() || '';
-        this.skipCount = 0;
-        this.reloadFromFirstPage();
-    }
+   onGlobalSearch(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    this.dashboardSearchChanges.next(input.value.trim());
+}
 
     openDashboard(row: any): void {
         this.appDashboardsAppService.updateViewDate(row.id).subscribe();
@@ -327,18 +338,19 @@ export class DashboardBrowseComponent
                 ? this.maxResultCount
                 : this.primengTableHelper.defaultRecordsCountPerPage || 10;
 
-        this.appDashboardsAppService
-            .getAll(
-                this.filterText || null,
-                this.selectedDashboardFilter.value,
-                Intl.DateTimeFormat().resolvedOptions().timeZone,
-                this.sorting || null,
-                0,
-                1
-            )
-            .subscribe({
-                next: result => {
-                    const totalRecords = result?.totalCount || 0;
+    this.appDashboardsAppService
+        .getAll(
+            this.filterText || null,
+            this.selectedDashboardFilter.value,
+             Intl.DateTimeFormat().resolvedOptions().timeZone,
+             true,
+            this.sorting || null,
+            0,
+            1
+        )
+        .subscribe({
+            next: result => {
+                const totalRecords = result?.totalCount || 0;
 
                     const lastPageIndex = Math.max(
                         0,
@@ -500,7 +512,7 @@ export class DashboardBrowseComponent
                 }
 
                 this.appDashboardsAppService
-                    .deleteDashboard(row.id)
+                    .deleteDashboard(row.id,true)
                     .subscribe(() => {
 
                         this.notify.success(
@@ -545,6 +557,7 @@ export class DashboardBrowseComponent
                 this.filterText || null,
                 this.selectedDashboardFilter.value,
                 Intl.DateTimeFormat().resolvedOptions().timeZone,
+                true,
                 this.sorting || null,
                 this.skipCount || 0,
                 validMaxResultCount
@@ -670,6 +683,36 @@ setDefaultDashboard(row: any, event: Event): void {
         });
 }
 
+private readonly dashboardActionMenus = new WeakMap<object, MenuItem[]>();
 
+getDashboardActions(row: any): MenuItem[] {
+    const existingMenu = this.dashboardActionMenus.get(row);
 
+    if (existingMenu) {
+        return existingMenu;
+    }
+
+    const menu: MenuItem[] = [
+        {
+            label: this.l('Rename'),
+            icon: 'pi pi-pencil',
+            command: () => this.startRename(row)
+        },
+        {
+            label: this.l('Sharing'),
+            icon: 'pi pi-share-alt',
+            command: () => this.openShareDashboard(row)
+        },
+        { separator: true },
+        {
+            label: this.l('Delete'),
+            icon: 'pi pi-trash',
+            styleClass: 'text-danger',
+            command: () => this.deleteDashboard(row)
+        }
+    ];
+
+    this.dashboardActionMenus.set(row, menu);
+    return menu;
+}
 }

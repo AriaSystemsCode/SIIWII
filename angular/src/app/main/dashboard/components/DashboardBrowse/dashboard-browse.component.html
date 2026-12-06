@@ -227,13 +227,13 @@
         <div class="dashboard-title-actions">
 
             <!-- View Dashboard -->
-            <button
+            <!-- <button
                 type="button"
                 class="dashboard-icon-btn"
                 title="View Dashboard"
                 (click)="openDashboard(row)">
                 <i class="fas fa-eye"></i>
-            </button>
+            </button> -->
 
             <!-- Set Default -->
             <button
@@ -329,118 +329,32 @@
               </td>
 
               <!-- Actions -->
-              <td class="text-center-im">
+            <td class="text-center-im" (click)="$event.stopPropagation()">
+    <p-splitButton class="spBtn"
+        *ngIf="row?.isTheOwner; else viewOnly"
+        [label]="'View' | localize"
+        [expandAriaLabel]="'Actions' | localize"
+     
+        [model]="getDashboardActions(row)"
+        appendTo="body"
+        (onClick)="openDashboard(row)">
+    </p-splitButton>
 
-                <div *ngIf="row?.isTheOwner" class="dashboard-actions" dropdown container="body">
-
-                  <button type="button" class="btn btn-sm action-menu-btn" dropdownToggle
-                    [title]="'Actions' | localize">
-
-                    <i class="fas fa-ellipsis-v"></i>
-                  </button>
-
-                  <ul *dropdownMenu class="dropdown-menu"
-                    [ngClass]="isArabic ? 'dropdown-menu-left dropdown-rtl' : 'dropdown-menu-right dropdown-ltr'">
-
-                    <!-- Rename -->
-                    <li>
-                      <button type="button" class="dropdown-item" (click)="startRename(row)">
-
-                        <i class="fas fa-pen"></i>
-                        <span>{{ 'Rename' | localize }}</span>
-                      </button>
-                    </li>
-
-                    <!-- Sharing -->
-                    <li>
-                      <button type="button" class="dropdown-item" (click)="openShareDashboard(row)">
-
-                        <i class="fas fa-share-alt"></i>
-                        <span>{{ 'Sharing' | localize }}</span>
-                      </button>
-                    </li>
-
-                    <li class="dropdown-divider"></li>
-
-                    <!-- Delete -->
-                    <li>
-                      <button type="button" class="dropdown-item text-danger" (click)="deleteDashboard(row)">
-
-                        <i class="fas fa-trash-alt"></i>
-                        <span>{{ 'Delete' | localize }}</span>
-                      </button>
-                    </li>
-
-                  </ul>
-
-                </div>
-
-              </td>
+    <ng-template #viewOnly>
+        <button
+            type="button"
+            class="btn btn-sm btn-outline-primary"
+            (click)="openDashboard(row)">
+            <i class="pi pi-eye" aria-hidden="true"></i>
+            {{ 'View' | localize }}
+        </button>
+    </ng-template>
+</td>
 
             </tr>
           </ng-template>
 
-          <!-- CREATE NEW ROW -->
-          <!-- <ng-template pTemplate="footer">
-
-            <tr *ngIf="creatingNewDashboard">
-
-              <td>
-
-                <div class="dashboard-name-edit d-flex align-items-center">
-
-                  <div class="dashboard-name-input-wrapper">
-
-                    <input type="text" class="form-control form-control-sm" [(ngModel)]="newDashboardName" minlength="9"
-                      maxlength="50" (ngModelChange)="onNewDashboardNameChange($event)"
-                      [placeholder]="'DashboardName' | localize" (keyup.enter)="saveNewDashboard()"
-                      (keyup.escape)="cancelCreate()" autofocus />
-
-                    <small *ngIf="
-            newDashboardNameTouched &&
-            !isDashboardNameValid(newDashboardName)
-        " class="dashboard-character-count text-danger">
-                      {{ 'DashboardNameLengthValidation' | localize }}
-                    </small>
-
-                    <small *ngIf="newDashboardTitleUsed" class="dashboard-character-count text-danger">
-                      {{ 'DashboardTitleUsedBefore' | localize }}
-                    </small>
-
-                    <small *ngIf="checkingNewDashboardTitle && !newDashboardTitleUsed" class="text-muted">
-                      {{ 'CheckingDashboardTitle' | localize }}
-                    </small>
-
-                  </div>
-
-                  <button type="button" class="btn btn-sm btn-link text-success ml-1" [title]="'Save' | localize"
-                    [disabled]="
-        !isDashboardNameValid(newDashboardName) ||
-        newDashboardTitleUsed ||
-        checkingNewDashboardTitle ||
-        savingNewDashboard
-    " (click)="saveNewDashboard()">
-
-                    <i class="fas fa-check"></i>
-                  </button>
-
-          
-                  <button type="button" class="btn btn-sm btn-link text-muted" [title]="'Cancel' | localize"
-                    (click)="cancelCreate()">
-
-                    <i class="fas fa-times"></i>
-                  </button>
-
-                </div>
-
-              </td>
-
-              <td colspan="6"></td>
-
-            </tr>
-
-          </ng-template> -->
-
+     
           <!-- EMPTY MESSAGE -->
           <ng-template pTemplate="emptymessage">
 

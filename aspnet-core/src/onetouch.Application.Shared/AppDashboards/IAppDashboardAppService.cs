@@ -12,6 +12,6 @@ namespace onetouch.AppDashboards
     public interface IAppDashboardAppService : IApplicationService
     {
         Task<PagedResultDto<GetDashboardForViewDto>> GetAll(GetAllDashboardsInput input);
-        Task<bool> CreateOrEdit(CreateOrEditDashboard input);
+        Task<long> CreateOrEdit(CreateOrEditDashboard input);
     }
 }

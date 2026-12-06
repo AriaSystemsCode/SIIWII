@@ -18,6 +18,8 @@ import { AccordionModule } from 'primeng/accordion';
 import { PaginatorModule } from 'primeng/paginator';
 import { TreeModule } from 'primeng/tree';
 import { InputSwitchModule } from 'primeng/inputswitch';
+import { TooltipModule } from 'primeng/tooltip';
+import { DashboardModule } from '@app/main/dashboard/dashboard.module';
 
 @NgModule({
     declarations: [
@@ -41,7 +43,9 @@ import { InputSwitchModule } from 'primeng/inputswitch';
         PaginatorModule,
         BulkImportModule,
         ModalModule.forRoot(),
-        InputSwitchModule
+        InputSwitchModule,
+        TooltipModule,
+        DashboardModule
     ],
     exports : [
         AppItemsComponent,

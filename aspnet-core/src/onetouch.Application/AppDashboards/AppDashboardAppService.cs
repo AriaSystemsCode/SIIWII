@@ -9,7 +9,9 @@ using Abp.Domain.Repositories;
 using Abp.Domain.Uow;
 using Abp.EntityFrameworkCore.Uow;
 using Abp.Linq.Extensions;
+using Abp.Web.Api.Modeling;
 using DocumentFormat.OpenXml.Bibliography;
+using DocumentFormat.OpenXml.Drawing;
 using DocumentFormat.OpenXml.Spreadsheet;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -80,7 +82,9 @@ namespace onetouch.AppDashboards
         }
         public async Task<PagedResultDto<GetDashboardForViewDto>> GetAll(GetAllDashboardsInput input)
         {
-            var dashboardObjectTypeId = await _helper.SystemTables.GetEntityObjectTypeDashboard();
+            var dashboardObjectTypeId = input.IsDashboard?
+                await _helper.SystemTables.GetEntityObjectTypeDashboard():
+                await _helper.SystemTables.GetEntityObjectTypeSpreadsheet();
             var fileCategory = await _helper.SystemTables.GetAttachmentCategoryId("FILE");
             var filteredDashboard = _appEntityRepository.GetAll()
                 .Include(x=>x.EntityAttachments).ThenInclude(x=>x.AttachmentFk)
@@ -270,11 +274,13 @@ namespace onetouch.AppDashboards
 
             return x;
         }
-        public async Task<GetDashboardForViewDto> GetDashboardForView(long input)
+        public async Task<GetDashboardForViewDto> GetDashboardForView(long input, bool isdashboard =true)
         {
 
             GetDashboardForViewDto dashboard = new GetDashboardForViewDto();
-            var dashboardObjectTypeId = await _helper.SystemTables.GetEntityObjectTypeDashboard();
+            var dashboardObjectTypeId = isdashboard?
+                await _helper.SystemTables.GetEntityObjectTypeDashboard():
+                await _helper.SystemTables.GetEntityObjectTypeSpreadsheet();
             var fileCategory = await _helper.SystemTables.GetAttachmentCategoryId("FILE");
             var filteredDashboard = _appEntityRepository.GetAll()
                 .Include(x => x.EntityAttachments).ThenInclude(x => x.AttachmentFk)
@@ -600,12 +606,14 @@ namespace onetouch.AppDashboards
 
         }
         [AbpAuthorize(AppPermissions.Pages_Dashboards_CreateOrEdit)]
-        public async Task<bool> CreateOrEdit(CreateOrEditDashboard input)
+        public async Task<long> CreateOrEdit(CreateOrEditDashboard input)
         {
             if (input.Id == 0)
             {
                 var dashboardObjectId = await _helper.SystemTables.GetObjectDashboardId();
-                var dashboardObjectTypeId = await _helper.SystemTables.GetEntityObjectTypeDashboard();
+                var dashboardObjectTypeId = input.IsDashboard ?
+                    await _helper.SystemTables.GetEntityObjectTypeDashboard():
+                    await _helper.SystemTables.GetEntityObjectTypeSpreadsheet();
                 string sequance = await _helper.SystemTables.GetNextSequence("DASHBOARD");
                 //string sequance = await _iAppSycIdentifierDefinitionsService.GetNextEntityCode("DASHBOARD", AbpSession.TenantId);
                 AppEntityDto entity = new AppEntityDto();
@@ -634,11 +642,13 @@ namespace onetouch.AppDashboards
                     sharing.SharedUserName = userObj.UserName;
                 await _appEntitySharingRepository.InsertAsync(sharing);
                 await CurrentUnitOfWork.SaveChangesAsync();
-
+                return entityId;
             }
             else
             {
-                var dashboardObjectTypeId = await _helper.SystemTables.GetEntityObjectTypeDashboard();
+                var dashboardObjectTypeId = input.IsDashboard ?
+                    await _helper.SystemTables.GetEntityObjectTypeDashboard() :
+                    await _helper.SystemTables.GetEntityObjectTypeSpreadsheet();//await _helper.SystemTables.GetEntityObjectTypeDashboard();
                 var dashboardObj = await _appEntityRepository.GetAll()
                     .Include(z=>z.EntityAttachments).ThenInclude(z=>z.AttachmentFk)
                     .Where(z => z.EntityObjectTypeId == dashboardObjectTypeId
@@ -653,8 +663,9 @@ namespace onetouch.AppDashboards
                     await CurrentUnitOfWork.SaveChangesAsync();
                     await UpdateViewDate(entityId);
                 }
+                return input.Id;
             }
-            return true;
+            //return true;
 
 
 
@@ -712,9 +723,11 @@ namespace onetouch.AppDashboards
             await CurrentUnitOfWork.SaveChangesAsync();
         }
         [AbpAuthorize(AppPermissions.Pages_Dashboards_Delete)]
-        public async Task<bool> DeleteDashboard(long dashboard)
+        public async Task<bool> DeleteDashboard(long dashboard,bool isDashboard=true)
         {
-            var dashboardObjectTypeId = await _helper.SystemTables.GetEntityObjectTypeDashboard();
+            var dashboardObjectTypeId =isDashboard?
+                await _helper.SystemTables.GetEntityObjectTypeDashboard():
+                await _helper.SystemTables.GetEntityObjectTypeSpreadsheet();
             var dashboardObj = await _appEntityRepository.GetAll()
                    .Where(z => z.EntityObjectTypeId == dashboardObjectTypeId
                      && z.Id == dashboard).FirstOrDefaultAsync();
@@ -804,9 +817,11 @@ namespace onetouch.AppDashboards
             return returnList;
         }
         [AbpAuthorize(AppPermissions.Pages_Dashboards_Share)]
-        public async Task MakeDashboardPrivate(long dashboardId)
+        public async Task MakeDashboardPrivate(long dashboardId,bool isDashboard=true)
         {
-            var dashboardObjectTypeId = await _helper.SystemTables.GetEntityObjectTypeDashboard();
+            var dashboardObjectTypeId =isDashboard?
+                await _helper.SystemTables.GetEntityObjectTypeDashboard():
+                await _helper.SystemTables.GetEntityObjectTypeSpreadsheet();
             var dashboardObj = await _appEntityRepository.GetAll()
                    .Where(z => z.EntityObjectTypeId == dashboardObjectTypeId
                      && z.Id == dashboardId).FirstOrDefaultAsync();
@@ -826,7 +841,9 @@ namespace onetouch.AppDashboards
         [AbpAuthorize(AppPermissions.Pages_Dashboards_Share)]
         public async Task ShareDashboard(ShareDashboardInfo ShareDashboardInfo)
         {
-            var dashboardObjectTypeId = await _helper.SystemTables.GetEntityObjectTypeDashboard();
+            var dashboardObjectTypeId = ShareDashboardInfo.IsDashboard?
+                await _helper.SystemTables.GetEntityObjectTypeDashboard():
+                await _helper.SystemTables.GetEntityObjectTypeSpreadsheet();
             var dashboardObj = await _appEntityRepository.GetAll()
                    .Where(z => z.EntityObjectTypeId == dashboardObjectTypeId
                      && z.Id == ShareDashboardInfo.DashboardId).FirstOrDefaultAsync();
@@ -974,10 +991,11 @@ namespace onetouch.AppDashboards
             }
 
         }
-        public async Task SaveSpreadSheetJson(long dashboardId, JObject spreadSheet)
+        public async Task SaveSpreadSheetJson(long dashboardId, JObject spreadSheet,bool isDashboard =true)
         {
 
-            var dashboardObjectTypeId = await _helper.SystemTables.GetEntityObjectTypeDashboard();
+            var dashboardObjectTypeId = isDashboard ? await _helper.SystemTables.GetEntityObjectTypeDashboard():
+                                        await _helper.SystemTables.GetEntityObjectTypeSpreadsheet();
             var dashboardObj = await _appEntityRepository.GetAll()
                    .Where(z => z.EntityObjectTypeId == dashboardObjectTypeId
                      && z.Id == dashboardId).FirstOrDefaultAsync();

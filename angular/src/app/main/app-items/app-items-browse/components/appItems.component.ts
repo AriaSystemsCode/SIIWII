@@ -44,6 +44,14 @@ import { MainImportService } from "@shared/components/import-steps/services/main
 import Swal from "sweetalert2";
 import { AppConsts } from "@shared/AppConsts";
 
+import { firstValueFrom } from 'rxjs';
+import {
+    TemporarySpreadsheetService
+} from '../../../dashboard/services/temporary-spreadsheet.service';
+import {
+    InsertInSpreadsheetDialogComponent
+} from '@app/main/dashboard/components/insert-in-spreadsheet-dialog/insert-in-spreadsheet-dialog.component';
+type AppItemsViewMode = 'grid' | 'list' | 'table';
 @Component({
     selector: "app-app-items",
     templateUrl: "./appItems.component.html",
@@ -54,7 +62,8 @@ export class AppItemsComponent extends AppComponentBase {
     appItemListId:number;
     @Output() eventTriggered :EventEmitter<ActionsMenuEventEmitter<AppItemBrowseEvents>> = new EventEmitter<ActionsMenuEventEmitter<AppItemBrowseEvents>>()
 
-    singleItemPerRowMode: boolean = false;
+    // singleItemPerRowMode: boolean = false;
+    @ViewChild('spreadsheetDialog') spreadsheetDialog!: InsertInSpreadsheetDialogComponent;
     @ViewChild("entityTypeHistoryModal", { static: true })  entityTypeHistoryModal: EntityTypeHistoryModalComponent;
 
     @ViewChild("dataTable", { static: true }) dataTable: Table;
@@ -121,6 +130,16 @@ showOverlay :boolean=false
 
     readonly defaultPageSize = 12;
 readonly pageSizeOptions = [12, 20, 40, 100, 300, 500];
+   viewMode: AppItemsViewMode = 'grid';
+
+viewModeOptions = [
+    { label: 'Cards', value: 'grid', icon: 'fas fa-th-large' },
+    { label: 'One Item Per Row', value: 'list', icon: 'fas fa-list' },
+    { label: 'Table', value: 'table', icon: 'fas fa-table' }
+];
+
+    languageSettingName = AppConsts.languageSettingName;
+    openingSpreadsheet = false;
     constructor(
         injector: Injector,
         private _importService: MainImportService,
@@ -129,7 +148,8 @@ readonly pageSizeOptions = [12, 20, 40, 100, 300, 500];
         private _appItemsActionService: AppItemsActionsService,
         private _AccountsServiceProxy: AccountsServiceProxy,
         private _router: Router,
-        private _fb : FormBuilder
+        private _fb : FormBuilder,
+        private temporarySpreadsheetService: TemporarySpreadsheetService
     ) {
         super(injector);
     }
@@ -541,20 +561,20 @@ readonly pageSizeOptions = [12, 20, 40, 100, 300, 500];
             this.reloadPage();
         });
     }
-    saveUserPreferenceForListView() {
-        const key = "appitem-list-view-mode";
-        const value = String(Number(this.singleItemPerRowMode));
-        localStorage.setItem(key, value);
-    }
-    getUserPreferenceForListView() {
-        const key = "appitem-list-view-mode";
-        const value = localStorage.getItem(key);
-        if (value) this.singleItemPerRowMode = Boolean(Number(value));
-    }
-    triggerListView() {
-        this.singleItemPerRowMode = !this.singleItemPerRowMode;
-        this.saveUserPreferenceForListView();
-    }
+    // saveUserPreferenceForListView() {
+    //     const key = "appitem-list-view-mode";
+    //     const value = String(Number(this.singleItemPerRowMode));
+    //     localStorage.setItem(key, value);
+    // }
+    // getUserPreferenceForListView() {
+    //     const key = "appitem-list-view-mode";
+    //     const value = localStorage.getItem(key);
+    //     if (value) this.singleItemPerRowMode = Boolean(Number(value));
+    // }
+    // triggerListView() {
+    //     // this.singleItemPerRowMode = !this.singleItemPerRowMode;
+    //     this.saveUserPreferenceForListView();
+    // }
     showImportProducts(){
         let importService=AppItemsServiceProxy;
         let serviceUtilites=itemsImport;
@@ -745,4 +765,182 @@ readonly pageSizeOptions = [12, 20, 40, 100, 300, 500];
             }
         });
     }
+
+setViewMode(mode: AppItemsViewMode): void {
+    this.viewMode = mode;
+    localStorage.setItem('appitem-list-view-mode', mode);
+}
+
+getUserPreferenceForListView(): void {
+    const savedMode = localStorage.getItem('appitem-list-view-mode');
+
+    if (savedMode === 'grid' || savedMode === 'list' || savedMode === 'table') {
+        this.viewMode = savedMode;
+    } else {
+        this.viewMode = 'grid';
+    }
+}
+
+get singleItemPerRowMode(): boolean {
+    return this.viewMode === 'list';
+}
+
+get canSelectItems(): boolean {
+    return this.browseMode === BrowseMode.Selection ||
+           this.browseMode === BrowseMode.ActionsAndSelections;
+}
+
+private pendingSelectionIds = new Set<number>();
+
+isSelectionPending(item: GetAppItemForViewDto): boolean {
+    return this.pendingSelectionIds.has(item.appItem.id);
+}
+
+onTableRowSelectionChange(
+    item: GetAppItemForViewDto,
+    checked: boolean
+): void {
+    const id = item.appItem.id;
+
+    if (this.pendingSelectionIds.has(id)) {
+        return;
+    }
+
+    this.pendingSelectionIds.add(id);
+
+    this.eventHandler({
+        event: checked
+            ? AppItemBrowseEvents.Select
+            : AppItemBrowseEvents.UnSelect,
+        data: item
+    });
+}
+
+selectionCompleted(itemId: number): void {
+    this.pendingSelectionIds.delete(itemId);
+}
+ attachmentBaseUrl: string = AppConsts.attachmentBaseUrl;
+getTableProductImage(item: GetAppItemForViewDto): any {
+    return this.attachmentBaseUrl + '/' + item.appItem.imageUrl ;
+}
+
+getRemainingTagsTooltip(values: string[]): string {
+    return values?.length > 2
+        ? values.slice(2).join('\n')
+        : '';
+}
+
+onTableAction(
+    event: ActionsMenuEventEmitter<AppItemBrowseEvents>,
+    item: GetAppItemForViewDto,
+    index: number
+): void {
+
+    switch (event.event) {
+        case AppItemBrowseEvents.PublishListing:
+            item.appItem.published = true;
+            break;
+
+        case AppItemBrowseEvents.UnPublishListing:
+            item.appItem.published = false;
+            this.notify.success(this.l('UnPublishedSuccessfully'));
+            break;
+    }
+
+    this.eventHandler(event, index);
+}
+
+showSideFilters: boolean = false;
+
+toggleSideFilters(): void {
+    this.showSideFilters = !this.showSideFilters;
+}
+
+openSelectedInSpreadsheet(): void {
+    if (this.openingSpreadsheet) {
+        return;
+    }
+
+    const totalSelected = this.multiSelectionInfo?.totalCount ?? 0;
+    const selectionKey = this.multiSelectionInfo?.sessionSelectionKey;
+
+    if (!totalSelected || !selectionKey) {
+        this.notify.warn('Please select products first.');
+        return;
+    }
+
+    const filters = GetAllAppItemsInput.fromJS(this.filterBody.toJSON());
+    filters.selectorKey = selectionKey;
+    filters.selectorOnly = true;
+
+    this.spreadsheetDialog.open(
+        this.l('Products'),
+        totalSelected,
+        async () => {
+            const batchSize = 500;
+            let skipCount = 0;
+            const selectedProducts = new Map<number, GetAppItemForViewDto>();
+
+            while (skipCount < totalSelected) {
+                const result = await firstValueFrom(
+                    this._appItemsServiceProxy.getAll(
+                        filters.tenantId,
+                        filters.appItemListId,
+                        true,
+                        filters.filter,
+                        filters.filterType,
+                        filters.lastKey,
+                        selectionKey,
+                        filters.priceListId,
+                        filters.arrtibuteFilters,
+                        filters.classificationFilters,
+                        filters.categoryFilters,
+                        filters.filterSizeScale,
+                        filters.departmentFilters,
+                        filters.entityObjectTypeId,
+                        filters.minimumPrice,
+                        filters.maximumPrice,
+                        filters.itemType,
+                        filters.listingStatus,
+                        filters.publishStatus,
+                        filters.visibilityStatus,
+                        filters.sorting,
+                        skipCount,
+                        batchSize
+                    )
+                );
+
+                const batch = result?.items ?? [];
+
+                if (!batch.length) {
+                    break;
+                }
+
+                for (const item of batch) {
+                    selectedProducts.set(item.appItem.id, item);
+                }
+
+                skipCount += batch.length;
+            }
+
+            if (selectedProducts.size !== totalSelected) {
+                throw new Error(
+                    `Expected ${totalSelected} selected products, ` +
+                    `received ${selectedProducts.size}.`
+                );
+            }
+
+            return Array.from(selectedProducts.values(), item => ({
+                Id: item.appItem.id,
+                Code: item.appItem.code ?? '',
+                Name: item.appItem.name ?? '',
+                Price: item.appItem.price ?? 0,
+                Categories: (item.entityObjectCategoryNames ?? []).join(', '),
+                Classifications: (item.entityClassificationNames ?? []).join(', '),
+                SharingLevel: item.appItem.sharingLevel ?? ''
+            }));
+        }
+    );
+}
+
 }
