@@ -225,7 +225,7 @@ namespace onetouch.AppDashboards
                     }
                     else
                     {
-                        var entitySharingList = await _appEntitySharingRepository.GetAll()
+                        var entitySharingList = await _appEntitySharingRepository.GetAll().Include(z=>z.UserFk)
                         .Where(z => z.EntityId == dashboard.Id && z.SharedUserId != null).ToListAsync();
                         if (entitySharingList.Count == 1 &&
                         entitySharingList.FirstOrDefault().SharedUserId == dashboard.CreatorUserId)
@@ -250,8 +250,25 @@ namespace onetouch.AppDashboards
                                 {
                                     using (UnitOfWorkManager.Current.DisableFilter(AbpDataFilters.MustHaveTenant, AbpDataFilters.MayHaveTenant))
                                     {
-                                        dashboard.SharedWithUsers.
-                                        Add(await _appEntitiesAppService.GetUserInformation(long.Parse(user.SharedUserId.ToString())));
+
+                                        /*dashboard.SharedWithUsers.
+                                        Add(await _appEntitiesAppService.GetUserInformation(long.Parse(user.SharedUserId.ToString())));*/
+                                        SharingUserInfo userToSharWith = new SharingUserInfo();
+                                        userToSharWith.UserId = user.Id;
+                                        var userToSharWithInfo = await _appEntitiesAppService.GetUserInformation(long.Parse(user.SharedUserId.ToString()));
+                                        if (userToSharWithInfo != null)
+                                        {
+                                            userToSharWith.UserImage = userToSharWithInfo.UserImage;
+                                            userToSharWith.JobTitle = userToSharWithInfo.JobTitle;
+                                            userToSharWith.AccountName = userToSharWithInfo.AccountName;
+                                            userToSharWith.AccountId = userToSharWithInfo.AccountId;
+                                            userToSharWith.UserName = userToSharWithInfo.UserName;
+                                        }
+                                        if (string.IsNullOrEmpty(userToSharWith.UserName))
+                                        {
+                                            userToSharWith.UserName = user.UserFk.FullName;
+                                        }
+                                        dashboard.SharedWithUsers.Add(userToSharWith);
                                     }
                                 }
                             }
