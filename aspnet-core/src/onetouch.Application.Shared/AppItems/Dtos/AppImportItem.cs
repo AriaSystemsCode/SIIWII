@@ -11,6 +11,12 @@ namespace onetouch.AppItems.Dtos
 
         public string DisplayName { get; set; }
     }
+
+    public class AssociatedColorLookupItemDto : LookupItems
+    {
+        public string ColorName { get; set; }
+    }
+
     public class AppItemPriceCsvDto
     {
         public string Code { get; set; }
