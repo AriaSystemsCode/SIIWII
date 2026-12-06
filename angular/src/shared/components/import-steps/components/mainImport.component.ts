@@ -917,17 +917,16 @@ export class MainImportComponent
             );
     }
 
-    onSearchAssociatedColorCodes(request: { filter: string; searchId: number }) {
-        // TODO: Call the backend's associated Color Code search endpoint when it is available.
-        // Expected response items: { id, displayName, colorName }[]
-        // Example integration:
-        // this.importServiceProxy.searchAssociatedColorCodes(
-        //     this.uploadingResult.resultKey,
-        //     request.filter
-        // ).subscribe(result => {
-        //     this.StatusModal.setAssociatedColorCodeSearchResults(result.items, request.searchId);
-        // });
-        void request;
+    onSearchAssociatedColorCodes($event: { filter: string }) {
+        debugger
+        const resultKey = this.uploadingResult?.resultKey;
+        if (!resultKey)
+            return;
+
+        this.importServiceProxy.searchAssociatedColorLookupCodes(resultKey, $event.filter, 0, 20)
+            .subscribe((result: any) => {
+                this.StatusModal?.setAssociatedColorLookupSuggestions($event.filter, result?.items || []);
+            });
     }
 
     onFinishImport($event: boolean) {
