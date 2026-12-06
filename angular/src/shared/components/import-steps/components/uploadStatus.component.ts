@@ -86,7 +86,7 @@ export class uploadStatusComponent extends AppComponentBase implements OnInit, O
   @Output() _validateRecord = new EventEmitter<UploadStatusRecord>();
   @Output() loadMoreRecords = new EventEmitter<{ skipCount: number; maxResultCount: number; recordType: string }>();
   @Output() loadAssociatedDataSearchPage = new EventEmitter<{ skipCount: number; maxResultCount: number; searchId: number }>();
-  @Output() searchAssociatedColorCodes = new EventEmitter<{ filter: string; searchId: number }>();
+  @Output() searchAssociatedColorCodes = new EventEmitter<{ filter: string }>();
   isConfirm: boolean = false;
   linkNewParentItem_Data: any;
   linkNewItemColor_Data: any;
@@ -105,6 +105,7 @@ export class uploadStatusComponent extends AppComponentBase implements OnInit, O
   private colorLookupSearchRequestId: number = 0;
   private associatedDataSearchRecord: UploadStatusRecord = null as any;
   associatedDataSearchValue: string = '';
+  private associatedColorLookupSearchTimer: ReturnType<typeof setTimeout> | null = null;
 
 
   public constructor(
@@ -1258,21 +1259,31 @@ export class uploadStatusComponent extends AppComponentBase implements OnInit, O
 
 
 
+ 
   onAssCodeInputChange(record: any, value: string) {
     record._selectionMade = false;
-    this.activeRecord = record;
     this.associatedDataSearchRecord = record;
     this.associatedDataSearchValue = value || '';
-    this.colorLookupSearchRequestId++;
 
     if (record._isLinkNewParent || record._isLinkNewItemColor) {
       this.setRecordValue(record, 'code', value);
     } else if (record._isLinkNewColorLookup) {
       this.setRecordValue(record, 'colorCode', value);
     }
+debugger;
+    if (record._isLinkNewColorLookup) {
+      if (this.associatedColorLookupSearchTimer)
+        clearTimeout(this.associatedColorLookupSearchTimer);
 
-    if (!String(value || '').trim()) {
-      this.cancelAssociatedDataSearch();
+      this.linkNewColorLookup_Data = [];
+      if (value?.trim()) {
+        const searchValue = value.trim();
+        this.associatedColorLookupSearchTimer = setTimeout(() => {
+          if (this.associatedDataSearchRecord === record && this.associatedDataSearchValue.trim() === searchValue)
+            this.searchAssociatedColorCodes.emit({ filter: searchValue });
+        }, 250);
+      }
+      return;
     }
 
     const result = this.getAssCodeSuggestions(value, record);
@@ -1283,22 +1294,24 @@ export class uploadStatusComponent extends AppComponentBase implements OnInit, O
       this.linkNewItemColor_Data = result;
     } else if (record._isLinkNewColorLookup) {
       this.linkNewColorLookup_Data = result;
-      if (String(value || '').trim()) {
-        this.searchAssociatedColorCodes.emit({
-          filter: String(value).trim(),
-          searchId: this.colorLookupSearchRequestId
-        });
-      }
     }
 
-    if (String(value || '').trim()) {
-      if (!this.uploadingResult?.isPagedResult || this.getLoadedRecordCount('Data') >= this.getDataRecordTotal())
-        this.associatedDataSearchComplete = true;
-      else
-        this.startAssociatedDataSearch();
-    } else {
-      this.associatedDataSearchComplete = false;
+    if (this.uploadingResult?.isPagedResult && this.getLoadedRecordCount('Data') <
+      (this.recordTotals['Data'] ?? this.uploadingResult?.totalDisplayRecords ?? this.uploadingResult?.totalRecords ?? 0)) {
+      this.loadingAssociatedDataRecords = true;
+     // this.loadNextAssociatedDataPage();
     }
+  }
+
+
+    setAssociatedColorLookupSuggestions(filter: string, suggestions: any[]) {
+    const record = this.activeRecord;
+    if (!record?._isLinkNewColorLookup ||
+      this.getRecordValue(record, 'colorCode')?.trim() !== filter)
+      return;
+
+    this.linkNewColorLookup_Data = suggestions || [];
+    this.cdr.markForCheck();
   }
 
   private getAssociatedDataRecords(): UploadStatusRecord[] {
