@@ -670,6 +670,17 @@ export class MainImportComponent
                 }
             );
     }
+
+    onSearchAssociatedColorCodes($event: { filter: string }) {
+        const resultKey = this.uploadingResult?.resultKey;
+        if (!resultKey || !this.importServiceProxy?.searchAssociatedColorLookupCodes)
+            return;
+
+        this.importServiceProxy.searchAssociatedColorLookupCodes(resultKey, $event.filter, 0, 20)
+            .subscribe((result: any) => {
+                this.StatusModal?.setAssociatedColorLookupSuggestions($event.filter, result?.items || []);
+            });
+    }
     
     
 

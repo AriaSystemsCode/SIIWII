@@ -15505,6 +15505,21 @@ export class AppItemsServiceProxy {
         return _observableOf(null as any);
     }
 
+    searchAssociatedColorLookupCodes(resultKey: string | null | undefined, filter: string | null | undefined, skipCount: number | undefined, maxResultCount: number | undefined): Observable<any> {
+        let url_ = this.baseUrl + "/api/services/app/AppItems/SearchAssociatedColorLookupCodes?";
+        if (resultKey !== undefined && resultKey !== null)
+            url_ += "resultKey=" + encodeURIComponent("" + resultKey) + "&";
+        if (filter !== undefined && filter !== null)
+            url_ += "filter=" + encodeURIComponent("" + filter) + "&";
+        if (skipCount !== undefined)
+            url_ += "skipCount=" + encodeURIComponent("" + skipCount) + "&";
+        if (maxResultCount !== undefined)
+            url_ += "maxResultCount=" + encodeURIComponent("" + maxResultCount) + "&";
+        url_ = url_.replace(/[?&]$/, "");
+
+        return this.http.get<any>(url_);
+    }
+
     /**
      * @param resultKey (optional) 
      * @param skipCount (optional) 
