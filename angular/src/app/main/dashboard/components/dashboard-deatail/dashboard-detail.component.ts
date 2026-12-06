@@ -721,6 +721,27 @@ export class DashboardDetailComponent extends AppComponentBase implements OnInit
                 copy.setAttribute('viewBox', `0 0 ${width} ${height}`);
             }
 
+            const sourceNodes = [svg, ...Array.from(svg.querySelectorAll('*'))];
+const clonedNodes = [copy, ...Array.from(copy.querySelectorAll('*'))];
+
+const styleProperties = [
+    'fill', 'fill-opacity', 'stroke', 'stroke-width',
+    'stroke-opacity', 'fill-rule', 'opacity', 'visibility', 'display',
+    'font-family', 'font-size', 'font-style', 'font-weight', 'text-anchor'
+];
+
+sourceNodes.forEach((source, index) => {
+    const target = clonedNodes[index] as SVGElement;
+    const computed = window.getComputedStyle(source);
+
+    for (const property of styleProperties) {
+        const value = computed.getPropertyValue(property);
+        if (value) {
+            target.style.setProperty(property, value);
+        }
+    }
+});
+
             const xml = new XMLSerializer().serializeToString(copy);
 
             const blob = new Blob([xml], {
@@ -901,102 +922,87 @@ export class DashboardDetailComponent extends AppComponentBase implements OnInit
     }
 
     private async addChartsToPdf(
-        pdf: jsPDF,
-        expectedCharts = 0
-    ): Promise<void> {
-        const host = this.dashboardExportArea?.nativeElement;
+    pdf: jsPDF,
+    expectedCharts: number,
+    downloadPreviews = false
+): Promise<void> {
+    if (!this.dashboardExportArea?.nativeElement || !this.saved) {
+        throw new Error('Dashboard not ready.');
+    }
 
-        if (!host || !this.saved) {
-            throw new Error('Dashboard not ready.');
-        }
+    const sheets: any[] =
+        getWorkbookRoot(this.saved.workbookJson)?.sheets ?? [];
 
-        const sheets: any[] =
-            getWorkbookRoot(this.saved.workbookJson)?.sheets ?? [];
+    const index = this.findDashboardIndex(sheets);
+    if (index < 0) {
+        throw new Error('Dashboard sheet not found.');
+    }
 
-        const index = this.findDashboardIndex(sheets);
+    const sheet = sheets[index];
+    const items = await this.waitForChartsReady(expectedCharts);
 
-        if (index < 0) {
-            throw new Error('Dashboard sheet not found.');
-        }
-
-        const sheet = sheets[index];
-        const items = await this.waitForChartsReady(expectedCharts);
-
-        const chartImages: string[] = [];
-
-        for (let i = 0; i < items.length; i++) {
-            const item = items[i];
-
-            const png = await this.svgToPng(
-                item.svg,
-                item.w,
-                item.h
-            );
-
-            chartImages.push(png);
-        }
-
-        if (chartImages.length !== expectedCharts) {
-            throw new Error(
-                `PDF export incomplete: ${chartImages.length}/${expectedCharts} charts.`
-            );
-        }
-
-        const margin = 8;
-        const pageW = pdf.internal.pageSize.getWidth() - margin * 2;
-        const pageH = pdf.internal.pageSize.getHeight() - margin * 2;
-
-        const layoutW = Math.max(
-            ...items.map(i => i.left + i.w)
+    if (!items.length || items.length !== expectedCharts) {
+        throw new Error(
+            `PDF export incomplete: ${items.length}/${expectedCharts} charts.`
         );
+    }
 
-        const maxH = Math.max(...items.map(i => i.h));
+    const chartImages: string[] = [];
 
-        const k = Math.min(
-            pageW / layoutW,
-            0.35,
-            pageH / maxH
-        );
+    for (const [index, item] of items.entries()) {
+        const png = await this.svgToPng(item.svg, item.w, item.h);
+        chartImages.push(png);
 
-        let pageStartY = 0;
-
-        // Draw the first page background.
-        this.drawDashboardBackground(
-            pdf, sheet, k, pageStartY,
-            margin, pageW, pageH
-        );
-
-        for (let i = 0; i < items.length; i++) {
-            const item = items[i];
-
-            const w = item.w * k;
-            const h = item.h * k;
-            const x = margin + item.left * k;
-
-            let y = item.top * k - pageStartY;
-
-            if (y + h > pageH) {
-                pdf.addPage();
-
-                pageStartY = item.top * k;
-                y = 0;
-
-                this.drawDashboardBackground(
-                    pdf, sheet, k, pageStartY,
-                    margin, pageW, pageH
-                );
-            }
-
-            pdf.addImage(
-                chartImages[i],
-                'PNG',
-                x,
-                margin + y,
-                w,
-                h
-            );
+        if (downloadPreviews) {
+            const preview = document.createElement('a');
+            preview.href = png;
+            preview.download = `dashboard-chart-${index + 1}.png`;
+            preview.click();
         }
     }
+
+    const margin = 8;
+    const pageWidth = pdf.internal.pageSize.getWidth() - margin * 2;
+    const pageHeight = pdf.internal.pageSize.getHeight() - margin * 2;
+
+    const layoutWidth = Math.max(...items.map(item => item.left + item.w));
+    const tallestChart = Math.max(...items.map(item => item.h));
+
+    const scale = Math.min(
+        pageWidth / layoutWidth,
+        pageHeight / tallestChart,
+        0.35
+    );
+
+    const firstChart = items[0];
+    let pageStartY = (firstChart.top + firstChart.h) * scale > pageHeight
+        ? firstChart.top * scale
+        : 0;
+
+    this.drawDashboardBackground(
+        pdf, sheet, scale, pageStartY, margin, pageWidth, pageHeight
+    );
+
+    for (const [index, item] of items.entries()) {
+        const width = item.w * scale;
+        const height = item.h * scale;
+        const x = margin + item.left * scale;
+        const chartTop = item.top * scale;
+        let y = chartTop - pageStartY;
+
+        if (y + height > pageHeight + 0.001) {
+            pdf.addPage();
+            pageStartY = chartTop;
+            y = 0;
+
+            this.drawDashboardBackground(
+                pdf, sheet, scale, pageStartY, margin, pageWidth, pageHeight
+            );
+        }
+
+        pdf.addImage(chartImages[index], 'PNG', x, margin + y, width, height);
+    }
+}
 
     // ---------- data table (no charts) ----------
 
