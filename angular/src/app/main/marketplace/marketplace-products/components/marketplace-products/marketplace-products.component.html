@@ -45,6 +45,9 @@
                 </div>
                 <div *ngIf="!isFilterHidden " class="col-xl-3 col-lg-4 col-md-5 col-12 my-2 text-dark pr-0 product-filters-col">
                     <app-product-filters [isSellerIdExists]="isSellerIdExists"
+                        [marketplaceSharingLevel]="seletedOption?.value"
+                        [marketplaceOnlyAvailableStock]="onlyAvialbleStock"
+                        [marketplaceCurrencyCode]="currency"
                         (handleCatalogSelections)="selectCatalog($event)"
                         (handledeDratmentsTreeSelections)="selectDepartment($event)"
                         (handleStartPrice)="setPriceFrom($event)" (handleEndPrice)="setPriceTo($event)"
@@ -177,7 +180,11 @@
     </div>
 
     <div *ngIf="filterType === 'Filter By'">
-        <app-product-filters [isSellerIdExists]="isSellerIdExists" (handleCatalogSelections)="selectCatalog($event)"
+        <app-product-filters [isSellerIdExists]="isSellerIdExists"
+            [marketplaceSharingLevel]="seletedOption?.value"
+            [marketplaceOnlyAvailableStock]="onlyAvialbleStock"
+            [marketplaceCurrencyCode]="currency"
+            (handleCatalogSelections)="selectCatalog($event)"
             (handledeDratmentsTreeSelections)="selectDepartment($event)" (handleStartPrice)="setPriceFrom($event)"
             (handleEndPrice)="setPriceTo($event)" (handleStockSiwtch)="swtichStock($event)"
             (handleStartShipDate)="setStartShipDate($event)" (handleEndShipDate)="setEndtShipDate($event)"
