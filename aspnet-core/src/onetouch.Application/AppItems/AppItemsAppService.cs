@@ -3673,6 +3673,26 @@ namespace onetouch.AppItems
                     long publishedEntityId = 0;
                     byte sharingLevel = 0;
 
+                    // AppItem.ParentId belongs to the seller's AppItems table. Resolve it
+                    // to the corresponding marketplace row before copying it across.
+                    long? marketplaceParentId = null;
+                    if (appItem.ParentId.HasValue)
+                    {
+                        var appParent = await _appItemRepository.GetAll().AsNoTracking()
+                            .Where(x => x.Id == appItem.ParentId.Value)
+                            .Select(x => new { x.SSIN, x.Code, x.TenantId })
+                            .FirstOrDefaultAsync();
+
+                        if (appParent != null)
+                        {
+                            marketplaceParentId = await _appMarketplaceItem.GetAll()
+                                .Where(x => x.SSIN == appParent.SSIN || x.Code == appParent.SSIN ||
+                                    (x.ManufacturerCode == appParent.Code && x.TenantOwner == appParent.TenantId))
+                                .Select(x => (long?)x.Id)
+                                .FirstOrDefaultAsync();
+                        }
+                    }
+
                     appItem.ItemSizeScaleHeadersFkList = await _appItemSizeScalesHeaderRepository.GetAll()
                         .Include(a => a.AppItemSizeScalesDetails).AsNoTracking().Where(a => a.AppItemId == input.AppItemId).ToListAsync();
                     if (input.SyncProduct)
@@ -3739,6 +3759,8 @@ namespace onetouch.AppItems
                     if (input.SyncProduct && marketplaceItem == null)
                         throw new UserFriendlyException("The shared Marketplace product could not be found. Share the product before syncing it.");
                     var publishedRelatedItems = await ResolvePublishedRelatedItems(appItem);
+                    var publishedRelationships = MapPublishedRelationships(appItem.EntityFk.EntitiesRelationships,
+                        publishedRelatedItems, marketplaceItem?.Code ?? appItem.SSIN);
 
                     List<AppItemPrices> prefetchedPrices = null;
                     List<AppMarketplaceItems.AppMarketplaceItems> prefetchedChildren = null;
@@ -3769,7 +3791,8 @@ namespace onetouch.AppItems
                             if (publishedChild != null && PublicationMatches(x, child, publishedChild, appItem, marketplaceItem))
                                 currentVariationSsins.Add(child.SSIN);
                         }
-                        parentContentIsCurrent = PublicationMatches(x, appItem, marketplaceItem, publishedRelatedItems: publishedRelatedItems);
+                        parentContentIsCurrent = marketplaceItem.ParentId == marketplaceParentId &&
+                            PublicationMatches(x, appItem, marketplaceItem, desiredRelationships: publishedRelationships);
                         if (parentContentIsCurrent && currentVariationSsins.Count == appItem.ParentFkList.Count &&
                             prefetchedChildren.Count == appItem.ParentFkList.Count)
                         {
@@ -3966,37 +3989,7 @@ namespace onetouch.AppItems
                                 clas.Id = 0;
                             }
                         }
-                        if (marketplaceItem.EntitiesRelationships != null)
-                        {
-                            foreach (var rela in marketplaceItem.EntitiesRelationships)
-                            {
-                                rela.Id = 0;
-                                //check if the related item publisehd or not
-                                //rela.RelatedEntityId
-                                var appItemForEntity = _appItemRepository.GetAll()
-                                    .Where(e => e.EntityId == rela.RelatedEntityId).FirstOrDefault();
-                                if (appItemForEntity != null)
-                                {
-                                    var appMarketplaceItem = await _appMarketplaceItem.GetAll()
-                                    .Where(x => x.Code == appItemForEntity.SSIN || (x.ManufacturerCode == appItemForEntity.Code && x.TenantOwner == appItemForEntity.TenantId)).FirstOrDefaultAsync();
-                                    if (appMarketplaceItem != null)
-                                    {
-                                        rela.RelatedEntityId = appMarketplaceItem.Id;
-                                        rela.RelatedEntityCode = appMarketplaceItem.Code;
-                                    }
-                                    else
-                                    {
-                                        rela.RelatedEntityId = 0;
-                                    }
-                                }
-                            }
-                            var notSharedRelated = marketplaceItem.EntitiesRelationships.Where(e => e.RelatedEntityId == 0).ToList();
-                            foreach (var rela in notSharedRelated)
-                            { marketplaceItem.EntitiesRelationships.Remove(rela); }
-
-
-                        }
-
+                        marketplaceItem.EntitiesRelationships = publishedRelationships;
 
                         if (!input.SyncProduct && marketplaceItem != null && publishedEntityId != 0)
                         {
@@ -4018,7 +4011,8 @@ namespace onetouch.AppItems
 
                         marketplaceItem.EntitiesRelationships = MapPublishedRelationships(
                             appItem.EntityFk.EntitiesRelationships, publishedRelatedItems, marketplaceItem.Code);
-
+                        marketplaceItem.ParentId = marketplaceParentId;
+                        marketplaceItem.ParentFk = null;
                         ResetMarketplaceCollectionOwners(marketplaceItem);
                         if (marketplaceItem.Id == 0)
                         {
@@ -4062,6 +4056,38 @@ namespace onetouch.AppItems
                             await CurrentUnitOfWork.SaveChangesAsync();
                     }
                     LogPhase("parent saved");
+                    var publishedMarketplaceParentId = marketplaceItem.Id;
+                    async Task SaveVariationChangesAsync(Func<Task> saveChanges)
+                    {
+                        try
+                        {
+                            await saveChanges();
+                        }
+                        catch (DbUpdateException ex) when (ex.InnerException is Microsoft.Data.SqlClient.SqlException sqlException &&
+                            sqlException.Number == 547 &&
+                            sqlException.Message.Contains("FK_AppMarketplaceItems_AppMarketplaceItems_ParentId"))
+                        {
+                            var pendingMarketplaceItems = x.ChangeTracker.Entries<AppMarketplaceItems.AppMarketplaceItems>()
+                                .Where(entry => entry.State != EntityState.Unchanged && entry.State != EntityState.Detached)
+                                .Select(entry =>
+                                {
+                                    var parentId = entry.Property(item => item.ParentId);
+                                    return $"Id={entry.Entity.Id}, Code={entry.Entity.Code}, State={entry.State}, " +
+                                        $"ParentId={entry.Entity.ParentId?.ToString() ?? "NULL"}, " +
+                                        $"OriginalParentId={parentId.OriginalValue?.ToString() ?? "NULL"}, " +
+                                        $"ParentIdModified={parentId.IsModified}, " +
+                                        $"ParentFkId={entry.Entity.ParentFk?.Id.ToString() ?? "NULL"}";
+                                });
+                            var failedMarketplaceIds = ex.Entries
+                                .Where(entry => entry.Entity is AppMarketplaceItems.AppMarketplaceItems)
+                                .Select(entry => ((AppMarketplaceItems.AppMarketplaceItems)entry.Entity).Id);
+                            Logger.Error($"Sync/share of source item {input.AppItemId} failed while saving variations. " +
+                                $"Marketplace parent Id={publishedMarketplaceParentId}. " +
+                                $"Failed entry Ids=[{string.Join(", ", failedMarketplaceIds)}]. " +
+                                $"Pending marketplace rows=[{string.Join("; ", pendingMarketplaceItems)}].", ex);
+                            throw;
+                        }
+                    }
                     //Delete removed child items
                     if (marketplaceItem != null && publishedEntityId != 0 && children != null && children.Count > 0)  //&& marketplaceItem.ParentFkList != null
                     {
@@ -4075,7 +4101,7 @@ namespace onetouch.AppItems
 
                             await _appMarketplaceItemPricesRepository.DeleteAsync(x => toBeDeletedIds.Contains(x.AppMarketplaceItemId));
 
-                            await x.SaveChangesAsync();
+                            await SaveVariationChangesAsync(() => x.SaveChangesAsync());
                         }
                         //XX
                     }
@@ -4127,7 +4153,7 @@ namespace onetouch.AppItems
                         }
                     }
                     if (childrenToUpdate.Count > 0)
-                        await x.SaveChangesAsync();
+                        await SaveVariationChangesAsync(() => x.SaveChangesAsync());
                     x.ChangeTracker.Clear();
 
                     LogPhase("variations loaded and old collections removed");
@@ -4225,7 +4251,7 @@ namespace onetouch.AppItems
 
                         publishChild.Id = publishId;
                         publishChild.ObjectId = itemObjectId;
-                        publishChild.ParentId = marketplaceItem.Id;
+                        publishChild.ParentId = publishedMarketplaceParentId;
                         publishChild.Notes = child.EntityFk.Notes;
                         publishChild.Name = child.Name;
                         publishChild.Name = marketplaceItem.Name;
@@ -4256,7 +4282,7 @@ namespace onetouch.AppItems
                             publishChild = await _appMarketplaceItem.UpdateAsync(publishChild);
                         }
                     }
-                    await CurrentUnitOfWork.SaveChangesAsync();
+                    await SaveVariationChangesAsync(() => CurrentUnitOfWork.SaveChangesAsync());
                     x.ChangeTracker.Clear();
                     LogPhase("variations saved");
                     if (input.SyncProduct)
@@ -4566,10 +4592,12 @@ namespace onetouch.AppItems
 
         public async Task<PublishItemOptions> GetPublishItemOptions(EntityDto<long> input)
         {
+            var item = await _appItemRepository.GetAll()
+                .Include(x => x.ItemSharingFkList).ThenInclude(x => x.UserFk)
+                .FirstOrDefaultAsync(x => x.Id == input.Id);
+
             using (UnitOfWorkManager.Current.DisableFilter(AbpDataFilters.MustHaveTenant, AbpDataFilters.MayHaveTenant))
             {
-                var item = await _appItemRepository.GetAll().Include(x => x.ItemSharingFkList).ThenInclude(x => x.UserFk).FirstOrDefaultAsync(x => x.PublishedListingItemId == input.Id);
-
                 if (item != null)
                 {
                     PublishItemOptions options = new PublishItemOptions

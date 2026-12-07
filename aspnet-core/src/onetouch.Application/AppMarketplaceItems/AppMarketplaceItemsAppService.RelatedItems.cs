@@ -93,14 +93,47 @@ namespace onetouch.AppMarketplaceItems
                     .ToDictionary(group => group.Key, group => group.First().Currency);
                 var targetCurrency = string.IsNullOrEmpty(input.CurrencyCode) ? "USD" : input.CurrencyCode;
                 var requestedRate = _helper.SystemTables.GetExchangeRate("USD", targetCurrency);
+                var defaultCurrencies = products.Select(item => item.ItemPricesFkList?
+                    .FirstOrDefault(price => price.Code == "MSRP" && price.IsDefault)?.CurrencyCode)
+                    .Concat(sellerCurrencies.Values)
+                    .Where(code => !string.IsNullOrEmpty(code)).Distinct().ToList();
+                var currencyRates = await _sycCurrencyExchangeRateRepository.GetAll().AsNoTracking()
+                    .Where(rate => defaultCurrencies.Contains(rate.CurrencyCode))
+                    .Select(rate => new { rate.CurrencyCode, rate.ExchangeRate }).ToListAsync();
+                var rates = currencyRates.GroupBy(rate => rate.CurrencyCode)
+                    .ToDictionary(group => group.Key, group => group.First().ExchangeRate);
 
                 var cards = new List<GetAppMarketItemForViewDto>();
                 foreach (var id in ids)
                 {
                     if (!byId.TryGetValue(id, out var product))
                         continue;
-                    var price = ResolveMarketplacePrice(product.ItemPricesFkList, "MSRP", targetCurrency,
-                        requestedRate, sellerCurrencyCode: sellerCurrencies.GetValueOrDefault(product.TenantOwner));
+                    var prices = product.ItemPricesFkList?.Where(value => value.Code == "MSRP").ToList()
+                        ?? new List<AppMarketplaceItemPrices>();
+                    var sellerCurrency = sellerCurrencies.GetValueOrDefault(product.TenantOwner);
+                    var price = ResolveMarketplacePrice(prices, "MSRP", targetCurrency, requestedRate,
+                        sellerCurrencyCode: sellerCurrency);
+                    if (price <= 0)
+                    {
+                        var defaultPrice = prices.FirstOrDefault(value => !string.IsNullOrEmpty(sellerCurrency) &&
+                                value.CurrencyCode == sellerCurrency)
+                            ?? prices.FirstOrDefault(value => value.IsDefault);
+                        if (defaultPrice != null)
+                        {
+                            var sourceCurrency = string.IsNullOrEmpty(defaultPrice.CurrencyCode)
+                                ? sellerCurrency : defaultPrice.CurrencyCode;
+                            var sourceRate = string.IsNullOrEmpty(sourceCurrency) || sourceCurrency == "USD"
+                                ? 1 : rates.GetValueOrDefault(sourceCurrency,
+                                    _helper.SystemTables.GetExchangeRate("USD", sourceCurrency));
+                            price = sourceRate == 0 ? 0 : defaultPrice.Price * requestedRate / sourceRate;
+                        }
+                        else
+                        {
+                            var usdPrice = prices.FirstOrDefault(value => value.CurrencyCode == "USD");
+                            if (usdPrice != null)
+                                price = usdPrice.Price * requestedRate;
+                        }
+                    }
                     cards.Add(CreateRelatedCard(product, price, sellers.GetValueOrDefault(product.TenantOwner),
                         reviewCounts.GetValueOrDefault(id), ratings.GetValueOrDefault(id)));
                 }

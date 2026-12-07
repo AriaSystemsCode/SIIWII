@@ -50,58 +50,27 @@ export class ShareListingComponent extends AppComponentBase implements OnInit {
         super(injector);
     }
 
-    // ngOnInit(): void {
-    //     if (!this.publishItemOptions)
-    //         this.publishItemOptions = new PublishItemOptions();
-    //     if (!this.publishItemOptions.itemSharing)
-    //         this.publishItemOptions.itemSharing = [];
-    //     const currentSharingLevel = this.publishItemOptions.sharingLevel !== undefined && this.publishItemOptions.sharingLevel !== null
-    //         ? this.publishItemOptions.sharingLevel
-    //         : this.PublishAppItemListingService.sharingStatus !== undefined && this.PublishAppItemListingService.sharingStatus !== null
-    //             ? this.PublishAppItemListingService.sharingStatus
-    //             : 1;
-    //     this.publishItemOptions.sharingLevel = currentSharingLevel;
-    //     this.PublishAppItemListingService.sharingStatus = currentSharingLevel;
+    ngOnInit(): void {
+        const service = this.PublishAppItemListingService;
+        const options = this.publishItemOptions
+            ? PublishItemOptions.fromJS(this.publishItemOptions)
+            : new PublishItemOptions();
 
-    //     if (this.publishItemOptions.itemSharing !== undefined && this.publishItemOptions.itemSharing !== null) {
-    //         this.PublishAppItemListingService.itemSharing = this.publishItemOptions.itemSharing;
-    //     } else if (this.PublishAppItemListingService.itemSharing) {
-    //         this.publishItemOptions.itemSharing = this.PublishAppItemListingService.itemSharing;
-    //     }
-
-    //     this.initialSharingLevel = this.publishItemOptions.sharingLevel;
-    //     this.initialSharingRecipients = this.getSharingRecipientsKey(
-    //         this.publishItemOptions.itemSharing
-    //     );
-    // }
-
-  ngOnInit(): void {
-    const service = this.PublishAppItemListingService;
-
-    const options = this.publishItemOptions
-        ? PublishItemOptions.fromJS(this.publishItemOptions)
-        : new PublishItemOptions();
-
-    options.itemSharing = (
-        options.itemSharing?.length
+        options.itemSharing = (options.itemSharing?.length
             ? options.itemSharing
-            : (service.itemSharing || [])
-    ).map(item => ItemSharingDto.fromJS(item));
+            : (service.itemSharing || [])).map(item => ItemSharingDto.fromJS(item));
 
-    const currentStatus = Number(service.sharingStatus ?? 0);
+        const currentSharingLevel = Number(options.sharingLevel ?? service.sharingStatus ?? 1);
+        service.sharingStatus = currentSharingLevel;
+        const isPrivateOrUnpublishedProduct = service.screen === 1 &&
+            (currentSharingLevel === 0 || currentSharingLevel === 3);
+        options.sharingLevel = isPrivateOrUnpublishedProduct ? 1 : currentSharingLevel;
 
-    // Shared/Restricted => Restricted
-    // Not Shared/Private => Public
-    options.sharingLevel = currentStatus === 2 ? 2 : 1;
-
-    this.publishItemOptions = options;
-
-    this.initialSharingLevel = options.sharingLevel;
-    this.initialSharingRecipients =
-        this.getSharingRecipientsKey(options.itemSharing);
-
-    this._notify = false;
-}
+        this.publishItemOptions = options;
+        this.initialSharingLevel = options.sharingLevel;
+        this.initialSharingRecipients = this.getSharingRecipientsKey(options.itemSharing);
+        this._notify = false;
+    }
 
     private getSharingRecipientsKey(items: ItemSharingDto[]): string {
         return (items || [])
