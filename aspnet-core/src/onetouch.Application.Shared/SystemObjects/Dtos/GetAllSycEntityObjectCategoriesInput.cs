@@ -1,6 +1,7 @@
 ﻿using Abp.Application.Services.Dto;
 using System;
 using System.Collections.Generic;
+using onetouch.AppMarketplaceItems.Dtos;
 
 namespace onetouch.SystemObjects.Dtos
 {
@@ -30,5 +31,11 @@ namespace onetouch.SystemObjects.Dtos
         //I50[Start]
         public virtual string FilterCondition { set; get; }
         //I50[End]
+
+        public SharingLevels? SharingLevel { get; set; }
+
+        public bool? OnlyAvialbleStock { get; set; }
+
+        public string CurrencyCode { get; set; }
     }
 }
