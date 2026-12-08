@@ -42,6 +42,7 @@ import { ImportStepInfo } from "@shared/components/import-steps/models/ImportSte
 import { ImportStepsEnum } from "@shared/components/import-steps/models/ImportStepsEnum";
 import { MainImportService } from "@shared/components/import-steps/services/mainImport.service";
 import Swal from "sweetalert2";
+import { AppConsts } from "@shared/AppConsts";
 
 @Component({
     selector: "app-app-items",
@@ -642,5 +643,144 @@ showOverlay :boolean=false
     }
     toggleFilterOverlay(){
         this.showOverlay = !this.showOverlay
+    }
+
+    exportSelectedItems(): void {
+        const selectedItemIds: number[] = this.items
+            .filter((item) => item.selected)
+            .map((item) => item.appItem.id);
+
+        const selectionKey = this.multiSelectionInfo?.sessionSelectionKey;
+        if (!selectedItemIds.length && !(selectionKey && (this.multiSelectionInfo?.totalCount ?? 0) > 0)) {
+            this.notify.warn(this.l("PleaseSelectAnItem"));
+            return;
+        }
+
+        this.showMainSpinner();
+        this._appItemsServiceProxy
+            .exportItems(selectionKey, selectedItemIds)
+            .pipe(finalize(() => this.hideMainSpinner()))
+            .subscribe((result) => {
+                const query = new URLSearchParams({
+                    fileType: result.fileType,
+                    fileToken: result.fileToken,
+                    fileName: result.fileName
+                });
+                this.downloadExportedZip(
+                    `${AppConsts.remoteServiceBaseUrl}/File/DownloadTempFile?${query}`,
+                    result.fileName
+                );
+            });
+    }
+
+    private async saveExportAs(downloadUrl: string, filename: string): Promise<void> {
+        try {
+            const browserWindow = window as any;
+
+            if (typeof browserWindow.showSaveFilePicker !== "function") {
+                await this.downloadExportedZip(downloadUrl, filename);
+                return;
+            }
+
+            const fileHandle = await browserWindow.showSaveFilePicker({
+                suggestedName: filename,
+                types: [{
+                    description: "ZIP Archive",
+                    accept: { "application/zip": [".zip"] }
+                }]
+            });
+
+            const response = await fetch(downloadUrl);
+            if (!response.ok) {
+                throw new Error(`Unable to download ZIP file. Status: ${response.status}`);
+            }
+
+            const writable = await fileHandle.createWritable();
+            await writable.write(await response.blob());
+            await writable.close();
+        } catch (error) {
+            if (error?.name === "AbortError") {
+                return;
+            }
+
+            console.error("Unable to save exported ZIP", error);
+            this.notify.error(this.l("Export File Unavailable"));
+        }
+    }
+
+    private async downloadExportedZip(downloadUrl: string, filename: string): Promise<void> {
+        try {
+            const response = await fetch(downloadUrl);
+
+            if (!response.ok) {
+                throw new Error(`Unable to download ZIP file. Status: ${response.status}`);
+            }
+
+            const blob = await response.blob();
+
+            const objectUrl = URL.createObjectURL(blob);
+            const link = document.createElement("a");
+            link.href = objectUrl;
+            link.download = filename;
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+
+            window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+        } catch (error) {
+            if (error?.name === "AbortError") {
+                return;
+            }
+
+            console.error("Unable to download exported ZIP", error);
+            this.notify.error(this.l("Export File Unavailable"));
+        }
+    }
+
+    private async showExportActions(downloadUrl: string, filename: string): Promise<void> {
+        let objectUrl: string;
+        try {
+            const response = await fetch(downloadUrl);
+            if (!response.ok) {
+                throw new Error(`Unable to download ZIP file. Status: ${response.status}`);
+            }
+            objectUrl = URL.createObjectURL(await response.blob());
+        } catch (error) {
+            console.error("Unable to load exported ZIP", error);
+            this.notify.error(this.l("Export File Unavailable"));
+            return;
+        }
+
+        try {
+            const result = await Swal.fire({
+                text: `What do you want to do with ${filename}?`,
+                icon: "info",
+                showCancelButton: true,
+                showDenyButton: true,
+                showCloseButton: true,
+                confirmButtonText: "Open",
+                denyButtonText: "Save as",
+                cancelButtonText: "Save",
+                reverseButtons: false,
+                customClass: {
+                    denyButton: "swal-save-as-button"
+                }
+            });
+            if (result.isConfirmed) {
+                window.open(objectUrl, "_blank", "noopener,noreferrer");
+                return;
+            }
+
+            if (result.isDenied) {
+                await this.saveExportAs(objectUrl, filename);
+                return;
+            }
+
+            if (result.dismiss === Swal.DismissReason.cancel) {
+                await this.downloadExportedZip(objectUrl, filename);
+            }
+        } finally {
+            window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+        }
     }
 }

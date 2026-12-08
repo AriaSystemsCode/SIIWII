@@ -18445,6 +18445,65 @@ export class AppItemsServiceProxy {
         }
         return _observableOf(null as any);
     }
+
+    /**
+     * @param sessionSelectionKey (optional) 
+     * @param body (optional) 
+     * @return Success
+     */
+    exportItems(sessionSelectionKey: string | null | undefined, body: number[] | null | undefined): Observable<FileDto> {
+        let url_ = this.baseUrl + "/api/services/app/AppItems/ExportItems?";
+        if (sessionSelectionKey !== undefined && sessionSelectionKey !== null)
+            url_ += "sessionSelectionKey=" + encodeURIComponent("" + sessionSelectionKey) + "&";
+        url_ = url_.replace(/[?&]$/, "");
+
+        const content_ = JSON.stringify(body);
+
+        let options_ : any = {
+            body: content_,
+            observe: "response",
+            responseType: "blob",
+            headers: new HttpHeaders({
+                "Content-Type": "application/json-patch+json",
+                "Accept": "text/plain"
+            })
+        };
+
+        return this.http.request("post", url_, options_).pipe(_observableMergeMap((response_ : any) => {
+            return this.processExportItems(response_);
+        })).pipe(_observableCatch((response_: any) => {
+            if (response_ instanceof HttpResponseBase) {
+                try {
+                    return this.processExportItems(response_ as any);
+                } catch (e) {
+                    return _observableThrow(e) as any as Observable<FileDto>;
+                }
+            } else
+                return _observableThrow(response_) as any as Observable<FileDto>;
+        }));
+    }
+
+    protected processExportItems(response: HttpResponseBase): Observable<FileDto> {
+        const status = response.status;
+        const responseBlob =
+            response instanceof HttpResponse ? response.body :
+            (response as any).error instanceof Blob ? (response as any).error : undefined;
+
+        let _headers: any = {}; if (response.headers) { for (let key of response.headers.keys()) { _headers[key] = response.headers.get(key); }}
+        if (status === 200) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result200: any = null;
+            let resultData200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result200 = FileDto.fromJS(resultData200);
+            return _observableOf(result200);
+            }));
+        } else if (status !== 200 && status !== 204) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            }));
+        }
+        return _observableOf(null as any);
+    }
 }
 
 @Injectable()
@@ -19258,6 +19317,7 @@ export class AppItemsListsServiceProxy {
 
     /**
      * @param id (optional) 
+     * @param isMarketplaceList (optional) 
      * @return Success
      */
     getAppItemsListForView(id: number | undefined, isMarketplaceList: boolean | undefined): Observable<GetAppItemsListForEditOutput> {
@@ -83247,12 +83307,12 @@ export class PublishItemOptions implements IPublishItemOptions {
             this.itemListId = _data["itemListId"];
             this.sharingLevel = _data["sharingLevel"];
             this.message = _data["message"];
-            this.numberOfSubscribers = _data["numberOfSubscribers"];
             if (Array.isArray(_data["itemSharing"])) {
                 this.itemSharing = [] as any;
                 for (let item of _data["itemSharing"])
                     this.itemSharing!.push(ItemSharingDto.fromJS(item));
             }
+            this.numberOfSubscribers = _data["numberOfSubscribers"];
         }
     }
 
@@ -83273,12 +83333,12 @@ export class PublishItemOptions implements IPublishItemOptions {
         data["itemListId"] = this.itemListId;
         data["sharingLevel"] = this.sharingLevel;
         data["message"] = this.message;
-        data["numberOfSubscribers"] = this.numberOfSubscribers;
         if (Array.isArray(this.itemSharing)) {
             data["itemSharing"] = [];
             for (let item of this.itemSharing)
                 data["itemSharing"].push(item.toJSON());
         }
+        data["numberOfSubscribers"] = this.numberOfSubscribers;
         return data;
     }
 }
@@ -86078,6 +86138,7 @@ export class CreateOrEditAppItemsListDto implements ICreateOrEditAppItemsListDto
     usersCount!: number;
     statusCode!: string | undefined;
     statusId!: number | undefined;
+    ssin!: string | undefined;
     id!: number | undefined;
 
     [key: string]: any;
@@ -86112,6 +86173,7 @@ export class CreateOrEditAppItemsListDto implements ICreateOrEditAppItemsListDto
             this.usersCount = _data["usersCount"];
             this.statusCode = _data["statusCode"];
             this.statusId = _data["statusId"];
+            this.ssin = _data["ssin"];
             this.id = _data["id"];
         }
     }
@@ -86144,6 +86206,7 @@ export class CreateOrEditAppItemsListDto implements ICreateOrEditAppItemsListDto
         data["usersCount"] = this.usersCount;
         data["statusCode"] = this.statusCode;
         data["statusId"] = this.statusId;
+        data["ssin"] = this.ssin;
         data["id"] = this.id;
         return data;
     }
@@ -86161,6 +86224,7 @@ export interface ICreateOrEditAppItemsListDto {
     usersCount: number;
     statusCode: string | undefined;
     statusId: number | undefined;
+    ssin: string | undefined;
     id: number | undefined;
 
     [key: string]: any;

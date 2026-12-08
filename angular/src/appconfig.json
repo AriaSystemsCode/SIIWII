@@ -1,7 +1,7 @@
 {
-"attachmentBaseUrl": "https://localhost:44300",
-"remoteServiceBaseUrl": "https://localhost:44300",
-"appBaseUrl": "http://localhost:4200",
+"attachmentBaseUrl": "https://localhost:44388",
+"remoteServiceBaseUrl": "https://localhost:44388",
+"appBaseUrl": "http://localhost:4288",
 "siiwiiName": "Revolutionfabrics",
   "localeMappings": {
     "angular": [
