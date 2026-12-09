@@ -1,0 +1,66 @@
+<section class="schedule" aria-label="Time and Action schedule" [attr.aria-busy]="loading">
+
+    <!-- Title and controls -->
+    <header class="schedule__header">
+        <h2>Time &amp; Action</h2>
+
+        <div class="schedule__controls">
+            <label>
+                Timeline scale
+                <select [value]="scale" (change)="setScale($any($event.target).value)">
+                    <option *ngFor="let option of scales" [value]="option" [selected]="option === scale">
+                        {{ option }}
+                    </option>
+                </select>
+            </label>
+
+            <button type="button" (click)="reload()" [disabled]="loading">Reload</button>
+        </div>
+    </header>
+
+    <!-- Messages -->
+    <p *ngIf="loading" role="status">Loading operations…</p>
+    <p *ngIf="error" class="schedule__error" role="alert">{{ error }}</p>
+    <p *ngIf="!loading && !error && !tasks.length">No operations found.</p>
+
+    <!-- Gantt chart (read only) -->
+    <ejs-gantt
+        *ngIf="tasks.length"
+        class="schedule__chart"
+        [dataSource]="tasks"
+        [taskFields]="taskFields"
+        [projectStartDate]="$any(timelineStart)"
+        [timelineSettings]="timelineSettings"
+        [toolbar]="toolbar"
+        [splitterSettings]="{ position: '54%' }"
+        [treeColumnIndex]="0"
+        [allowSelection]="false"
+        [allowUnscheduledTasks]="true"
+        [includeWeekend]="true"
+        [readOnly]="true"
+        taskMode="Manual"
+        [dateFormat]="dateFormat"
+        width="100%"
+        height="540px">
+
+        <e-columns>
+            <e-column field="name" headerText="Project / operation" width="245"></e-column>
+            <e-column field="id" [isPrimaryKey]="true" [visible]="false"></e-column>
+            <e-column field="operationId" headerText="Code" width="95"></e-column>
+            <e-column field="owner" headerText="Responsible" width="125"></e-column>
+            <e-column field="calendarId" headerText="Calendar" width="95"></e-column>
+            <e-column field="startDate" headerText="Schedule start" type="date" format="dd MMM yyyy" width="135"></e-column>
+            <e-column field="endDate" headerText="Schedule finish" type="date" format="dd MMM yyyy" width="135"></e-column>
+            <e-column field="actualStart" headerText="Actual start" type="date" format="dd MMM yyyy" width="130"></e-column>
+            <e-column field="actualFinish" headerText="Actual finish" type="date" format="dd MMM yyyy" width="130"></e-column>
+            <e-column field="progress" headerText="Progress (%)" type="number" width="110"></e-column>
+        </e-columns>
+    </ejs-gantt>
+
+    <!-- Paging -->
+    <footer *ngIf="tasks.length || previousSkips.length" class="schedule__pager">
+        <span>{{ totalCount }} operations · Page {{ previousSkips.length + 1 }}</span>
+        <button type="button" (click)="previous()" [disabled]="loading || !previousSkips.length">Previous</button>
+        <button type="button" (click)="next()" [disabled]="loading || nextSkip === null">Next</button>
+    </footer>
+</section>

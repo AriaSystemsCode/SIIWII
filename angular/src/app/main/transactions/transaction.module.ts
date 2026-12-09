@@ -69,6 +69,7 @@ import { ViewSalesRepInfoComponent } from './app-TransactionTabsInfo/Components/
 import { TransactionsFilterComponent } from './appTransactions/transactions-filter/transactions-filter.component';
 import { DashboardModule } from '../dashboard/dashboard.module';
 import { GanttModule } from '@syncfusion/ej2-angular-gantt';
+import { PmprjdtGanttComponent } from './pmprjdt-gantt/pmprjdt-gantt.component';
 
 @NgModule({
     declarations: [
@@ -90,7 +91,8 @@ import { GanttModule } from '@syncfusion/ej2-angular-gantt';
         CreateOrEditExtraDataComponent,
         ViewExtraDataComponent,
         CreateTransactionModal,
-        TransactionsFilterComponent
+        TransactionsFilterComponent,
+        PmprjdtGanttComponent
     ],
     imports: [
         CommonModule,
