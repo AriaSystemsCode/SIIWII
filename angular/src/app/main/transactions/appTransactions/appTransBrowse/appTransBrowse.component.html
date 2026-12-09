@@ -628,7 +628,7 @@
                                         <p-paginator #paginator [first]="headerFirst" [rows]="headerPageSize"
                                             [totalRecords]="primengTableHelper.totalRecordsCount" [rowsPerPageOptions]="headerViewMode === 'cards'
     ? cardPageSizeOptions
-    : tablePageSizeOptions" (onPageChange)="onHeaderPageChange($event)">
+    : headerViewMode === 'gantt' ? [10] : tablePageSizeOptions" (onPageChange)="onHeaderPageChange($event)">
                                         </p-paginator>
                                         <span class="total-records-count">
                                             {{ l('TotalRecordsCount', primengTableHelper.totalRecordsCount) }}

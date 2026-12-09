@@ -1,5 +1,6 @@
 ﻿import { ChangeDetectorRef, Component, Injector, OnDestroy, OnInit, ViewChild } from '@angular/core';
 import { AppItemsServiceProxy, AppTransactionServiceProxy, SycEntityObjectStatusesServiceProxy, SycEntityObjectTypesServiceProxy } from '@shared/service-proxies/service-proxies';
+import { HttpClient } from '@angular/common/http';
 import { AppComponentBase } from '@shared/common/app-component-base';
 import { Paginator } from 'primeng/paginator';
 import { SelectItem } from 'primeng/api';
@@ -109,6 +110,15 @@ interface GanttSavedRow {
     ganttProperties?: { taskId?: number | string; startDate?: Date; endDate?: Date };
 }
 
+interface ErpTableDataPage {
+    items?: unknown[][];
+    Items?: unknown[][];
+    totalCount?: number;
+    TotalCount?: number;
+    nextSkip?: number | null;
+    NextSkip?: number | null;
+}
+
 @Component({
     selector: 'appTransBrowse',
     templateUrl: './appTransBrowse.component.html',
@@ -191,6 +201,10 @@ export class AppTransactionsBrowseComponent extends AppComponentBase implements 
     };
 
     ganttRows: TransactionGanttRow[] = [];
+    erpPmprjdtRows: unknown[][] = [];
+    erpPmprjdtTotalCount = 0;
+    erpPmprjdtNextSkip: number | null = null;
+    erpPmprjdtLoading = false;
     private apiGanttRows: TransactionGanttRow[] = [];
     private demoGanttRows: TransactionGanttRow[] = [];
     private undoStack: TransactionGanttRow[][] = [];
@@ -299,7 +313,8 @@ export class AppTransactionsBrowseComponent extends AppComponentBase implements 
         private _sycEntityObjectTypesServiceProxy: SycEntityObjectTypesServiceProxy,
         private _sycEntityObjectStatusesAppService: SycEntityObjectStatusesServiceProxy,
         private cdr: ChangeDetectorRef,
-        private appItemsService: AppItemsServiceProxy
+        private appItemsService: AppItemsServiceProxy,
+        private http: HttpClient
     ) {
         super(injector);
         this.tenantRoleService.loadRoles();
@@ -365,6 +380,10 @@ export class AppTransactionsBrowseComponent extends AppComponentBase implements 
             this.cardPageSize = event.rows;
         } else {
             this.tablePageSize = event.rows;
+        }
+
+        if (this.headerViewMode === 'gantt') {
+            this.loadErpPmprjdtPage(pageSizeChanged ? 0 : event.first);
         }
 
         this.getAppTransactions({
@@ -1013,7 +1032,35 @@ export class AppTransactionsBrowseComponent extends AppComponentBase implements 
 
         this.headerViewMode = mode;
         this.ganttRows = [];
+        if (mode === 'gantt') {
+            this.tablePageSize = 10;
+            this.loadErpPmprjdtPage(0);
+        }
         this.getAppTransactions();
+    }
+
+    private loadErpPmprjdtPage(skipCount: number): void {
+        const url = `${AppConsts.remoteServiceBaseUrl}/api/services/app/ErpDictionaryTable/GetPmprjdtPage`;
+        this.erpPmprjdtLoading = true;
+
+        this.http.get<ErpTableDataPage | { result?: ErpTableDataPage }>(url, {
+            params: { skipCount: String(skipCount) }
+        }).pipe(finalize(() => {
+            this.erpPmprjdtLoading = false;
+        })).subscribe({
+            next: response => {
+                const page = (response as { result?: ErpTableDataPage }).result ?? response as ErpTableDataPage;
+                this.erpPmprjdtRows = page.items ?? page.Items ?? [];
+                this.erpPmprjdtTotalCount = page.totalCount ?? page.TotalCount ?? this.erpPmprjdtRows.length;
+                this.erpPmprjdtNextSkip = page.nextSkip ?? page.NextSkip ?? null;
+            },
+            error: () => {
+                this.erpPmprjdtRows = [];
+                this.erpPmprjdtTotalCount = 0;
+                this.erpPmprjdtNextSkip = null;
+                this.notify.error('Could not load ERP project details.');
+            }
+        });
     }
 
     ngOnDestroy(): void {
