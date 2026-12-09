@@ -1361,7 +1361,7 @@ namespace onetouch.Message
                 message.SenderId = (int)AbpSession.UserId;
                 message.OriginalMessageId = input.Messageid;
 
-                if (input.CreateMessageInput.ParentId > 0)
+                if (input.CreateMessageInput.ParentId > 0 && input.CreateMessageInput.MesasgeObjectType == MesasgeObjectType.Message)
                 {
                     using (UnitOfWorkManager.Current.DisableFilter(AbpDataFilters.MustHaveTenant, AbpDataFilters.MayHaveTenant))
                     {
