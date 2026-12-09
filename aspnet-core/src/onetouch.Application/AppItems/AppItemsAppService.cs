@@ -1501,7 +1501,8 @@ namespace onetouch.AppItems
             }
 
             var query = _appItemRepository.GetAll().Include(e => e.EntityFk).ThenInclude(e => e.EntityAttachments)
-                .Where(e => e.TenantOwner == AbpSession.TenantId
+                .Where(e => (e.TenantOwner == AbpSession.TenantId
+                    || (e.TenantOwner == 0 && e.TenantId == AbpSession.TenantId))
                     && (e.SharingLevel == 1 || e.SharingLevel == 2)
                     && (e.EntityId != input.EntityId)
                     && !exceptList.Contains(e.EntityId)
@@ -2147,7 +2148,7 @@ namespace onetouch.AppItems
             // Keep item and entity timestamps aligned and generate SSIN only when the item does not already have one.
             appItem.TimeStamp = timeStamp;
             entity.TimeStamp = timeStamp;
-            if (appItem.TenantOwner == null)
+            if (appItem.TenantOwner == 0)
                 appItem.TenantOwner = int.Parse(AbpSession.TenantId.ToString());
             if (string.IsNullOrEmpty(appItem.SSIN) && !input.SkipGenerateSsin)
             {
@@ -2619,7 +2620,7 @@ namespace onetouch.AppItems
                     // Generate child SSIN when needed, save the child entity, then insert/update the child item.
                     appItemChild.TimeStamp = timeStamp;
                     childEntity.TimeStamp = timeStamp;
-                    if (appItemChild.TenantOwner == null)
+                    if (appItemChild.TenantOwner == 0)
                         appItemChild.TenantOwner = int.Parse(AbpSession.TenantId.ToString());
                     if (input.Id == 0 && childEntity.TenantOwner != null && childEntity.TenantOwner != 0)
                     {
