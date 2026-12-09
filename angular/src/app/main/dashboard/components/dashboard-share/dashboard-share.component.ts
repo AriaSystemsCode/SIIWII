@@ -42,7 +42,7 @@ export class DashboardShareComponent
     @Input() visible = false;
     @Input() dashboardName = '';
     @Input() dashboardId: number | null = null;
-
+@Input() sharingLevel: number | null | undefined;
     @Output() visibleChange = new EventEmitter<boolean>();
     @Output() saved = new EventEmitter<boolean>();
 
@@ -132,36 +132,29 @@ private removalTimer: ReturnType<typeof setTimeout> | null = null;
         );
     }
 
-    private initializeMode(): void {
-        const nonOwners = this.tenantUsers.filter(user => !user.isOwner);
-        const sharedNonOwners = nonOwners.filter(user => user.canView || user.canEdit);
-        if (sharedNonOwners.length === 0) {
-            this.mode = 'private';
-            this.allUsersAccess = 'View';
+   private initializeMode(): void {
+    this.allUsersAccess = 'View';
 
-            return;
-        }
-        if (
-            nonOwners.length > 0 &&
-            sharedNonOwners.length ===
-            nonOwners.length
-        ) {
-
+    switch (this.sharingLevel) {
+        case 1: {
             this.mode = 'all';
-            this.allUsersAccess =
-                sharedNonOwners.every(
-                    user =>
-                        user.canEdit
-                )
-                    ? 'Edit'
-                    : 'View';
 
-
-            return;
+            const nonOwners = this.tenantUsers.filter(user => !user.isOwner);
+            if (nonOwners.length > 0 && nonOwners.every(user => user.canEdit)) {
+                this.allUsersAccess = 'Edit';
+            }
+            break;
         }
 
-        this.mode = 'specific';
+        case 2:
+            this.mode = 'specific';
+            break;
+
+        default:
+            this.mode = 'private';
+            break;
     }
+}
 
     private refreshSharedUsers(): void {
 
@@ -432,36 +425,30 @@ private commitPendingRemoval(): void {
     }
 
 
-  get shareStatusText(): string {
-    const nonOwners = this.originalTenantUsers.filter(
-        user => !user.isOwner
-    );
+get isShared(): boolean {
+    return this.sharingLevel === 1 ||
+        (this.sharingLevel === 2 && this.sharedUsersCount > 0);
+}
 
-    const sharedNonOwners = nonOwners.filter(
-        user => user.canView || user.canEdit
-    );
-
-    if (sharedNonOwners.length === 0) {
-        return this.l('SharedWithNoOne');
-    }
-
-    if (
-        nonOwners.length > 0 &&
-        sharedNonOwners.length === nonOwners.length
-    ) {
+get shareStatusText(): string {
+    if (this.sharingLevel === 1) {
         return this.l('SharedWithEveryone');
     }
 
-    if (sharedNonOwners.length === 1) {
-        return this.l('SharedWithOneUser');
+    if (this.sharingLevel !== 2) {
+        return this.l('SharedWithNoOne');
     }
 
-    return this.l(
-        'SharedWithUsers',
-        sharedNonOwners.length
-    );
-}
+    const count = this.sharedUsersCount;
 
+    if (count === 0) {
+        return this.l('SharedWithNoOne');
+    }
+
+    return count === 1
+        ? this.l('SharedWithOneUser')
+        : this.l('SharedWithUsers', count);
+}
     get sharedUsersCount(): number {
         return this.originalTenantUsers.filter(
             user =>
