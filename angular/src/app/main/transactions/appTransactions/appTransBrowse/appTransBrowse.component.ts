@@ -14,8 +14,53 @@ import * as moment from 'moment';
 import {
     InsertInSpreadsheetDialogComponent
 } from '@app/main/dashboard/components/insert-in-spreadsheet-dialog/insert-in-spreadsheet-dialog.component';
+import {
+    ColumnMenuService,
+    ContextMenuItem,
+    ContextMenuService,
+    CriticalPathService,
+    DayMarkersService,
+    EditService,
+    EditSettingsModel,
+    TimelineSettingsModel,
+    VirtualScrollService,
+    ExcelExportService,
+    FilterService,
+    GanttComponent,
+    PdfExportService,
+    ReorderService,
+    ResizeService,
+    RowDDService,
+    SelectionService,
+    SelectionSettingsModel,
+    SortService,
+    ToolbarService,
+    ToolbarItem
+} from '@syncfusion/ej2-angular-gantt';
 type RowKey = string | number;
+type GanttScale = 'Day' | 'Month' | 'Quarter' | 'Year';
 type HeaderViewMode = 'table' | 'cards' | 'gantt';
+
+/** Small built-in pictures for demo tasks, so they load on every server. */
+const demoPicture = (svg: string): string =>
+    `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
+        `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">${svg}</svg>`)}`;
+
+const DEMO_PICTURES = {
+    box: demoPicture('<rect width="24" height="24" rx="4" fill="#f3e3c7"/>'
+        + '<path d="M5 9l7-4 7 4v7l-7 4-7-4z" fill="#c8964f" stroke="#8a5a1e"/>'
+        + '<path d="M5 9l7 4 7-4M12 13v7" fill="none" stroke="#8a5a1e"/>'),
+    pallet: demoPicture('<rect width="24" height="24" rx="4" fill="#dbe7f7"/>'
+        + '<rect x="5" y="6" width="14" height="9" fill="#7b9fd6"/>'
+        + '<rect x="4" y="15" width="16" height="2" fill="#8a5a1e"/>'
+        + '<rect x="5" y="17" width="2" height="2" fill="#8a5a1e"/><rect x="17" y="17" width="2" height="2" fill="#8a5a1e"/>'),
+    shirt: demoPicture('<rect width="24" height="24" rx="4" fill="#efe6f1"/>'
+        + '<path d="M9 5l-5 3 2 4 2-1v9h8v-9l2 1 2-4-5-3c-1 2-5 2-6 0z" fill="#6a1b6e"/>')
+};
+
+/** Ids used by the demo tasks. */
+const DEMO_ORDER_ID = 1000000001;
+const DEMO_TNA_ORDER_ID = 1000000010;
 
 interface TransactionGanttSource {
     id: number;
@@ -25,10 +70,33 @@ interface TransactionGanttSource {
     startDate?: unknown;
     completeDate?: unknown;
     availableDate?: unknown;
+    buyerCompanyName?: string | null;
+    sellerCompanyName?: string | null;
+    reference?: string | null;
+    thumbnailUrl?: string | null;
+    baselineStartDate?: unknown;
+    baselineEndDate?: unknown;
 }
 
 interface TransactionGanttRow {
     id: number;
+    parentId?: number;
+    transactionId?: number;
+    demo?: boolean;
+    editableDemo?: boolean;
+    manual?: boolean;
+    progress: number;
+    duration?: number;
+    predecessor?: string;
+    thumbnailUrl?: string | null;
+    buyer?: string | null;
+    seller?: string | null;
+    reference?: string | null;
+    baselineStartDate?: Date | null;
+    baselineEndDate?: Date | null;
+    resourceIds?: number[];
+    segmentId?: number;
+    segments?: { startDate: Date; endDate: Date }[];
     name: string;
     status: string;
     startDate: Date | null;
@@ -36,10 +104,21 @@ interface TransactionGanttRow {
     availableDate: Date | null;
 }
 
+interface GanttSavedRow {
+    taskData?: { id?: number | string };
+    ganttProperties?: { taskId?: number | string; startDate?: Date; endDate?: Date };
+}
+
 @Component({
     selector: 'appTransBrowse',
     templateUrl: './appTransBrowse.component.html',
     styleUrls: ['./appTransBrowse.component.scss'],
+    providers: [
+        ToolbarService, SortService, FilterService, ColumnMenuService,
+        ResizeService, ReorderService, ExcelExportService, PdfExportService,
+        CriticalPathService, DayMarkersService, EditService, VirtualScrollService,
+        SelectionService, ContextMenuService, RowDDService
+    ],
     animations: [appModuleAnimation()],
 
 })
@@ -112,12 +191,86 @@ export class AppTransactionsBrowseComponent extends AppComponentBase implements 
     };
 
     ganttRows: TransactionGanttRow[] = [];
+    private apiGanttRows: TransactionGanttRow[] = [];
+    private demoGanttRows: TransactionGanttRow[] = [];
+    private undoStack: TransactionGanttRow[][] = [];
+    private redoStack: TransactionGanttRow[][] = [];
+    private nextDemoTaskId = 1000000100;
+    showGanttExamples = true;
+    showGanttResources = false;
+    readonly ganttScales: GanttScale[] = ['Day', 'Month', 'Quarter', 'Year'];
+    ganttScale: GanttScale = 'Month';
+
     readonly ganttTaskFields = {
         id: 'id',
+        parentID: 'parentId',
         name: 'name',
         startDate: 'startDate',
-        endDate: 'endDate'
+        endDate: 'endDate',
+        duration: 'duration',
+        progress: 'progress',
+        dependency: 'predecessor',
+        baselineStartDate: 'baselineStartDate',
+        baselineEndDate: 'baselineEndDate',
+        resourceInfo: 'resourceIds',
+        segments: 'segments',
+        manual: 'manual'
     };
+
+    readonly ganttResources = [
+        { id: 1, name: 'Demo warehouse' },
+        { id: 2, name: 'Demo shipping team' },
+        { id: 3, name: 'Demo supplier' },
+        { id: 4, name: 'Demo buyer' },
+        { id: 5, name: 'Demo factory' },
+        { id: 6, name: 'Demo QA' }
+    ];
+    readonly ganttResourceFields = { id: 'id', name: 'name' };
+    readonly ganttEditSettings: EditSettingsModel = {
+        mode: 'Dialog',
+        // EJ2 34.2.8 requires its dialog module during a Resource View save.
+        allowEditing: true,
+        allowTaskbarEditing: true,
+        allowAdding: false,
+        allowDeleting: false
+    };
+    readonly ganttWorkWeek = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
+    /** Working hours of a day. Bars start at 08:00 and end at 17:00 (see toGanttDate). */
+    readonly ganttDayWorkingTime = [{ from: 8, to: 17 }];
+    readonly ganttSelectionSettings: SelectionSettingsModel = { mode: 'Row', type: 'Single' };
+    /** Right-click menu: only actions that don't change data. */
+    readonly ganttContextMenuItems: ContextMenuItem[] = ['AutoFitAll', 'AutoFit', 'SortAscending', 'SortDescending'];
+    ganttProjectStart?: Date;
+    ganttEventMarkers: { day: Date; label: string }[] = [];
+    ganttHolidays: { from: Date; to?: Date; label?: string }[] = [];
+
+    private readonly ganttTimelines: Record<GanttScale, TimelineSettingsModel> = {
+        Day: {
+            topTier: { unit: 'Month', format: 'MMM yyyy' },
+            bottomTier: { unit: 'Day', format: 'dd' },
+            timelineUnitSize: 34
+        },
+        Month: {
+            topTier: { unit: 'Year', format: 'yyyy' },
+            bottomTier: { unit: 'Month', format: 'MMM' },
+            timelineUnitSize: 78
+        },
+        Quarter: {
+            topTier: { unit: 'Year', format: 'yyyy' },
+            bottomTier: {
+                unit: 'Month', count: 3,
+                formatter: (day: Date) => `Q${Math.floor(day.getMonth() / 3) + 1}`
+            },
+            timelineUnitSize: 105
+        },
+        Year: {
+            topTier: { unit: 'None' },
+            bottomTier: { unit: 'Year', format: 'yyyy' },
+            timelineUnitSize: 190
+        }
+    };
+    ganttTimeline = this.ganttTimelines[this.ganttScale];
+
     transactionPdfUrls = new Map<RowKey, string>();
     transactionPdfPreviews = new Map<string, string | null>();
     private pdfPreviewSubscription?: Subscription;
@@ -129,6 +282,14 @@ export class AppTransactionsBrowseComponent extends AppComponentBase implements 
     allMatchingSelected = false;
     isExporting = false;
     private readonly EXPORT_BATCH_SIZE = 100;
+
+    readonly transactionGanttToolbar: ToolbarItem[] = [
+        'Search', 'ExpandAll', 'CollapseAll', 'PrevTimeSpan', 'NextTimeSpan',
+        'ZoomIn', 'ZoomOut', 'ZoomToFit',
+        'ExcelExport', 'CsvExport', 'PdfExport'
+    ];
+
+
 
 
     constructor(
@@ -160,6 +321,22 @@ export class AppTransactionsBrowseComponent extends AppComponentBase implements 
         this.initFilterForm();
 
     }
+    onTransactionGanttToolbarClick(
+    event: { item: { id?: string } },
+    gantt: GanttComponent
+): void {
+    switch (event.item.id) {
+        case 'transactionGantt_excelexport':
+            gantt.excelExport();
+            break;
+        case 'transactionGantt_csvexport':
+            gantt.csvExport();
+            break;
+        case 'transactionGantt_pdfexport':
+            gantt.pdfExport({ fileName: 'Transaction-schedule.pdf', pageOrientation: 'Landscape' });
+            break;
+    }
+}
 
     readonly cardPageSizeOptions = [12, 24, 36, 48, 60];
 
@@ -412,7 +589,7 @@ export class AppTransactionsBrowseComponent extends AppComponentBase implements 
             this.primengTableHelper.totalRecordsCount = result.totalCount;
             this.primengTableHelper.records = result.items;
             if (this.headerViewMode === 'gantt') {
-                this.ganttRows = (result.items ?? []).map(record => this.toGanttRow(record));
+                this.setGanttPage(result.items ?? []);
             }
             this.loadTransactionPdfPreviews();
             this.primengTableHelper.hideLoadingIndicator();
@@ -438,8 +615,17 @@ export class AppTransactionsBrowseComponent extends AppComponentBase implements 
 
         return {
             id: record.id,
+            transactionId: record.id,
+            manual: true,
             name: record.name?.trim() || `#${record.code ?? record.id}`,
-            status: record.entityObjectStatusCode ?? '',
+            status: record.entityObjectStatusCode?.trim().toUpperCase() ?? '',
+            progress: this.getGanttProgress(record.entityObjectStatusCode),
+            buyer: record.buyerCompanyName,
+            seller: record.sellerCompanyName,
+            reference: record.reference,
+            thumbnailUrl: record.thumbnailUrl,
+            baselineStartDate: this.toGanttDate(record.baselineStartDate),
+            baselineEndDate: this.toGanttDate(record.baselineEndDate, true),
             startDate,
             endDate: startDate && endDate && endDate < startDate ? null : endDate,
             availableDate: this.toGanttDate(record.availableDate)
@@ -465,10 +651,358 @@ export class AppTransactionsBrowseComponent extends AppComponentBase implements 
         this.onSelectionChange(this.currentRows.find(record => record.id === id));
     }
 
-    setGanttRowChecked(id: number, checked: boolean): void {
-        const record = this.currentRows.find(row => row.id === id);
-        if (record) {
-            this.setRowChecked(record, checked);
+    private getGanttProgress(status?: string | null): number {
+        switch (status?.trim().toUpperCase()) {
+            case 'OPEN': return 100;
+            case 'DRAFT': return 50;
+            case 'CANCELLED':
+            case 'CANCELED':
+            default: return 0;
+        }
+    }
+
+    setGanttScale(scale: GanttScale): void {
+        this.ganttScale = scale;
+        this.ganttTimeline = this.ganttTimelines[scale];
+    }
+
+    setGanttExamples(visible: boolean): void {
+        this.showGanttExamples = visible;
+        if (!visible) {
+            this.showGanttResources = false;
+        }
+        this.refreshGanttRows();
+    }
+
+    private setGanttPage(records: TransactionGanttSource[]): void {
+        this.apiGanttRows = records.flatMap(record => {
+            const order = this.toGanttRow(record);
+            if (!order.availableDate) {
+                return [order];
+            }
+
+            return [order, {
+                id: -order.id - 1000000,
+                parentId: order.id,
+                name: this.l('AvailableDate'),
+                status: order.status,
+                progress: order.progress,
+                startDate: order.availableDate,
+                endDate: null,
+                duration: 0,
+                manual: true,
+                availableDate: null
+            }];
+        });
+
+        if (!this.demoGanttRows.length) {
+            const dates = this.apiGanttRows.flatMap(row => row.startDate ? [row.startDate] : []);
+            const anchor = dates.reduce((first, date) => date < first ? date : first,
+                dates[0] ?? new Date(2026, 0, 1));
+            this.demoGanttRows = this.buildGanttExamples(anchor);
+        }
+        this.refreshGanttRows();
+    }
+
+    private buildGanttExamples(anchor: Date): TransactionGanttRow[] {
+        const start = (offset: number) => moment(anchor).startOf('day').add(offset, 'days').hour(8).toDate();
+        const end = (offset: number) => moment(start(offset)).hour(17).toDate();
+        return [
+            {
+                id: DEMO_ORDER_ID, name: 'Demo: Fulfillment plan', status: 'DRAFT', progress: 50,
+                startDate: start(0), endDate: end(48), availableDate: null, demo: true
+            },
+            {
+                id: 1000000002, parentId: DEMO_ORDER_ID, name: 'Demo: Allocate inventory', status: 'DRAFT', progress: 50,
+                startDate: start(0), endDate: end(12), availableDate: null, demo: true,
+                resourceIds: [1],
+                thumbnailUrl: 'https://app-testing.siiwii.net:4001/attachments/-1/3511822d-e3f7-4077-113f-c098724fc015.jpg',
+                buyer: 'Demo retailer', seller: 'Demo supplier', reference: 'DEMO-001'
+            },
+            {
+                id: 1000000003, parentId: DEMO_ORDER_ID, name: 'Demo: Pack in two batches', status: 'DRAFT', progress: 50,
+                startDate: start(15), endDate: end(48), availableDate: null, demo: true,
+                predecessor: '1000000002FS', resourceIds: [1, 2],
+                thumbnailUrl: 'https://app-testing.siiwii.net:4001/attachments/-1/3511822d-e3f7-4077-113f-c098724fc015.jpg',
+                baselineStartDate: start(15), baselineEndDate: end(39),
+                segments: [
+                    { startDate: start(15), endDate: end(24) },
+                    { startDate: start(33), endDate: end(48) }
+                ]
+            },
+            {
+                id: 1000000004, name: 'Demo: Draft order', status: 'DRAFT', progress: 50,
+                startDate: start(8), endDate: end(35), availableDate: null, demo: true,
+                editableDemo: true, resourceIds: [2]
+            },
+            {
+                id: 1000000005, name: 'Demo: Cancelled order', status: 'CANCELLED', progress: 0,
+                startDate: start(25), endDate: end(55), availableDate: null, demo: true
+            },
+            {
+                id: 1000000006, name: 'Demo: Open order', status: 'OPEN', progress: 100,
+                startDate: start(4), endDate: end(19), availableDate: null, demo: true
+            },
+            ...this.buildTimeAndActionExample(start, end)
+        ];
+    }
+
+    /**
+     * Time & Action demo: one order with its stages, approvals, original plan (baseline),
+     * owners (resources) and ship date. Stages are linked, so a late stage pushes the next ones.
+     */
+    private buildTimeAndActionExample(
+        start: (offset: number) => Date,
+        end: (offset: number) => Date
+    ): TransactionGanttRow[] {
+        const parentId = DEMO_TNA_ORDER_ID;
+        const stage = (
+            id: number, name: string, from: number, to: number, progress: number,
+            resourceId: number, predecessor?: string, planFrom = from, planTo = to
+        ): TransactionGanttRow => ({
+            id, parentId, name, status: 'DRAFT', progress, demo: true, availableDate: null,
+            startDate: start(from), endDate: end(to), predecessor, resourceIds: [resourceId],
+            baselineStartDate: start(planFrom), baselineEndDate: end(planTo)
+        });
+        const approval = (
+            id: number, name: string, day: number, resourceId: number, predecessor: string
+        ): TransactionGanttRow => ({
+            id, parentId, name, status: 'DRAFT', progress: 0, demo: true, availableDate: null,
+            startDate: start(day), endDate: null, duration: 0, predecessor, resourceIds: [resourceId]
+        });
+
+        return [
+            {
+                id: parentId, name: 'Demo: T&A – PO 1001 · Style 5521', status: 'DRAFT', progress: 45,
+                startDate: start(0), endDate: end(40), availableDate: null, demo: true,
+                thumbnailUrl: DEMO_PICTURES.shirt
+            },
+            stage(1000000011, 'Fabric booking', 0, 4, 100, 3),
+            approval(1000000012, 'Lab dip approval', 7, 4, '1000000011FS'),
+            stage(1000000013, 'Sampling', 8, 16, 100, 3, '1000000012FS', 7, 13),
+            approval(1000000014, 'PP sample approval', 17, 4, '1000000013FS'),
+            stage(1000000015, 'Bulk production', 18, 32, 35, 5, '1000000014FS', 15, 29),
+            stage(1000000016, 'Final inspection', 33, 35, 0, 6, '1000000015FS', 30, 32),
+            approval(1000000017, 'Ex-factory', 36, 5, '1000000016FS')
+        ];
+    }
+
+    /** The demo ship date, shown as a dashed line while demo tasks are on. */
+    private get demoShipDate(): Date | undefined {
+        return this.demoGanttRows.find(row => row.id === 1000000017)?.startDate ?? undefined;
+    }
+
+    private refreshGanttRows(): void {
+        const rows = this.showGanttExamples
+            ? [...this.apiGanttRows, ...this.demoGanttRows]
+            : this.apiGanttRows;
+        // Quarter cells start at January, even if the first task starts midyear.
+        const dates = rows.flatMap(row => [row.startDate, row.endDate])
+            .filter((date): date is Date => date instanceof Date);
+        this.ganttProjectStart = dates.length
+            ? new Date(Math.min(...dates.map(date => date.getFullYear())), 0, 1)
+            : undefined;
+        // One dashed line for each different Available Date on the page.
+        const availableDays = new Map<string, Date>();
+        for (const row of this.apiGanttRows) {
+            if (row.availableDate) {
+                availableDays.set(moment(row.availableDate).format('YYYY-MM-DD'), row.availableDate);
+            }
+        }
+        this.ganttEventMarkers = Array.from(availableDays.values())
+            .map(day => ({ day, label: this.l('AvailableDate') }));
+
+        const shipDate = this.showGanttExamples ? this.demoShipDate : undefined;
+        if (shipDate) {
+            this.ganttEventMarkers.push({ day: shipDate, label: 'Demo: Ship date' });
+        }
+
+        // Holidays are non-working days. Load the company calendar here when it is available.
+        const demoStart = this.demoGanttRows.find(row => row.id === DEMO_ORDER_ID)?.startDate;
+        this.ganttHolidays = this.showGanttExamples && demoStart
+            ? [{ from: this.nextWorkday(moment(demoStart).add(21, 'days')), label: 'Demo holiday' }]
+            : [];
+        this.ganttRows = rows.map(row => ({
+            ...row,
+            startDate: row.startDate ? new Date(row.startDate.getTime()) : null,
+            endDate: row.endDate ? new Date(row.endDate.getTime()) : null,
+            resourceIds: row.resourceIds?.slice(),
+            segments: row.segments?.map(segment => ({ ...segment }))
+        }));
+    }
+
+    private commitGanttExamples(rows: TransactionGanttRow[]): void {
+        this.undoStack.push(this.demoGanttRows);
+        this.redoStack = [];
+        this.demoGanttRows = rows;
+        this.refreshGanttRows();
+    }
+
+    get canUndoGanttDemo(): boolean { return this.undoStack.length > 0; }
+    get canRedoGanttDemo(): boolean { return this.redoStack.length > 0; }
+
+    undoGanttDemo(): void {
+        const previous = this.undoStack.pop();
+        if (!previous) return;
+        this.redoStack.push(this.demoGanttRows);
+        this.demoGanttRows = previous;
+        this.refreshGanttRows();
+    }
+
+    redoGanttDemo(): void {
+        const next = this.redoStack.pop();
+        if (!next) return;
+        this.undoStack.push(this.demoGanttRows);
+        this.demoGanttRows = next;
+        this.refreshGanttRows();
+    }
+
+    addGanttExample(): void {
+        const anchor = this.ganttProjectStart ?? new Date(2026, 0, 1);
+        this.commitGanttExamples([...this.demoGanttRows, {
+            id: this.nextDemoTaskId++, name: 'Demo: New draft task',
+            status: 'DRAFT', progress: 50, startDate: moment(anchor).add(7, 'days').hour(8).toDate(),
+            endDate: moment(anchor).add(11, 'days').hour(17).toDate(),
+            availableDate: null, demo: true, editableDemo: true, resourceIds: [2]
+        }]);
+    }
+
+    renameGanttExample(id: number, name: string): void {
+        const title = name.trim();
+        const task = this.demoGanttRows.find(row => row.id === id && row.editableDemo);
+        if (!task || !title || task.name === title) return;
+        this.commitGanttExamples(this.demoGanttRows.map(row => row === task ? { ...row, name: title } : row));
+    }
+
+    reparentGanttExample(id: number): void {
+        const task = this.demoGanttRows.find(row => row.id === id && row.editableDemo);
+        if (!task) return;
+        this.commitGanttExamples(this.demoGanttRows.map(row => row === task
+            ? { ...row, parentId: row.parentId == null ? DEMO_ORDER_ID : undefined }
+            : row));
+    }
+
+    deleteGanttExample(id: number): void {
+        if (!this.demoGanttRows.some(row => row.id === id && row.editableDemo)) return;
+        this.commitGanttExamples(this.demoGanttRows.filter(row => row.id !== id));
+    }
+
+    private nextWorkday(day: moment.Moment): Date {
+        const date = day.clone().startOf('day');
+        while (date.isoWeekday() > 5) {
+            date.add(1, 'day');
+        }
+        return date.toDate();
+    }
+
+    private isEditableDemo(id?: number): boolean {
+        return id != null && this.demoGanttRows.some(row => row.id === id && row.editableDemo);
+    }
+
+    private getDraggedTaskId(data: unknown): number | undefined {
+        const record = Array.isArray(data) ? data[0] : data;
+        return this.getGanttTaskId(record as GanttSavedRow);
+    }
+
+    /** Row drag and drop: only editable demo tasks can be picked up. */
+    onGanttRowDragStartHelper(event: { data?: unknown; cancel?: boolean }): void {
+        event.cancel = this.showGanttResources || !this.isEditableDemo(this.getDraggedTaskId(event.data));
+    }
+
+    /**
+     * Row drop: move an editable demo task above, below or into a demo order.
+     * The drop is applied to the demo data (so Undo / Redo work) instead of inside the chart.
+     */
+    onGanttRowDrop(
+        event: { data?: unknown; dropIndex?: number; dropPosition?: string; cancel?: boolean },
+        gantt: GanttComponent
+    ): void {
+        event.cancel = true;
+
+        const taskId = this.getDraggedTaskId(event.data);
+        const target = gantt.flatData?.[event.dropIndex ?? -1] as unknown as GanttSavedRow | undefined;
+        const targetId = this.getGanttTaskId(target);
+        const task = this.demoGanttRows.find(row => row.id === taskId);
+        const targetRow = this.demoGanttRows.find(row => row.id === targetId);
+
+        if (!task?.editableDemo || !targetRow || targetRow === task) {
+            return;
+        }
+
+        let parentId: number | undefined;
+        if (event.dropPosition === 'middleSegment') {
+            // Only the demo orders can hold child tasks.
+            if (targetRow.id !== DEMO_ORDER_ID && targetRow.id !== DEMO_TNA_ORDER_ID) {
+                return;
+            }
+            parentId = targetRow.id;
+        } else {
+            parentId = targetRow.parentId;
+        }
+
+        const rows = this.demoGanttRows.filter(row => row !== task);
+        const targetIndex = rows.indexOf(targetRow);
+        const insertAt = event.dropPosition === 'topSegment' ? targetIndex : targetIndex + 1;
+        rows.splice(insertAt, 0, { ...task, parentId });
+        this.commitGanttExamples(rows);
+    }
+
+    onGanttActionBegin(event: { requestType?: string; cancel?: boolean }): void {
+        if (event.requestType === 'beforeOpenEditDialog') {
+            event.cancel = true;
+        }
+    }
+
+    onGanttTaskbarEditing(
+        event: { data?: GanttSavedRow; taskBarEditAction?: string; cancel?: boolean },
+        gantt: GanttComponent
+    ): void {
+        const dateActions = ['ChildDrag', 'LeftResizing', 'RightResizing'];
+        const taskId = this.getGanttTaskId(event.data);
+        event.cancel = gantt.viewType !== 'ProjectView' || this.showGanttResources
+            || !this.demoGanttRows.some(row => row.id === taskId && row.editableDemo)
+            || !dateActions.includes(event.taskBarEditAction ?? '');
+    }
+
+    private getGanttTaskId(row?: GanttSavedRow): number | undefined {
+        const id = row?.ganttProperties?.taskId ?? row?.taskData?.id;
+        const taskId = Number(id);
+        return Number.isSafeInteger(taskId) ? taskId : undefined;
+    }
+
+    onGanttActionComplete(event: {
+        requestType?: string;
+        data?: GanttSavedRow | GanttSavedRow[];
+    }): void {
+        if (event.requestType !== 'save') {
+            return;
+        }
+
+        const savedRows = Array.isArray(event.data) ? event.data : event.data ? [event.data] : [];
+        let didChange = false;
+        const nextRows = this.demoGanttRows.map(task => {
+            if (!task.editableDemo) {
+                return task;
+            }
+
+            const saved = savedRows.find(row => this.getGanttTaskId(row) === task.id);
+            const startDate = saved?.ganttProperties?.startDate;
+            const endDate = saved?.ganttProperties?.endDate;
+            if (!startDate || !endDate
+                || (task.startDate?.getTime() === startDate.getTime()
+                    && task.endDate?.getTime() === endDate.getTime())) {
+                return task;
+            }
+
+            didChange = true;
+            return { ...task, startDate: new Date(startDate.getTime()), endDate: new Date(endDate.getTime()) };
+        });
+
+        if (didChange) {
+            // Syncfusion has already updated the displayed bars.
+            this.undoStack.push(this.demoGanttRows);
+            this.redoStack = [];
+            this.demoGanttRows = nextRows;
         }
     }
 

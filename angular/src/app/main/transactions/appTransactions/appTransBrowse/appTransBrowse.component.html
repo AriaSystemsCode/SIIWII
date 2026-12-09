@@ -239,7 +239,7 @@
                                 </div>
                             </div>
 
-                            <!-- Header table and cards -->
+                   
                             <div class="row align-items-center pt-3 arrows"
                                 [ngClass]="showHeader ? 'd-block' : 'd-none'">
                                 <div class="primeng-datatable-container col-12" [busyIf]="primengTableHelper.isLoading"
@@ -446,36 +446,174 @@
 
                                     <div class="transaction-gantt"
                                         *ngIf="showHeader && headerViewMode === 'gantt' && !loading && ganttRows.length">
+                                        <div class="d-flex flex-wrap align-items-center mb-3">
+                                            <label for="transaction-gantt-scale" class="mr-2 mb-0">Timeline</label>
+                                            <select id="transaction-gantt-scale" class="form-control form-control-sm w-auto mr-3"
+                                                [value]="ganttScale" (change)="setGanttScale($any($event.target).value)">
+                                                <option *ngFor="let scale of ganttScales" [value]="scale">{{ scale }}</option>
+                                            </select>
+
+                                            <label class="mr-3 mb-0">
+                                                <input type="checkbox" [checked]="showGanttExamples"
+                                                    (change)="setGanttExamples($any($event.target).checked)" />
+                                                Show demo tasks
+                                            </label>
+
+                                            <ng-container *ngIf="showGanttExamples">
+                                                <label class="mr-3 mb-0">
+                                                    <input type="checkbox" [(ngModel)]="showGanttResources"
+                                                        [ngModelOptions]="{ standalone: true }" />
+                                                    Resource view
+                                                </label>
+                                                <button type="button" class="btn btn-sm btn-outline-primary mr-2"
+                                                    (click)="addGanttExample()">Add demo task</button>
+                                                <button type="button" class="btn btn-sm btn-outline-secondary mr-2"
+                                                    [disabled]="!canUndoGanttDemo" (click)="undoGanttDemo()">Undo demo edit</button>
+                                                <button type="button" class="btn btn-sm btn-outline-secondary"
+                                                    [disabled]="!canRedoGanttDemo" (click)="redoGanttDemo()">Redo demo edit</button>
+                                            </ng-container>
+                                        </div>
+
+                                        <p *ngIf="showGanttExamples && !showGanttResources" class="text-muted mb-2">
+                                            Drag the Demo: Draft order bar to move it, or drag an edge to resize it.
+                                            Drag its row to move it above, below or into a demo order.
+                                            Right-click a row for sorting and column options.
+                                        </p>
+                                        <p *ngIf="showGanttResources" class="text-muted mb-2">
+                                            Turn off Resource view to drag demo taskbars.
+                                        </p>
+
                                         <ejs-gantt
+                                            *ngFor="let resourceView of [showGanttResources]"
+                                            #transactionGantt
+                                            id="transactionGantt"
                                             [dataSource]="ganttRows"
                                             [taskFields]="ganttTaskFields"
-                                            [allowSelection]="false"
-                                            [splitterSettings]="{ position: '45%' }"
-                                            width="100%"
+                                            [timelineSettings]="ganttTimeline"
+                                            [projectStartDate]="ganttProjectStart"
+                                            [toolbar]="transactionGanttToolbar"
+                                            [allowSelection]="true"
+                                            [selectionSettings]="ganttSelectionSettings"
+                                            [allowRowDragAndDrop]="showGanttExamples && !resourceView"
+                                            [enableContextMenu]="true"
+                                            [contextMenuItems]="ganttContextMenuItems"
+                                            [allowSorting]="true"
+                                            [allowFiltering]="true"
+                                            [showColumnMenu]="true"
+                                            [allowResizing]="true"
+                                            [allowReordering]="true"
+                                            [allowExcelExport]="true"
+                                            [allowPdfExport]="true"
                                             [allowUnscheduledTasks]="true"
-                                            [includeWeekend]="true"
+                                            [enableVirtualization]="true"
+                                            [enableCriticalPath]="showGanttExamples && !showGanttResources"
+                                            [renderBaseline]="true"
+                                            [eventMarkers]="ganttEventMarkers"
+                                            [workWeek]="ganttWorkWeek"
+                                            [includeWeekend]="false"
+                                            [highlightWeekends]="true"
+                                            [holidays]="ganttHolidays"
+                                            [dayWorkingTime]="ganttDayWorkingTime"
+                                            [resources]="ganttResources"
+                                            [showOverAllocation]="showGanttResources"
+                                            [resourceFields]="ganttResourceFields"
+                                            [viewType]="resourceView ? 'ResourceView' : 'ProjectView'"
+                                            [readOnly]="resourceView"
+                                            [editSettings]="ganttEditSettings"
+                                            [tooltipSettings]="{ showTooltip: true }"
+                                          [labelSettings]="{ leftLabel: 'name' }"
                                             [enableRtl]="isArabic"
-                                            taskMode="Manual"
+                                            [splitterSettings]="{ position: '48%' }"
+                                            (toolbarClick)="onTransactionGanttToolbarClick($event, transactionGantt)"
+                                            (actionBegin)="onGanttActionBegin($event)"
+                                            (taskbarEditing)="onGanttTaskbarEditing($event, transactionGantt)"
+                                            (actionComplete)="onGanttActionComplete($any($event))"
+                                            (rowDragStartHelper)="onGanttRowDragStartHelper($any($event))"
+                                            (rowDrop)="onGanttRowDrop($any($event), transactionGantt)"
+                                            taskMode="Custom"
+                                            baselineColor="#b97b2c"
                                             dateFormat="dd MMM yyyy"
-                                            height="480px">
+                                            width="100%"
+                                            height="500px">
+                                            <ng-template #tooltipSettingsTaskbar let-data>
+                                                <ng-container *ngIf="(data?.data || data) as row">
+                                                    <ng-container *ngIf="(row.taskData || row) as task">
+                                                        <ng-container *ngIf="(row.ganttProperties || task) as schedule">
+                                                            <div class="p-2">
+                                                                <div><strong>{{ task.name || schedule.taskName }}</strong></div>
+                                                                <div>
+                                                                    {{ 'StartDate' | localize }}:
+                                                                    {{ ((schedule.startDate ?? task.startDate) | date:'dd MMM yyyy') || '—' }}
+                                                                </div>
+                                                                <div>
+                                                                    {{ 'CompleteDate' | localize }}:
+                                                                    {{ ((schedule.endDate ?? task.endDate) | date:'dd MMM yyyy') || '—' }}
+                                                                </div>
+                                                                <div>
+                                                                    {{ 'Duration' | localize }}:
+                                                                    <ng-container *ngIf="(schedule.duration ?? task.duration) != null; else noDuration">
+                                                                        {{ schedule.duration ?? task.duration }}
+                                                                        {{ schedule.durationUnit || 'day' }}{{ (schedule.duration ?? task.duration) === 1 ? '' : 's' }}
+                                                                    </ng-container>
+                                                                    <ng-template #noDuration>—</ng-template>
+                                                                </div>
+                                                                <div>{{ 'Progress' | localize }}: {{ task.progress ?? schedule.progress ?? 0 }}%</div>
+                                                            </div>
+                                                        </ng-container>
+                                                    </ng-container>
+                                                </ng-container>
+                                            </ng-template>
+
+                                            <ng-template #labelSettingsRightLabel let-data>
+                                                <ng-container *ngIf="(data?.data || data) as row">
+                                                    <img
+                                                        *ngIf="(row.taskData?.thumbnailUrl || row.thumbnailUrl) as thumbnailUrl"
+                                                        [src]="thumbnailUrl"
+                                                        width="24"
+                                                        height="24"
+                                                        alt=""
+                                                        style="object-fit: cover; border-radius: 4px; margin-inline-start: 6px;"
+                                                        (error)="$any($event.target).hidden = true" />
+                                                </ng-container>
+                                            </ng-template>
+
                                             <e-columns>
                                                 <e-column field="name" [headerText]="'Transaction' | localize" [width]="235">
                                                     <ng-template #template let-data>
-                                                        <button type="button" class="btn btn-link p-0"
-                                                            (click)="openGanttTransaction(data.id)">
+                                                        <img *ngIf="data.thumbnailUrl" [src]="data.thumbnailUrl"
+                                                            width="24" height="24" alt="" class="mr-2 rounded"
+                                                            (error)="$any($event.target).hidden = true" />
+                                                        <button *ngIf="data.transactionId; else taskLabel" type="button"
+                                                            class="btn btn-link p-0" (click)="openGanttTransaction(data.transactionId)">
                                                             {{ data.name }}
                                                         </button>
+                                                        <ng-template #taskLabel>{{ data.name }}</ng-template>
                                                     </ng-template>
                                                 </e-column>
+                                                <e-column field="id" [isPrimaryKey]="true" [visible]="false"
+                                                    [allowEditing]="false"></e-column>
+                                                <e-column field="status" [headerText]="'Status' | localize" [width]="105">
+                                                    <ng-template #template let-data>{{ data.status | localize }}</ng-template>
+                                                </e-column>
+                                                <e-column field="progress" headerText="Progress (%)" [width]="110" type="number"></e-column>
                                                 <e-column field="startDate" [headerText]="'StartDate' | localize"
                                                     type="date" format="dd MMM yyyy" [width]="125"></e-column>
                                                 <e-column field="endDate" [headerText]="'CompleteDate' | localize"
                                                     type="date" format="dd MMM yyyy" [width]="125"></e-column>
-                                                <!-- <e-column field="availableDate" [headerText]="'AvailableDate' | localize"
-                                                    type="date" format="dd MMM yyyy" [width]="125"></e-column> -->
-                                                <e-column field="status" [headerText]="'Status' | localize" [width]="110">
+                                                <e-column *ngIf="showGanttExamples && !showGanttResources" headerText="Demo actions" [width]="300">
                                                     <ng-template #template let-data>
-                                                        {{ data.status | localize }}
+                                                        <ng-container *ngIf="data.editableDemo">
+                                                            <input #demoTitle type="text" aria-label="Demo task name" [value]="data.name"
+                                                                style="width: 7rem" (keydown.enter)="$event.stopPropagation(); renameGanttExample(data.id, demoTitle.value)" />
+                                                            <button type="button" class="btn btn-sm btn-link p-1"
+                                                                (click)="renameGanttExample(data.id, demoTitle.value)">Save</button>
+                                                            <button type="button" class="btn btn-sm btn-link p-1"
+                                                                (click)="reparentGanttExample(data.id)">
+                                                                {{ data.parentId ? 'Move to top level' : 'Move under demo order' }}
+                                                            </button>
+                                                            <button type="button" class="btn btn-sm btn-link p-1"
+                                                                (click)="deleteGanttExample(data.id)">Delete</button>
+                                                        </ng-container>
                                                     </ng-template>
                                                 </e-column>
                                             </e-columns>
@@ -499,7 +637,6 @@
                                 </div>
                             </div>
 
-                            <!-- Details table -->
                             <div class="row align-items-center pt-3 detailTab"
                                 [ngClass]="showDetails ? 'd-block' : 'd-none'">
                                 <p-table #dataDetailTable [value]="variationDetails" [paginator]="false" [lazy]="true"
