@@ -20,17 +20,14 @@
                     {{ 'SharingOptions' | localize }}
                 </h4>
 
-                <span class="share-status">
-                    <i
-                        class="fas mr-1"
-                        [ngClass]="{
-                            'fa-lock': sharedUsersCount === 0,
-                            'fa-users': sharedUsersCount > 0
-                        }">
-                    </i>
-
-                    {{ shareStatusText }}
-                </span>
+               <span class="share-status">
+    <i
+        class="fas mr-1"
+        [ngClass]="isShared ? 'fa-users' : 'fa-lock'"
+        aria-hidden="true">
+    </i>
+    {{ shareStatusText }}
+</span>
             </div>
 
             <span class="dashboard-name">
