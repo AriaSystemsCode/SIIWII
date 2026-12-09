@@ -1,9 +1,11 @@
 import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
 import { Component, Input, OnChanges, OnDestroy, OnInit } from '@angular/core';
 import { TimelineSettingsModel, ToolbarService } from '@syncfusion/ej2-angular-gantt';
-import { Subscription, finalize } from 'rxjs';
+import { Observable, Subscription, catchError, finalize, map, of, switchMap } from 'rxjs';
 
-// The columns we ask the API for. The API returns each row as an array in this same order.
+// The columns we ask GetTableData for. Rows come back as arrays in exactly this order.
+// (We do not leave "fields" empty: then rows follow the table's own column order,
+// which is different from the order GetTableStructure lists.)
 const FIELDS = [
     'CPRJ_TYP', 'CPRJ_ID', 'CSTYLE', 'CCTG_SEQ', 'COPRT_SEQ', 'COPRT_ID',
     'COPRT_DSC', 'COPRT_RES', 'CCAL_ID', 'DCLC_STRT', 'DCLC_FNSH',
@@ -50,7 +52,7 @@ export class PmprjdtGanttComponent implements OnInit, OnChanges, OnDestroy {
     // ---- Settings ----
     companyId = '01';
     projectId = '';   // leave empty to load all projects
-    readonly apiUrl = 'https://webapi.siiwii.net/app.publish/api/DictionaryTable/GetTableData';
+    readonly apiBase = 'https://webapi.siiwii.net/app.publish/api/DictionaryTable';
     readonly pageSize = 100;
 
     // ---- Gantt settings ----
@@ -88,6 +90,9 @@ export class PmprjdtGanttComponent implements OnInit, OnChanges, OnDestroy {
     private currentSkip = 0;
     nextSkip: number | null = null;
     previousSkips: number[] = [];
+
+    // GetTableStructure only needs to be checked once.
+    private columnsChecked = false;
 
     private initialized = false;
     private request?: Subscription;
@@ -168,12 +173,38 @@ export class PmprjdtGanttComponent implements OnInit, OnChanges, OnDestroy {
         this.error = '';
         this.loading = true;
         this.request?.unsubscribe();
-        this.request = this.http.get<ApiPage>(this.apiUrl, { params })
-            .pipe(finalize(() => (this.loading = false)))
+        this.request = this.checkColumns()
+            .pipe(
+                switchMap(() => this.http.get<ApiPage>(`${this.apiBase}/GetTableData`, { params })),
+                finalize(() => (this.loading = false))
+            )
             .subscribe({
                 next: page => this.showPage(page, skip, history),
                 error: error => (this.error = this.getErrorText(error))
             });
+    }
+
+    /**
+     * GET 1: GetTableStructure. Checks that the table really has the columns we use.
+     * If this call fails we skip the check; GetTableData will report any real problem.
+     */
+    private checkColumns(): Observable<void> {
+        if (this.columnsChecked) {
+            return of(undefined);
+        }
+
+        const params = new HttpParams().set('tableName', 'PMPRJDT');
+        return this.http.get<{ Name: string }[]>(`${this.apiBase}/GetTableStructure`, { params }).pipe(
+            map(columns => columns.map(column => column.Name.toUpperCase())),
+            catchError(() => of(null)),
+            map(names => {
+                const missing = names ? FIELDS.filter(field => !names.includes(field)) : [];
+                if (missing.length) {
+                    throw new Error('PMPRJDT is missing columns: ' + missing.join(', '));
+                }
+                this.columnsChecked = true;
+            })
+        );
     }
 
     private showPage(page: ApiPage, skip: number, history: number[]): void {
@@ -193,7 +224,7 @@ export class PmprjdtGanttComponent implements OnInit, OnChanges, OnDestroy {
 
     private getErrorText(error: unknown): string {
         if (!(error instanceof HttpErrorResponse)) {
-            return 'Could not load the schedule.';
+            return error instanceof Error ? error.message : 'Could not load the schedule.';
         }
         if (error.status === 0) {
             return 'Cannot reach the API. Check the network and the API CORS settings.';
@@ -214,10 +245,10 @@ export class PmprjdtGanttComponent implements OnInit, OnChanges, OnDestroy {
 
         for (const values of items) {
             if (!Array.isArray(values) || values.length !== FIELDS.length) {
-                throw new Error('Each row must have one value per requested field, in the same order.');
+                throw new Error('Each row must have one value per requested field.');
             }
 
-            // Turn [a, b, c] into { CPRJ_TYP: a, CPRJ_ID: b, ... }
+            // Turn [a, b, c] into { CPRJ_TYP: a, CPRJ_ID: b, ... } using the field names.
             const row: Record<string, unknown> = {};
             FIELDS.forEach((field, index) => (row[field] = values[index]));
 
