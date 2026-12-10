@@ -1,66 +1,81 @@
-<section class="schedule" aria-label="Time and Action schedule" [attr.aria-busy]="loading">
-
-    <!-- Title and controls -->
-    <header class="schedule__header">
-        <h2>Time &amp; Action</h2>
-
-        <div class="schedule__controls">
-            <label>
-                Timeline scale
-                <select [value]="scale" (change)="setScale($any($event.target).value)">
-                    <option *ngFor="let option of scales" [value]="option" [selected]="option === scale">
-                        {{ option }}
-                    </option>
-                </select>
-            </label>
-
-            <button type="button" (click)="reload()" [disabled]="loading">Reload</button>
+<section aria-label="PMPRJDT Time and Action" [attr.aria-busy]="loading">
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-3">
+        <div>
+            <h2 class="h5 mb-1">Time &amp; Action</h2>
+            <small>{{ totalOperations }} operations · {{ rows.length }} projects on this page</small>
         </div>
-    </header>
 
-    <!-- Messages -->
+        <label class="mb-0">
+            <input type="checkbox" [checked]="showDemo" (change)="setDemo($any($event.target).checked)" />
+            Show demo dependency and thumbnails
+        </label>
+        <label class="mb-0">
+            <input type="checkbox" [checked]="resourceView" (change)="setView($any($event.target).checked)" />
+            Resource view
+        </label>
+        <label class="mb-0">
+            Timeline scale
+            <select class="form-control form-control-sm"
+                [value]="scale"
+                (change)="setScale($any($event.target).value)">
+                <option *ngFor="let option of scales" [value]="option">{{ option }}</option>
+            </select>
+        </label>
+    </div>
+
     <p *ngIf="loading" role="status">Loading operations…</p>
-    <p *ngIf="error" class="schedule__error" role="alert">{{ error }}</p>
-    <p *ngIf="!loading && !error && !tasks.length">No operations found.</p>
+    <div *ngIf="error" role="alert" class="alert alert-danger">
+        {{ error }}
+        <button type="button" class="btn btn-link" (click)="reload()" [disabled]="loading">Retry</button>
+    </div>
+    <p *ngIf="!loading && !error && !rows.length">No operations found.</p>
 
-    <!-- Gantt chart (read only) -->
-    <ejs-gantt
-        *ngIf="tasks.length"
-        class="schedule__chart"
-        [dataSource]="tasks"
-        [taskFields]="taskFields"
-        [projectStartDate]="$any(timelineStart)"
-        [timelineSettings]="timelineSettings"
-        [toolbar]="toolbar"
-        [splitterSettings]="{ position: '54%' }"
-        [treeColumnIndex]="0"
-        [allowSelection]="false"
-        [allowUnscheduledTasks]="true"
-        [includeWeekend]="true"
-        [readOnly]="true"
-        taskMode="Manual"
-        [dateFormat]="dateFormat"
-        width="100%"
-        height="540px">
+    <ng-container *ngIf="chartRows.length">
+        <ejs-gantt
+            *ngFor="let isResourceView of [resourceView]"
+            [dataSource]="chartRows"
+            [viewType]="isResourceView ? 'ResourceView' : 'ProjectView'"
+            [resources]="resources"
+            [resourceFields]="resourceFields"
+            [taskFields]="taskFields"
+            [toolbar]="toolbar"
+            [timelineSettings]="timelineSettings"
+            [splitterSettings]="{ position: '58%' }"
+            [labelSettings]="labelSettings"
+            [treeColumnIndex]="0"
+            [readOnly]="true"
+            [allowSelection]="false"
+            [allowUnscheduledTasks]="true"
+            [includeWeekend]="true"
+            [dateFormat]="dateFormat"
+            width="100%"
+            height="480px">
+            <ng-template #labelSettingsRightLabel let-data>
+                <ng-container *ngIf="(data?.data || data) as row">
+                    <img *ngIf="(row.taskData?.thumbnailUrl || row.thumbnailUrl) as url"
+                        [src]="url" width="22" height="22" alt="" />
+                </ng-container>
+            </ng-template>
+            <e-columns>
+                <e-column field="name" [headerText]="'Project / ' + columnLabels.COPRT_DSC" width="235"></e-column>
+                <e-column field="id" [isPrimaryKey]="true" [visible]="false"></e-column>
+                <e-column field="operationCode" [headerText]="columnLabels.COPRT_ID" width="105"></e-column>
+                <e-column field="startDate" headerText="Start date" type="date" [format]="dateFormat" width="125"></e-column>
+                <e-column field="endDate" headerText="Finish date" type="date" [format]="dateFormat" width="125"></e-column>
+                <e-column field="estimatedDuration" headerText="Estimated duration" type="number" width="145"></e-column>
+                <e-column field="progress" [headerText]="columnLabels.NPRC_COMP" type="number" width="135"></e-column>
+                <e-column field="responsible" [headerText]="columnLabels.COPRT_RES" width="145"></e-column>
+                <e-column field="calendar" headerText="Calendar ID" width="100"></e-column>
+            </e-columns>
+        </ejs-gantt>
+    </ng-container>
 
-        <e-columns>
-            <e-column field="name" headerText="Project / operation" width="245"></e-column>
-            <e-column field="id" [isPrimaryKey]="true" [visible]="false"></e-column>
-            <e-column field="operationId" headerText="Code" width="95"></e-column>
-            <e-column field="owner" headerText="Responsible" width="125"></e-column>
-            <e-column field="calendarId" headerText="Calendar" width="95"></e-column>
-            <e-column field="startDate" headerText="Schedule start" type="date" format="dd MMM yyyy" width="135"></e-column>
-            <e-column field="endDate" headerText="Schedule finish" type="date" format="dd MMM yyyy" width="135"></e-column>
-            <e-column field="actualStart" headerText="Actual start" type="date" format="dd MMM yyyy" width="130"></e-column>
-            <e-column field="actualFinish" headerText="Actual finish" type="date" format="dd MMM yyyy" width="130"></e-column>
-            <e-column field="progress" headerText="Progress (%)" type="number" width="110"></e-column>
-        </e-columns>
-    </ejs-gantt>
-
-    <!-- Paging -->
-    <footer *ngIf="tasks.length || previousSkips.length" class="schedule__pager">
-        <span>{{ totalCount }} operations · Page {{ previousSkips.length + 1 }}</span>
-        <button type="button" (click)="previous()" [disabled]="loading || !previousSkips.length">Previous</button>
-        <button type="button" (click)="next()" [disabled]="loading || nextSkip === null">Next</button>
-    </footer>
+    <div *ngIf="rows.length || previousOffsets.length || nextSkip !== null"
+        class="d-flex justify-content-end align-items-center mt-3">
+        <span class="mr-3">Page {{ previousOffsets.length + 1 }}</span>
+        <button type="button" class="btn btn-outline-secondary btn-sm mr-2"
+            (click)="previousPage()" [disabled]="loading || !previousOffsets.length">Previous</button>
+        <button type="button" class="btn btn-outline-secondary btn-sm"
+            (click)="nextPage()" [disabled]="loading || nextSkip === null">Next</button>
+    </div>
 </section>

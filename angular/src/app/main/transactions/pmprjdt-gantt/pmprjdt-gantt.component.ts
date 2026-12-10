@@ -1,69 +1,226 @@
-import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
-import { Component, Input, OnChanges, OnDestroy, OnInit } from '@angular/core';
-import { TimelineSettingsModel, ToolbarService } from '@syncfusion/ej2-angular-gantt';
-import { Observable, Subscription, catchError, finalize, map, of, switchMap } from 'rxjs';
-
-// The columns we ask GetTableData for. Rows come back as arrays in exactly this order.
-// (We do not leave "fields" empty: then rows follow the table's own column order,
-// which is different from the order GetTableStructure lists.)
-const FIELDS = [
-    'CPRJ_TYP', 'CPRJ_ID', 'CSTYLE', 'CCTG_SEQ', 'COPRT_SEQ', 'COPRT_ID',
-    'COPRT_DSC', 'COPRT_RES', 'CCAL_ID', 'DCLC_STRT', 'DCLC_FNSH',
-    'DEST_STRT', 'DEST_FNSH', 'DACT_STRT', 'DACT_FNSH', 'NEST_DUR', 'NPRC_COMP'
-];
+import { CommonModule } from '@angular/common';
+import { HttpClient } from '@angular/common/http';
+import { Component, OnDestroy, OnInit } from '@angular/core';
+import { AppConsts } from '@shared/AppConsts';
+import { finalize, map, Subscription } from 'rxjs';
+import { GanttModule, TimelineSettingsModel, ToolbarService } from '@syncfusion/ej2-angular-gantt';
 
 type Scale = 'Day' | 'Month' | 'Quarter' | 'Year';
-type DateRange = [Date | null, Date | null];
 
-/** What GetTableData returns. */
-interface ApiPage {
+// GetTableStructure excerpt. The dictionary is alphabetical and supplies column labels.
+const TABLE_STRUCTURE = [
+    { Name: 'CCAL_ID', Description: 'Calender Id', DataType: 'C', DataTypeName: 'Character', Width: 4, Decimal: 0 },
+    { Name: 'COPRT_DSC', Description: 'Operation Description', DataType: 'C', DataTypeName: 'Character', Width: 40, Decimal: 0 },
+    { Name: 'COPRT_ID', Description: 'Operation ID', DataType: 'C', DataTypeName: 'Character', Width: 5, Decimal: 0 },
+    { Name: 'COPRT_RES', Description: 'Operation responsible', DataType: 'C', DataTypeName: 'Character', Width: 10, Decimal: 0 },
+    { Name: 'CPRJ_ID', Description: 'Project ID', DataType: 'C', DataTypeName: 'Character', Width: 6, Decimal: 0 },
+    { Name: 'NPRC_COMP', Description: 'Percentage complete', DataType: 'N', DataTypeName: 'Numeric', Width: 3, Decimal: 0 }
+] as const;
+
+// Named tuple produced by the positional response adapter below.
+type PmprjdtRow = readonly [
+    projectType: string, projectId: string, style: string, categorySequence: string,
+    operationSequence: string, operationId: string, description: string, owner: string,
+    calendar: string,
+    estimatedStart: string, estimatedFinish: string, actualStart: string,
+    actualFinish: string, estimatedDuration: number, progress: number
+];
+
+interface PmprjdtPage {
     Items: unknown[][];
     TotalCount: number;
     NextSkip: number | null;
 }
 
-/** One line in the Gantt. A project is a parent task, its operations are children. */
-interface Task {
+type PmprjdtResponse = PmprjdtPage | { result: PmprjdtPage };
+
+const PAGE_COLUMN = {
+    projectType: 0, projectId: 1, style: 2, categorySequence: 3,
+    operationSequence: 5, code: 6, description: 7, calendar: 8,
+    estimatedDuration: 9, owner: 12, estimatedStart: 15, estimatedFinish: 16,
+    actualStart: 17, actualFinish: 18, progress: 22
+} as const;
+
+function decodePage(response: PmprjdtResponse, skipCount: number) {
+    const page = 'result' in response ? response.result : response;
+    if (!page || !Array.isArray(page.Items) || !Number.isSafeInteger(page.TotalCount)
+        || page.TotalCount < 0 || (page.NextSkip !== null
+            && (!Number.isSafeInteger(page.NextSkip) || page.NextSkip <= skipCount))) {
+        throw new Error('Unexpected PMPRJDT pagination response.');
+    }
+
+    const rows = page.Items.map((row, index): PmprjdtRow => {
+        if (!Array.isArray(row) || row.length <= PAGE_COLUMN.progress) {
+            throw new Error('Unexpected PMPRJDT column layout in row ' + (index + 1) + '.');
+        }
+
+        const text = (column: number): string => {
+            const value = row[column];
+            return typeof value === 'string' ? value.trim() : '';
+        };
+        const number = (column: number): number => {
+            const value = row[column];
+            const parsed = typeof value === 'number' || (typeof value === 'string' && value.trim()) ? Number(value) : NaN;
+            return Number.isFinite(parsed) ? parsed : NaN;
+        };
+        const col = PAGE_COLUMN;
+        const project = text(col.projectId);
+        const code = text(col.code);
+        if (!project || !code) {
+            throw new Error('Missing project or operation code in row ' + (index + 1) + '.');
+        }
+
+        return [
+            text(col.projectType), project, text(col.style), text(col.categorySequence),
+            text(col.operationSequence), code, text(col.description), text(col.owner),
+            text(col.calendar),
+            text(col.estimatedStart), text(col.estimatedFinish), text(col.actualStart),
+            text(col.actualFinish), number(col.estimatedDuration), number(col.progress)
+        ];
+    });
+
+    return { rows, totalCount: page.TotalCount, nextSkip: page.NextSkip };
+}
+
+const DEMO_THUMBNAILS = {
+    ACT01: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAIAAAD8GO2jAAAAdUlEQVR42mP88OoXAy0BEwONwagFoxZQDlhwSbSGL0fmFnWEoCnoq1iDJlK9MpJYH6CZTiTAqouJWqbj0juaikaABYyY9cH3+78pMZFTkXWgczJmFiUJoOXn0VQ0agFNLMBab5CXRnH6gDw7sOpiHG06Dn8LANUvIO0KntH1AAAAAElFTkSuQmCC',
+    ACT02: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAIAAAD8GO2jAAAAZUlEQVR42mP88OoXAy0BEwONwagFBAELfmn/jgXEmLKxIoEcHxBpOn6VTJSbjl/9sI9kCDjQm4pLyqF49lDwAUFnjuScPBrJo5E8GsmjlT5eC/DU4ySpZyKvrUC8SsbRtumAWwAAiaMh38dAmKkAAAAASUVORK5CYII='
+} as const;
+
+interface GanttRow {
     id: number;
     name: string;
-    operationId?: string;
-    owner?: string;
-    calendarId?: string;
-    categorySequence?: string;
-    operationSequence?: string;
+    operationCode?: string;
+    responsible?: string;
+    calendar?: string;
     startDate?: Date | null;
     endDate?: Date | null;
     duration?: number;
-    actualStart?: Date | null;
-    actualFinish?: Date | null;
     progress?: number;
-    children?: Task[];
+    estimatedDuration?: number;
+    resourceIds?: number[];
+    isMilestone?: boolean;
+    predecessor?: string;
+    thumbnailUrl?: string;
+    children?: GanttRow[];
+}
+
+function readDate(value: string, hour: number): Date | null {
+    const day = value.slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || day === '1900-01-01') {
+        return null;
+    }
+
+    const [year, month, date] = day.split('-').map(Number);
+    return new Date(year, month - 1, date, hour);
+}
+
+interface GanttResource {
+    id: number;
+    name: string;
+}
+
+function makeGanttRows(
+    rows: PmprjdtRow[],
+    resources: GanttResource[],
+    includeDemo: boolean
+): GanttRow[] {
+    const projects = new Map<string, GanttRow & { children: GanttRow[] }>();
+    let id = 0;
+    const orderedRows = [...rows].sort((a, b) =>
+        a[1].localeCompare(b[1]) || a[3].localeCompare(b[3]) || a[4].localeCompare(b[4])
+    );
+
+    for (const row of orderedRows) {
+        const [projectType, projectId, style, , , code, description, owner, calendar,
+            estimatedStart, estimatedFinish,
+            actualStart, actualFinish, estimatedDuration, progress] = row;
+        const styleCode = style.trim();
+        const key = [projectType, projectId, styleCode].join(':');
+
+        let project = projects.get(key);
+        if (!project) {
+            const styleLabel = styleCode && !/^\*+$/.test(styleCode) ? ' / Style ' + styleCode : '';
+            project = { id: ++id, name: 'Project ' + projectId + styleLabel, children: [] };
+            projects.set(key, project);
+        }
+
+        const ranges = [[estimatedStart, estimatedFinish], [actualStart, actualFinish]]
+            .map(([start, finish]) => ({ start: readDate(start, 8), finish: readDate(finish, 17) }));
+        const selected = ranges.find(range => range.start && range.finish && range.start <= range.finish)
+            ?? ranges.find(range => range.start || range.finish);
+        const startDate = selected?.start ?? null;
+        const finish = selected?.finish ?? null;
+        const endDate = startDate && finish && finish < startDate ? null : finish;
+        const isMilestone = estimatedDuration === 0 && startDate !== null && endDate !== null
+            && startDate.toDateString() === endDate.toDateString();
+        const operationCode = code.trim();
+        const responsible = owner.trim();
+        const resource = resources.find(item => item.name === responsible);
+        const predecessor = includeDemo && projectId === '030015' && operationCode === 'ACT02'
+            ? project.children.find(task => task.operationCode === 'ACT01')
+            : undefined;
+        const thumbnailUrl = includeDemo && projectId === '030015'
+            ? DEMO_THUMBNAILS[operationCode as keyof typeof DEMO_THUMBNAILS]
+            : undefined;
+
+        project.children.push({
+            id: ++id,
+            name: description.trim() || operationCode,
+            operationCode,
+            responsible,
+            calendar,
+            startDate,
+            endDate: isMilestone ? startDate : endDate,
+            duration: isMilestone ? 0 : undefined,
+            estimatedDuration: Number.isFinite(estimatedDuration) ? estimatedDuration : undefined,
+            isMilestone,
+            progress: Number.isFinite(progress) ? Math.max(0, Math.min(100, progress)) : 0,
+            resourceIds: resource ? [resource.id] : [],
+            predecessor: predecessor ? predecessor.id + 'FS' : undefined,
+            thumbnailUrl
+        });
+    }
+
+    return [...projects.values()];
 }
 
 @Component({
     selector: 'app-pmprjdt-gantt',
     providers: [ToolbarService],
-    templateUrl: './pmprjdt-gantt.component.html',
-    styleUrls: ['./pmprjdt-gantt.component.scss']
+    templateUrl: './pmprjdt-gantt.component.html'
 })
-export class PmprjdtGanttComponent implements OnInit, OnChanges, OnDestroy {
-    @Input() pageKey = '';
+export class PmprjdtGanttComponent implements OnInit, OnDestroy {
+    showDemo = false;
+    resourceView = false;
+    rows: GanttRow[] = [];
+    chartRows: GanttRow[] = [];
+    resources: GanttResource[] = [];
+    totalOperations = 0;
+    loading = false;
+    error = '';
+    private pageRows: PmprjdtRow[] = [];
+    private skipCount = 0;
+    nextSkip: number | null = null;
+    previousOffsets: number[] = [];
+    private request?: Subscription;
 
-    // ---- Settings ----
-    companyId = '01';
-    projectId = '';   // leave empty to load all projects
-    readonly apiBase = 'https://webapi.siiwii.net/app.publish/api/DictionaryTable';
-    readonly pageSize = 100;
-
-    // ---- Gantt settings ----
+    readonly resourceFields = { id: 'id', name: 'name' };
+    readonly labelSettings = { leftLabel: 'name' };
+    readonly columnLabels = Object.fromEntries(
+        TABLE_STRUCTURE.map(field => [field.Name, field.Description])
+    );
     readonly dateFormat = 'dd MMM yyyy';
-    readonly toolbar = ['ExpandAll', 'CollapseAll', 'ZoomIn', 'ZoomOut', 'ZoomToFit'];
     readonly taskFields = {
-        id: 'id', name: 'name', startDate: 'startDate', endDate: 'endDate',
-        duration: 'duration', progress: 'progress', child: 'children'
+        id: 'id', name: 'name', child: 'children',
+        startDate: 'startDate', endDate: 'endDate',
+        duration: 'duration', progress: 'progress', milestone: 'isMilestone',
+        dependency: 'predecessor', resourceInfo: 'resourceIds'
     };
-
+    readonly toolbar: string[] = ['ExpandAll', 'CollapseAll', 'ZoomIn', 'ZoomOut', 'ZoomToFit'];
     readonly scales: Scale[] = ['Day', 'Month', 'Quarter', 'Year'];
+
+
     private readonly timelines: Record<Scale, TimelineSettingsModel> = {
         Day: { topTier: { unit: 'Month', format: 'MMM yyyy' }, bottomTier: { unit: 'Day', format: 'dd' } },
         Month: { topTier: { unit: 'Year', format: 'yyyy' }, bottomTier: { unit: 'Month', format: 'MMM' } },
@@ -76,307 +233,85 @@ export class PmprjdtGanttComponent implements OnInit, OnChanges, OnDestroy {
         },
         Year: { topTier: { unit: 'None' }, bottomTier: { unit: 'Year', format: 'yyyy' } }
     };
-    scale: Scale = 'Month';
-    timelineSettings = this.timelines.Month;
-    timelineStart: Date | null = null;
-
-    // ---- Screen state ----
-    tasks: Task[] = [];
-    loading = false;
-    error = '';
-    totalCount = 0;
-
-    // ---- Paging ----
-    private currentSkip = 0;
-    nextSkip: number | null = null;
-    previousSkips: number[] = [];
-
-    // GetTableStructure only needs to be checked once.
-    private columnsChecked = false;
-
-    private initialized = false;
-    private request?: Subscription;
+    scale: Scale = 'Day';
+    timelineSettings = this.timelines.Day;
 
     constructor(private readonly http: HttpClient) {}
 
     ngOnInit(): void {
-        this.initialized = true;
-        this.reload();
-    }
-
-    ngOnChanges(): void {
-        if (this.initialized) {
-            this.reload();
-        }
+        this.loadPage(0, []);
     }
 
     ngOnDestroy(): void {
         this.request?.unsubscribe();
     }
 
-    // ==================== Buttons ====================
+    reload(): void {
+        this.loadPage(this.skipCount, this.previousOffsets);
+    }
+
+    nextPage(): void {
+        if (this.nextSkip !== null) {
+            this.loadPage(this.nextSkip, [...this.previousOffsets, this.skipCount]);
+        }
+    }
+
+    previousPage(): void {
+        const previous = this.previousOffsets[this.previousOffsets.length - 1];
+        if (previous !== undefined) {
+            this.loadPage(previous, this.previousOffsets.slice(0, -1));
+        }
+    }
+
+    private loadPage(skipCount: number, previousOffsets: number[]): void {
+        if (this.loading) {
+            return;
+        }
+
+        this.loading = true;
+        this.error = '';
+        const baseUrl = AppConsts.remoteServiceBaseUrl.replace(/\/+$/, '');
+        const url = baseUrl + '/api/services/app/ErpDictionaryTable/GetPmprjdtPage';
+
+        this.request = this.http.get<PmprjdtResponse>(url, { params: { skipCount: String(skipCount) } })
+            .pipe(
+                map(response => decodePage(response, skipCount)),
+                finalize(() => this.loading = false)
+            )
+            .subscribe({
+                next: page => {
+                    this.pageRows = page.rows;
+                    this.resources = [...new Set(page.rows.map(row => row[7]).filter(Boolean))]
+                        .map((name, index) => ({ id: index + 1, name }));
+                    this.totalOperations = page.totalCount;
+                    this.nextSkip = page.nextSkip;
+                    this.skipCount = skipCount;
+                    this.previousOffsets = previousOffsets;
+                    this.refreshRows();
+                },
+                error: (error: unknown) => {
+                    this.error = error instanceof Error ? error.message : 'Unable to load PMPRJDT operations.';
+                }
+            });
+    }
+
+    setView(resourceView: boolean): void {
+        this.resourceView = resourceView;
+        this.refreshRows();
+    }
+
+    setDemo(showDemo: boolean): void {
+        this.showDemo = showDemo;
+        this.refreshRows();
+    }
+
+    private refreshRows(): void {
+        this.rows = makeGanttRows(this.pageRows, this.resources, this.showDemo);
+        this.chartRows = this.resourceView ? this.rows.flatMap(row => row.children ?? []) : this.rows;
+    }
 
     setScale(scale: Scale): void {
         this.scale = scale;
         this.timelineSettings = { ...this.timelines[scale] };
-    }
-
-    reload(): void {
-        this.tasks = [];
-        this.totalCount = 0;
-        this.nextSkip = null;
-        this.loadPage(0, []);
-    }
-
-    next(): void {
-        if (this.nextSkip !== null) {
-            this.loadPage(this.nextSkip, [...this.previousSkips, this.currentSkip]);
-        }
-    }
-
-    previous(): void {
-        if (this.previousSkips.length) {
-            const history = [...this.previousSkips];
-            const skip = history.pop() as number;
-            this.loadPage(skip, history);
-        }
-    }
-
-    // ==================== API ====================
-
-    private loadPage(skip: number, history: number[]): void {
-        const company = this.companyId.trim();
-        const project = this.projectId.trim();
-
-        if (!company) {
-            this.error = 'Enter a company code.';
-            return;
-        }
-        // The project goes into a SQL-like filter, so only allow safe characters.
-        if (project && !/^[A-Za-z0-9_-]{1,6}$/.test(project)) {
-            this.error = 'Project ID can have up to 6 letters, digits, "_" or "-".';
-            return;
-        }
-
-        let params = new HttpParams()
-            .set('CompanyID', company)
-            .set('tableName', 'PMPRJDT')
-            .set('whereCondition', project ? `CPRJ_ID='${project}'` : '1=1')
-            .set('fields', FIELDS.join(','))
-            .set('pageSize', this.pageSize)
-            .set('skip', skip);
-
-        if (this.pageKey.trim()) {
-            params = params.set('pageKey', this.pageKey.trim());
-        }
-
-        this.error = '';
-        this.loading = true;
-        this.request?.unsubscribe();
-        this.request = this.checkColumns()
-            .pipe(
-                switchMap(() => this.http.get<ApiPage>(`${this.apiBase}/GetTableData`, { params })),
-                finalize(() => (this.loading = false))
-            )
-            .subscribe({
-                next: page => this.showPage(page, skip, history),
-                error: error => (this.error = this.getErrorText(error))
-            });
-    }
-
-    /**
-     * GET 1: GetTableStructure. Checks that the table really has the columns we use.
-     * If this call fails we skip the check; GetTableData will report any real problem.
-     */
-    private checkColumns(): Observable<void> {
-        if (this.columnsChecked) {
-            return of(undefined);
-        }
-
-        const params = new HttpParams().set('tableName', 'PMPRJDT');
-        return this.http.get<{ Name: string }[]>(`${this.apiBase}/GetTableStructure`, { params }).pipe(
-            map(columns => columns.map(column => column.Name.toUpperCase())),
-            catchError(() => of(null)),
-            map(names => {
-                const missing = names ? FIELDS.filter(field => !names.includes(field)) : [];
-                if (missing.length) {
-                    throw new Error('PMPRJDT is missing columns: ' + missing.join(', '));
-                }
-                this.columnsChecked = true;
-            })
-        );
-    }
-
-    private showPage(page: ApiPage, skip: number, history: number[]): void {
-        try {
-            this.tasks = this.buildTasks(page.Items);
-        } catch (error) {
-            this.error = error instanceof Error ? error.message : 'Could not read the schedule rows.';
-            return;
-        }
-
-        this.currentSkip = skip;
-        this.previousSkips = history;
-        this.totalCount = page.TotalCount;
-        this.nextSkip = page.NextSkip;
-        this.timelineStart = this.getTimelineStart(this.tasks);
-    }
-
-    private getErrorText(error: unknown): string {
-        if (!(error instanceof HttpErrorResponse)) {
-            return error instanceof Error ? error.message : 'Could not load the schedule.';
-        }
-        if (error.status === 0) {
-            return 'Cannot reach the API. Check the network and the API CORS settings.';
-        }
-        const serverMessage = typeof error.error === 'string' ? error.error : error.error?.message;
-        return `Request failed (HTTP ${error.status}).` + (serverMessage ? ' ' + serverMessage : '');
-    }
-
-    // ==================== Rows -> Gantt tasks ====================
-
-    private buildTasks(items: unknown[][]): Task[] {
-        if (!Array.isArray(items)) {
-            throw new Error('The API must return an "Items" array.');
-        }
-
-        const projects = new Map<string, Task>();
-        let nextId = 0;
-
-        for (const values of items) {
-            if (!Array.isArray(values) || values.length !== FIELDS.length) {
-                throw new Error('Each row must have one value per requested field.');
-            }
-
-            // Turn [a, b, c] into { CPRJ_TYP: a, CPRJ_ID: b, ... } using the field names.
-            const row: Record<string, unknown> = {};
-            FIELDS.forEach((field, index) => (row[field] = values[index]));
-
-            // One parent task per project (and style).
-            const groupKey = [row.CPRJ_TYP, row.CPRJ_ID, row.CSTYLE].join('|');
-            let project = projects.get(groupKey);
-            if (!project) {
-                project = { id: ++nextId, name: this.getProjectName(row), children: [] };
-                projects.set(groupKey, project);
-            }
-            project.children!.push(this.buildOperation(row, ++nextId));
-        }
-
-        const result = [...projects.values()];
-        result.forEach(project => project.children!.sort((a, b) => this.compareOperations(a, b)));
-        return result;
-    }
-
-    private getProjectName(row: Record<string, unknown>): string {
-        const id = this.text(row.CPRJ_ID);
-        const type = this.text(row.CPRJ_TYP);
-        const style = this.text(row.CSTYLE);
-
-        let name = 'Project ' + id;
-        if (type) {
-            name += ` (${type})`;
-        }
-        if (style && !/^\*+$/.test(style)) {   // "***" means "no style"
-            name += ` / Style ${style}`;
-        }
-        return name;
-    }
-
-    private buildOperation(row: Record<string, unknown>, id: number): Task {
-        const [startDate, endDate] = this.pickDates(row);
-        const actualStart = this.date(row.DACT_STRT);
-        const actualFinish = this.date(row.DACT_FNSH);
-
-        // Zero duration and same start and end day = milestone (shown as a diamond).
-        const isMilestone = this.number(row.NEST_DUR) === 0
-            && !!startDate && !!endDate && startDate.getTime() === endDate.getTime();
-
-        const operationId = this.text(row.COPRT_ID);
-        const progress = this.number(row.NPRC_COMP) ?? 0;
-
-        return {
-            id,
-            name: this.text(row.COPRT_DSC) || operationId,
-            operationId,
-            owner: this.text(row.COPRT_RES),
-            calendarId: this.text(row.CCAL_ID),
-            categorySequence: this.text(row.CCTG_SEQ),
-            operationSequence: this.text(row.COPRT_SEQ),
-            startDate,
-            endDate,
-            duration: isMilestone ? 0 : undefined,
-            actualStart,
-            actualFinish,
-            progress: Math.min(100, Math.max(0, progress))
-        };
-    }
-
-    /** Use calculated dates first, then estimated, then actual. Prefer a complete, valid range. */
-    private pickDates(row: Record<string, unknown>): DateRange {
-        const ranges: DateRange[] = [
-            [this.date(row.DCLC_STRT), this.date(row.DCLC_FNSH)],
-            [this.date(row.DEST_STRT), this.date(row.DEST_FNSH)],
-            [this.date(row.DACT_STRT), this.date(row.DACT_FNSH)]
-        ];
-
-        const complete = ranges.find(([start, end]) => start && end && end >= start);
-        if (complete) {
-            return complete;
-        }
-
-        const partial = ranges.find(([start, end]) => start || end);
-        if (!partial) {
-            return [null, null];
-        }
-
-        const [start, end] = partial;
-        return [start, start && end && end < start ? null : end];
-    }
-
-    private compareOperations(a: Task, b: Task): number {
-        const byCategory = (a.categorySequence ?? '').localeCompare(b.categorySequence ?? '', undefined, { numeric: true });
-        return byCategory || (a.operationSequence ?? '').localeCompare(b.operationSequence ?? '', undefined, { numeric: true });
-    }
-
-    /** The timeline starts on 1 January of the earliest year, so Quarter view looks tidy. */
-    private getTimelineStart(projects: Task[]): Date | null {
-        const years = projects
-            .flatMap(project => project.children ?? [])
-            .flatMap(task => [task.startDate, task.endDate])
-            .filter((value): value is Date => value instanceof Date)
-            .map(date => date.getFullYear());
-
-        return years.length ? new Date(Math.min(...years), 0, 1) : null;
-    }
-
-    // ==================== Small helpers ====================
-
-    private text(value: unknown): string {
-        return typeof value === 'string' ? value.trim() : '';
-    }
-
-    private number(value: unknown): number | null {
-        if (value === null || value === '' || (typeof value !== 'number' && typeof value !== 'string')) {
-            return null;
-        }
-        const result = Number(value);
-        return Number.isFinite(result) ? result : null;
-    }
-
-    /** Reads "2026-03-15" or "2026-03-15T00:00:00" as a local calendar day. Empty/placeholder dates give null. */
-    private date(value: unknown): Date | null {
-        const day = this.text(value).slice(0, 10);
-        if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || day === '1900-01-01' || day === '0001-01-01') {
-            return null;
-        }
-
-        const [year, month, dayOfMonth] = day.split('-').map(Number);
-        const result = new Date(year, month - 1, dayOfMonth);
-
-        // Reject impossible dates such as 2026-02-31.
-        const isReal = result.getFullYear() === year
-            && result.getMonth() === month - 1
-            && result.getDate() === dayOfMonth;
-        return isReal ? result : null;
     }
 }

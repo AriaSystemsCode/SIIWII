@@ -9,8 +9,8 @@ import { PmprjdtGanttComponent } from './pmprjdt-gantt/pmprjdt-gantt.component';
 const routes: Routes = [
 
 
-      // { path: 'appTransactions/MyTransactions', component: AppTransactionsBrowseComponent, },
-      { path: 'appTransactions/MyTransactions', component: PmprjdtGanttComponent, },
+      { path: 'appTransactions/MyTransactions', component: AppTransactionsBrowseComponent, },
+      // { path: 'appTransactions/MyTransactions', component: PmprjdtGanttComponent, },
       
 ];
 

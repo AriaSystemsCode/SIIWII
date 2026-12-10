@@ -821,20 +821,8 @@ export class AppTransactionsBrowseComponent extends AppComponentBase implements 
         this.ganttProjectStart = dates.length
             ? new Date(Math.min(...dates.map(date => date.getFullYear())), 0, 1)
             : undefined;
-        // One dashed line for each different Available Date on the page.
-        const availableDays = new Map<string, Date>();
-        for (const row of this.apiGanttRows) {
-            if (row.availableDate) {
-                availableDays.set(moment(row.availableDate).format('YYYY-MM-DD'), row.availableDate);
-            }
-        }
-        this.ganttEventMarkers = Array.from(availableDays.values())
-            .map(day => ({ day, label: this.l('AvailableDate') }));
-
         const shipDate = this.showGanttExamples ? this.demoShipDate : undefined;
-        if (shipDate) {
-            this.ganttEventMarkers.push({ day: shipDate, label: 'Demo: Ship date' });
-        }
+        // this.ganttEventMarkers = shipDate ? [{ day: shipDate, label: 'Demo: Ship date' }] : [];
 
         // Holidays are non-working days. Load the company calendar here when it is available.
         const demoStart = this.demoGanttRows.find(row => row.id === DEMO_ORDER_ID)?.startDate;
