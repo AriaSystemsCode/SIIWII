@@ -136,12 +136,8 @@ namespace onetouch.AppMarketplaceItems
             var priceList = prices
                 .Where(x => buyerSSIN == null
                     ? x.Code == code && string.IsNullOrEmpty(x.BuyerSSIN)
-<<<<<<< HEAD
-                    : x.BuyerSSIN == buyerSSIN)
-=======
                     : string.Equals(x.BuyerSSIN, buyerSSIN, StringComparison.OrdinalIgnoreCase)
                         && (string.IsNullOrEmpty(code) || x.Code == code))
->>>>>>> 4f09b2fe7 (fix buyer price fallback for marketplace sizes)
                 .OrderByDescending(x => x.IsDefault)
                 .ThenByDescending(x => x.Id)
                 .ToList();
