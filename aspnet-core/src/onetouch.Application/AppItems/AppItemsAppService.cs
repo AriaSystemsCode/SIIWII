@@ -791,12 +791,24 @@ namespace onetouch.AppItems
                             }
                         }
                     }
-                    output.AppItem.ShowSync = false;
-                    var marketplaceItem = await _appMarketplaceItem.GetAll().Where(a => a.Code == appItem.SSIN || (a.ManufacturerCode == appItem.Code && a.TenantOwner == appItem.TenantId)).FirstOrDefaultAsync();
-                    if (marketplaceItem != null && marketplaceItem.TimeStamp < appItem.EntityFk.TimeStamp)
+                    var marketplaceIds = FindMarketplaceItemIds(appItem.SSIN, appItem.Code, appItem.TenantId);
+                    var marketplaceItem = await _appMarketplaceItem.GetAll().AsNoTracking()
+                        .Where(item => marketplaceIds.Contains(item.Id))
+                        .OrderByDescending(item => item.Code == appItem.SSIN)
+                        .ThenByDescending(item => item.SSIN == appItem.SSIN)
+                        .ThenBy(item => item.Id)
+                        .Select(item => new { item.Id, item.SharingLevel, item.TimeStamp, HasRelatedProducts = item.EntitiesRelationships.Any() })
+                        .FirstOrDefaultAsync();
+                    // A source item can retain its sharing flag after its Marketplace listing is missing or hidden.
+                    if ((appItem.TenantOwner == AbpSession.TenantId || (appItem.TenantOwner == 0 && appItem.TenantId == AbpSession.TenantId)) &&
+                        (appItem.SharingLevel == 1 || appItem.SharingLevel == 2))
                     {
-                        output.AppItem.ShowSync = true;
+                        output.AppItem.SharingLevel = marketplaceItem?.SharingLevel ?? 0;
                     }
+                    // Related products can be published or changed without editing this product.
+                    output.AppItem.ShowSync = marketplaceItem != null &&
+                        (marketplaceItem.TimeStamp < appItem.EntityFk.TimeStamp ||
+                         marketplaceItem.HasRelatedProducts || output.AppItem.RelatedAppItems.TotalCount > 0);
                     if (output.AppItem.SharingLevel == 0)
                     {
                         output.AppItem.NumberOfSubscribers = 0;
@@ -3478,7 +3490,7 @@ namespace onetouch.AppItems
             }
 
             var changedMarketplaceIds = await _appMarketplaceItem.GetAll().AsNoTracking()
-                .Where(x => ssins.Contains(x.Code) || ssins.Contains(x.SSIN))
+                .Where(x => x.Id == marketplaceItem.Id || ssins.Contains(x.Code) || ssins.Contains(x.SSIN))
                 .Where(x => x.SharingLevel != input.SharingLevel)
                 .Select(x => x.Id).ToListAsync();
             var marketplaceItems = changedMarketplaceIds.Count == 0
