@@ -3673,7 +3673,8 @@ namespace onetouch.AppItems
                     .Include(x => x.EntityFk).ThenInclude(x => x.EntityCategories)
                     .Include(x => x.EntityFk).ThenInclude(x => x.EntityClassifications)
                     .Include(x => x.EntityFk).ThenInclude(x => x.EntityAttachments).ThenInclude(x => x.AttachmentFk)
-                    .Include(x => x.EntityFk).ThenInclude(x => x.EntitiesRelationships) // Iteration49 while 
+                    .Include(x => x.EntityFk).ThenInclude(x => x.EntitiesRelationships)
+                    .Include(x => x.EntityFk).ThenInclude(x => x.RelatedEntitiesRelationships)
                     //Mariam
                     .Include(x => x.EntityFk).ThenInclude(x => x.EntityExtraData)//.ThenInclude(x => x.EntityObjectTypeFk)
                     //Mariam
@@ -3773,9 +3774,8 @@ namespace onetouch.AppItems
                     if (input.SyncProduct && marketplaceItem == null)
                         throw new UserFriendlyException("The shared Marketplace product could not be found. Share the product before syncing it.");
 
-                    var publishedRelatedItems = await ResolvePublishedRelatedItems(appItem);
-                    var publishedRelationships = MapPublishedRelationships(appItem.EntityFk.EntitiesRelationships,
-                        publishedRelatedItems, marketplaceItem?.Code ?? appItem.SSIN);
+                    var publishedRelationships = await BuildPublishedRelatedRelationships(appItem.EntityFk,
+                        marketplaceItem?.Code ?? appItem.SSIN);
 
                     List<AppItemPrices> prefetchedPrices = null;
                     List<AppMarketplaceItems.AppMarketplaceItems> prefetchedChildren = null;
