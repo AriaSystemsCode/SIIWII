@@ -133,7 +133,10 @@ namespace onetouch.AppMarketplaceItems
                 return 0;
 
             var priceList = prices
-                .Where(x => x.Code == code && (buyerSSIN == null ? string.IsNullOrEmpty(x.BuyerSSIN) : x.BuyerSSIN == buyerSSIN))
+                .Where(x => buyerSSIN == null
+                    ? x.Code == code && string.IsNullOrEmpty(x.BuyerSSIN)
+                    : string.Equals(x.BuyerSSIN, buyerSSIN, StringComparison.OrdinalIgnoreCase)
+                        && (string.IsNullOrEmpty(code) || x.Code == code))
                 .OrderByDescending(x => x.IsDefault)
                 .ThenByDescending(x => x.Id)
                 .ToList();
@@ -1780,6 +1783,14 @@ namespace onetouch.AppMarketplaceItems
                             !string.IsNullOrEmpty(input.BuyerAccountSSIN) &&
                             output.AppItem.MaxSpecialPrice > 0)
                         {
+                            var parentBuyerPrice = ResolveMarketplacePrice(
+                                appItem.ItemPricesFkList,
+                                "",
+                                currencyCode,
+                                exchangeRate,
+                                input.BuyerAccountSSIN,
+                                sellerCurrencyCode);
+
                             foreach (var variation in output.AppItem.variations ?? new List<MarketplaceExtraDataAttrDto>())
                             {
                                 foreach (var selectedValue in variation.selectedValues ?? new List<MarketplaceExtraDataSelectedValues>())
@@ -1791,7 +1802,23 @@ namespace onetouch.AppMarketplaceItems
 
                                         foreach (var value in attribute.Values ?? new List<MarketplaceLookupLabelDto>())
                                         {
-                                            if (value.Price <= 0)
+                                            var sizeItem = varAppItems.FirstOrDefault(item =>
+                                                string.Equals(item.SSIN, value.SSIN, StringComparison.OrdinalIgnoreCase));
+                                            var sizeBuyerPrice = sizeItem == null
+                                                ? 0
+                                                : ResolveMarketplacePrice(
+                                                    sizeItem.ItemPricesFkList,
+                                                    "",
+                                                    currencyCode,
+                                                    exchangeRate,
+                                                    input.BuyerAccountSSIN,
+                                                    sellerCurrencyCode);
+
+                                            if (sizeBuyerPrice > 0)
+                                                value.Price = sizeBuyerPrice;
+                                            else if (parentBuyerPrice > 0)
+                                                value.Price = parentBuyerPrice;
+                                            else if (value.Price <= 0)
                                                 value.Price = output.AppItem.MaxSpecialPrice.Value;
                                         }
                                     }
