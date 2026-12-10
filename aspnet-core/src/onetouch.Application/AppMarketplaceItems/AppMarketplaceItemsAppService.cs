@@ -46,7 +46,7 @@ using System.Linq.Expressions;
 using onetouch.AppSiiwiiTransaction.Dtos;
 namespace onetouch.AppMarketplaceItems
 {
-    public class AppMarketplaceItemsAppService : onetouchAppServiceBase, IAppMarketplaceItemsAppService
+    public partial class AppMarketplaceItemsAppService : onetouchAppServiceBase, IAppMarketplaceItemsAppService
     {
         private readonly IRepository<onetouch.AppMarketplaceAccountsPriceLevels.AppMarketplaceAccountsPriceLevels, long> _appMarketplaceAccountsPriceLevels;
         private readonly IRepository<SycEntityObjectCategory, long> _sycEntityObjectCategory;
@@ -873,6 +873,7 @@ namespace onetouch.AppMarketplaceItems
                         output.AppItem.AppItemSizesScaleInfo
                             .ForEach(a => a.AppSizeScalesDetails = a.AppSizeScalesDetails.OrderBy(d => d.D1Position).OrderBy(d => d.D2Position).OrderBy(d => d.D3Position).ToList());
 
+                        var hasBuyerSpecificPrice = false;
                         if (appItem != null)
                         {
                             string imagesUrl = _appConfiguration[$"Attachment:Path"].Replace(_appConfiguration[$"Attachment:Omitt"], "") + @"/";
@@ -944,7 +945,9 @@ namespace onetouch.AppMarketplaceItems
                                     }
                                 }
                                 mainItemMSRP = output.AppItem.MinMSRP;
-                                if (!string.IsNullOrEmpty(level) && level != "MSRP")
+                                var hasMainBuyerPrice = !string.IsNullOrEmpty(input.BuyerAccountSSIN) &&
+                                    appItem.ItemPricesFkList.Any(x => x.BuyerSSIN == input.BuyerAccountSSIN && x.Price > 0);
+                                if (!string.IsNullOrEmpty(level) && level != "MSRP" && !hasMainBuyerPrice)
                                 {
                                     var levelObj = appItem.ItemPricesFkList.Where(x => x.Code == level && x.CurrencyCode == currencyCode).FirstOrDefault();
                                     if (levelObj != null)
@@ -1026,6 +1029,8 @@ namespace onetouch.AppMarketplaceItems
                             {
                                 if (prObj.ItemPricesFkList.Count > 0)
                                 {
+                                    var hasVariantBuyerPrice = !string.IsNullOrEmpty(input.BuyerAccountSSIN) &&
+                                        prObj.ItemPricesFkList.Any(x => x.BuyerSSIN == input.BuyerAccountSSIN && x.Price > 0);
                                     var itemPrice = prObj.ItemPricesFkList.Where(x => x.Code.ToUpper() == "MSRP" && x.CurrencyCode == currencyCode).Select(x => x.Price).FirstOrDefault();
                                     if (itemPrice != 0)
                                     {
@@ -1064,7 +1069,7 @@ namespace onetouch.AppMarketplaceItems
                                     ApplyMinMax(ref minMSRP, ref maxMSRP, resolvedVariantMSRP);
                                     output.AppItem.MinMSRP = minMSRP;
                                     output.AppItem.MaxMSRP = maxMSRP;
-                                    if (level != "MSRP")
+                                    if (level != "MSRP" && !hasVariantBuyerPrice)
                                     {
                                         var itemLevelPrice = prObj.ItemPricesFkList.Where(x => x.Code.ToUpper() == level && x.CurrencyCode == currencyCode).Select(x => x.Price).FirstOrDefault();
                                         if (itemLevelPrice != 0)
@@ -1099,7 +1104,7 @@ namespace onetouch.AppMarketplaceItems
 
                                         }
                                     }
-                                        if (level != "MSRP")
+                                        if (level != "MSRP" && !hasVariantBuyerPrice)
                                         {
                                             var resolvedVariantSpecialPrice = ResolveMarketplacePrice(prObj.ItemPricesFkList, level, currencyCode, exchangeRate, null, sellerCurrencyCode, $"DetailVariantLevel;Id={prObj.Id};Name={prObj.Name};Manufacturer={prObj.ManufacturerCode}");
                                             var minSpecialPrice = output.AppItem.MinSpecialPrice;
@@ -1157,6 +1162,33 @@ namespace onetouch.AppMarketplaceItems
                                             output.AppItem.MaxSpecialPrice = maxSpecialPrice;
                                         }
                                     //I49[End]
+                                }
+                            }
+                            if (!string.IsNullOrEmpty(input.BuyerAccountSSIN))
+                            {
+                                var buyerSpecificPrices = new List<decimal>();
+                                var priceItems = new[] { appItem }.Concat(varAppItems);
+                                foreach (var priceItem in priceItems)
+                                {
+                                    if (!priceItem.ItemPricesFkList.Any(x => x.BuyerSSIN == input.BuyerAccountSSIN && x.Price > 0))
+                                        continue;
+
+                                    var buyerSpecificPrice = ResolveMarketplacePrice(
+                                        priceItem.ItemPricesFkList,
+                                        "",
+                                        currencyCode,
+                                        exchangeRate,
+                                        input.BuyerAccountSSIN,
+                                        sellerCurrencyCode);
+                                    if (buyerSpecificPrice > 0)
+                                        buyerSpecificPrices.Add(buyerSpecificPrice);
+                                }
+
+                                if (buyerSpecificPrices.Count > 0)
+                                {
+                                    hasBuyerSpecificPrice = true;
+                                    output.AppItem.MinSpecialPrice = buyerSpecificPrices.Min();
+                                    output.AppItem.MaxSpecialPrice = buyerSpecificPrices.Max();
                                 }
                             }
                             //MMT
@@ -1220,24 +1252,28 @@ namespace onetouch.AppMarketplaceItems
                             if (!string.IsNullOrEmpty(variations) || varAppItems.Any())
                             {
                                 //MMT
-                                string firstAttributeId = "";
-                                var frstAttId = varAppItems.Select(x => x.EntityAttachments.Where(z => z.Attributes.Contains("=")).Select(a => a.Attributes)).FirstOrDefault();
-                                if (frstAttId != null & frstAttId.Count() > 0)
-                                    firstAttributeId = frstAttId.FirstOrDefault().ToString().Split("=")[0];
-
                             var firstItem = varAppItems.FirstOrDefault();
+                            if (firstItem == null)
+                                throw new InvalidOperationException("The Marketplace product has variation settings but no linked variations.");
+
+                            var imageAttribute = firstItem.EntityAttachments
+                                ?.FirstOrDefault(attachment => attachment.Attributes?.Contains("=") == true)?.Attributes;
+                            var hasImageAttribute = long.TryParse(imageAttribute?.Split('=')[0], out var imageAttributeId) &&
+                                firstItem.EntityExtraData.Any(attribute => attribute.AttributeId == imageAttributeId);
                             List<string> attributeValues = firstItem.EntityExtraData.OrderBy(z=>z.AttributeId).Select(x => x.EntityObjectTypeCode).Distinct().ToList();
                             List<string> attributeIDs = firstItem.EntityExtraData.OrderBy(z => z.AttributeId).Select(x => x.AttributeId.ToString()).Distinct().ToList();
-                            var firstAttributeID = firstItem.EntityExtraData.WhereIf(!string.IsNullOrEmpty(firstAttributeId),
-                                a => a.AttributeId == long.Parse(firstAttributeId)).Select(x => x.AttributeId)
+                            var firstAttributeID = firstItem.EntityExtraData.WhereIf(hasImageAttribute,
+                                a => a.AttributeId == imageAttributeId).Select(x => x.AttributeId)
                                 .FirstOrDefault().ToString();
                             var secondAttId = attributeIDs.FirstOrDefault(a => a != firstAttributeID.ToString());
-                            var firstAttributeValue = firstItem.EntityExtraData.WhereIf(!string.IsNullOrEmpty(firstAttributeId), a => a.AttributeId == long.Parse(firstAttributeId)).Select(x => x.EntityObjectTypeCode.ToString()).FirstOrDefault();
+                            var firstAttributeValue = firstItem.EntityExtraData.WhereIf(hasImageAttribute, a => a.AttributeId == imageAttributeId).Select(x => x.EntityObjectTypeCode).FirstOrDefault();
                             //var firstattributeValues1 = varAppItems.Select(x => x.EntityFk.EntityExtraData.Where(z => z.AttributeId == long.Parse(firstAttributeID1)).Select (z=> z.AttributeValue)).Distinct().ToList ();
                             var firstattributeValues = varAppItems.Select(x => x.EntityExtraData.Where(z => z.AttributeId == long.Parse(firstAttributeID))
                                                        .Select(z => z.AttributeValue)).Distinct().Select(a => a.FirstOrDefault()).Distinct().ToList();//.ToList().FirstOrDefault().Distinct().ToList();
                             int firstattributeValuesCount = firstattributeValues.Count();
-                            var firstattributeDefaultImages1 = varAppItems.Select(x => x.EntityAttachments.Where(z => z.Attributes.Contains(firstAttributeID) & z.IsDefault).Select(z => new { z.AttachmentFk.Attachment, z.Attributes })).ToList().Distinct().ToList().Distinct().ToList();
+                            var firstattributeDefaultImages1 = varAppItems.Select(x => x.EntityAttachments
+                                .Where(z => z.IsDefault && z.AttachmentFk != null && z.Attributes?.Contains(firstAttributeID) == true)
+                                .Select(z => new { z.AttachmentFk.Attachment, z.Attributes })).ToList().Distinct().ToList().Distinct().ToList();
                             var firstattributeDefaultImages = firstattributeDefaultImages1.Select(x => x.FirstOrDefault()).Distinct().ToList();
                             var secondAttributeValuesFor1st = new List<string>();
                             //xx
@@ -1383,7 +1419,7 @@ namespace onetouch.AppMarketplaceItems
                                                 extraDataSelectedValues.DefaultEntityAttachment.Url = imagesUrl + (tenantIdvar == null ? "-1" : tenantIdvar.ToString()) + @"/" + imgObj.Attachment.ToString();
                                             }
                                         }
-                                        if (codeItemVar.EntityAttachments != null && codeItemVar.EntityAttachments.Count() > 0)
+                                        if (codeItemVar?.EntityAttachments != null && codeItemVar.EntityAttachments.Count() > 0)
                                         {
                                             extraDataSelectedValues.EntityAttachments = new List<AppEntityAttachmentDto>();
                                             foreach (var attach in codeItemVar.EntityAttachments)
@@ -1739,6 +1775,29 @@ namespace onetouch.AppMarketplaceItems
                             output.AppItem.EntityDepartmentsNames = new PagedResultDto<string> { Items = (await GetAppItemDepartmentsWithFullNameWithPaging(new GetAppItemAttributesWithPagingInput { ItemEntityId = appItem.Id, MaxResultCount = input.GetAppItemAttributesInputForDepartments.MaxResultCount, SkipCount = input.GetAppItemAttributesInputForDepartments.SkipCount, Sorting = input.GetAppItemAttributesInputForDepartments.Sorting })).Items.Select(a => a.EntityObjectCategoryName).ToList() };
                             //MMT30
                         }
+                        if (AbpSession.UserId.HasValue &&
+                            hasBuyerSpecificPrice &&
+                            !string.IsNullOrEmpty(input.BuyerAccountSSIN) &&
+                            output.AppItem.MaxSpecialPrice > 0)
+                        {
+                            foreach (var variation in output.AppItem.variations ?? new List<MarketplaceExtraDataAttrDto>())
+                            {
+                                foreach (var selectedValue in variation.selectedValues ?? new List<MarketplaceExtraDataSelectedValues>())
+                                {
+                                    foreach (var attribute in selectedValue.EDRestAttributes ?? new List<MarketplaceEDRestAttributes>())
+                                    {
+                                        if (!string.Equals(attribute.ExtraAttrName, "SIZE", StringComparison.OrdinalIgnoreCase))
+                                            continue;
+
+                                        foreach (var value in attribute.Values ?? new List<MarketplaceLookupLabelDto>())
+                                        {
+                                            if (value.Price <= 0)
+                                                value.Price = output.AppItem.MaxSpecialPrice.Value;
+                                        }
+                                    }
+                                }
+                            }
+                        }
                         //I46[Start]
                         var presonEntityObjectTypeId = await _helper.SystemTables.GetEntityObjectTypePersonId();
                         var tenantOwner = TenantManager.GetById(appItem.TenantOwner);
@@ -1818,101 +1877,11 @@ namespace onetouch.AppMarketplaceItems
                     }
                 }
             }
-            catch { throw new UserFriendlyException("This product has an issue. Please ask the product owner to re-share it."); }
-        }
-        //Iteration#49,1 MMT 09/28/2025 Allow unauthenticated user to view the product marketplace view page[Start]
-        [AbpAllowAnonymous]
-        public async Task<PagedResultDto<GetAppMarketItemForViewDto>> GetAppItemRelatedItems(GetAllAppMarketItemsInput input)
-        {
-            using (UnitOfWorkManager.Current.DisableFilter(AbpDataFilters.MustHaveTenant, AbpDataFilters.MayHaveTenant))
+            catch (Exception ex)
             {
-                List<GetAppMarketItemForViewDto> appItemsList = new List<GetAppMarketItemForViewDto>();
-                var marketplaceItem = await _appMarketplaceItem.GetAll().Where(z => z.SSIN == input.ItemSSIN).FirstOrDefaultAsync();
-                if (marketplaceItem != null)
-                {
-                    decimal exchangeRate = 1;
-                    if (input.CurrencyCode != null)
-                        exchangeRate = _helper.SystemTables.GetExchangeRate("USD", input.CurrencyCode);
-
-                    var relatedList = _appEntitiesRelationship.GetAll()
-                                .Where(z => z.EntityId == marketplaceItem.Id).PageBy(input);//&& z.EntityTypeCode == "LISTING" && z.RelatedEntityTypeCode == "LISTING"
-                    var related = await relatedList.ToListAsync();
-
-                    if (related != null && related.Count > 0)
-                    {
-                        foreach (var mitem in related)
-                        {
-
-                            var marketpaceItem = await _appMarketplaceItem.GetAll().Include(z => z.ItemPricesFkList)
-                                .Include(z => z.EntityAttachments).ThenInclude(z => z.AttachmentFk)
-                                .Where(z => z.Id == mitem.RelatedEntityId &&
-                                (z.SharingLevel == 1 || (z.SharingLevel == 2 && z.ItemSharingFkList.Count(c => c.SharedUserId == AbpSession.UserId) > 0))
-                                ).FirstOrDefaultAsync();
-                            if (marketpaceItem != null)
-                            {
-                                var itemData = await GetAppMarketplaceViewData(marketpaceItem.SSIN, input.CurrencyCode);
-                                if (itemData != null)
-                                    appItemsList.Add(itemData);
-                                //    decimal exchangeRateVal = 1;
-                                //var defMSRPCurrency = marketpaceItem.ItemPricesFkList.Where(a => a.Code == "MSRP" && a.IsDefault == true).FirstOrDefault();
-                                //if (defMSRPCurrency != null)
-                                //{
-                                //    var exchRate = await _sycCurrencyExchangeRateRepository.GetAll()
-                                //        .Where(z => z.CurrencyCode == defMSRPCurrency.CurrencyCode).FirstOrDefaultAsync();
-                                //    if (exchRate != null)
-                                //    {
-                                //        exchangeRateVal = exchRate.ExchangeRate;
-                                //    }
-                                //}
-                                //var itemToAdd = new GetAppMarketItemForViewDto();
-                                //itemToAdd.AppItem = new AppItemDto
-                                //{
-                                //    ManufacturerCode = marketpaceItem.ManufacturerCode,
-                                //    SSIN = marketpaceItem.Code,
-                                //    Code = marketpaceItem.Code,
-                                //    Name = marketpaceItem.Name,
-                                //    Description = marketpaceItem.Notes,
-                                //    Price = (decimal)(input.CurrencyCode == null &&
-                                //    marketpaceItem.ItemPricesFkList.Where(q => q.Code == "MSRP" && q.CurrencyCode == "USD").FirstOrDefault() != null ?
-                                //    marketpaceItem.ItemPricesFkList.Where(q => q.Code == "MSRP" && q.CurrencyCode == "USD").Select(a => a.Price).FirstOrDefault() :
-                                //           (marketpaceItem.ItemPricesFkList.Where(q => q.Code == "MSRP" && q.CurrencyCode == input.CurrencyCode).FirstOrDefault() != null ?
-                                //           marketpaceItem.ItemPricesFkList.Where(q => q.Code == "MSRP" && q.CurrencyCode == input.CurrencyCode).Select(a => a.Price).FirstOrDefault() :
-                                //          (marketpaceItem.ItemPricesFkList.Where(q => q.Code == "MSRP" && q.CurrencyCode == "USD").FirstOrDefault() == null ? //0 :
-                                //          (marketpaceItem.ItemPricesFkList.Where(q => q.Code == "MSRP" && q.IsDefault == true && q.CurrencyCode != input.CurrencyCode).FirstOrDefault() != null ?
-                                //          ((marketpaceItem.ItemPricesFkList.Where(q => q.Code == "MSRP" && q.IsDefault && q.CurrencyCode != input.CurrencyCode).FirstOrDefault().Price) * (input.CurrencyCode == "USD" ? exchangeRateVal : (1 / exchangeRateVal) * exchangeRate)) : 0) :
-                                //          (marketpaceItem.ItemPricesFkList.Where(q => q.Code == "MSRP" && q.CurrencyCode == "USD").FirstOrDefault() != null ?
-                                //          (marketpaceItem.ItemPricesFkList.Where(q => q.Code == "MSRP" && q.CurrencyCode == "USD").Select(a => a.Price).FirstOrDefault() * exchangeRate) : 0)))),
-                                //    Id = marketpaceItem.Id,
-                                //    ImageUrl = (marketpaceItem.EntityAttachments.FirstOrDefault(x => x.IsDefault == true) == null ?
-                                // (marketpaceItem.EntityAttachments.FirstOrDefault() == null ||
-                                // marketpaceItem.EntityAttachments.FirstOrDefault().AttachmentFk == null ? "attachments/" + marketpaceItem.TenantId +
-                                // "/" + marketpaceItem.EntityAttachments.FirstOrDefault().AttachmentFk.Attachment : "")
-                                // : "attachments/" + (marketpaceItem.TenantId.HasValue ? marketpaceItem.TenantId : -1) + "/" +
-                                //marketpaceItem.EntityAttachments.FirstOrDefault(x => x.IsDefault == true).AttachmentFk.Attachment)
-
-                                //};
-                                //itemToAdd.NumberOfReviews = await _messageAppService.GetAllReviewsCount(itemToAdd.AppItem.Id);
-                                //var rating = await _messageAppService.GetOverAllRatings(itemToAdd.AppItem.Id);
-                                //itemToAdd.AverageRating = rating.OverAllRating;
-
-                            }
-                        }
-                    }
-
-                    var totalCount = await _appEntitiesRelationship.GetAll()
-                                .Where(z => z.EntityId == marketplaceItem.Id).CountAsync();
-                    return new PagedResultDto<GetAppMarketItemForViewDto>(
-                    totalCount,
-                         appItemsList
-                     );
-                }
-
-                return new PagedResultDto<GetAppMarketItemForViewDto>(
-                0,
-                 new List<GetAppMarketItemForViewDto>()
-                 );
+                Logger.Error($"Failed to load Marketplace product {input?.ItemId} (SSIN: {input?.ItemSSIN}).", ex);
+                throw new UserFriendlyException("This product has an issue. Please ask the product owner to re-share it.");
             }
-            //I49[End]
         }
         [AbpAllowAnonymous]
         //Iteration#49,1 MMT 09/28/2025 Allow unauthenticated user to view the product marketplace browse page[End]
