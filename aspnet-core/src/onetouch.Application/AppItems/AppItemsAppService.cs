@@ -2181,6 +2181,19 @@ namespace onetouch.AppItems
             entity.RelatedEntitiesIds = new List<long>();
             entity.RelatedEntitiesIds = input.entityRelatedItems.Select(e => e.EntityObjectCategoryId).ToList();
 
+            // Related products are displayed as a two-way relationship. Remove an explicitly
+            // deleted link in either stored direction so incoming links do not reappear on reload.
+            if (appItem.EntityId > 0 && input.entityRelatedItemsRemoved != null && input.entityRelatedItemsRemoved.Count > 0)
+            {
+                var removedRelatedEntityIds = input.entityRelatedItemsRemoved
+                    .Select(r => r.EntityObjectCategoryId)
+                    .Distinct()
+                    .ToList();
+                await _appEntitiesRelationship.DeleteAsync(r =>
+                    (r.EntityId == appItem.EntityId && removedRelatedEntityIds.Contains(r.RelatedEntityId)) ||
+                    (r.RelatedEntityId == appItem.EntityId && removedRelatedEntityIds.Contains(r.EntityId)));
+            }
+
             #endregion Iteration49 handle the related items
             var savedEntity = await _appEntitiesAppService.SaveEntity(entity);
             await CurrentUnitOfWork.SaveChangesAsync();
