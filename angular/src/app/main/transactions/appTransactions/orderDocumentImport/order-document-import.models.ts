@@ -5,6 +5,11 @@ export interface OrderImportLineDraft {
     unitPrice: number | null;
     discount: number | null;
     amount: number | null;
+    catalogItemId?: number | null;
+    catalogItemCode?: string | null;
+    catalogItemName?: string | null;
+    catalogItemPrice?: number | null;
+    catalogMatchStatus?: string | null;
 }
 
 export interface OrderImportDraft {

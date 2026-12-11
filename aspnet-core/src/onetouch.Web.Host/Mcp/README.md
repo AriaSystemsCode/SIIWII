@@ -2,6 +2,8 @@
 
 The Web.Host exposes a read-only MCP endpoint at `POST /mcp`. It uses the existing authenticated SIIWII session, tenant resolution, and `IAppItemsAppService`; it does not create or change products.
 
+The in-app Ollama order extractor is also connected to the same read-only product tools using Ollama's function-tool calling API. It can search the authenticated user's catalog while preparing a draft. Catalog matches appear as suggestions in the draft, and the purchase-order's item code and price remain as extracted until the user changes them. Ollama's API uses function-tool calls rather than the MCP wire protocol; both entry points share the same catalog tool definitions and executor.
+
 ## Tools
 
 - `search_products` searches the authenticated tenant's items by code, manufacturer code, name, or description. It returns up to 20 matches with catalog price, categories, and classifications.

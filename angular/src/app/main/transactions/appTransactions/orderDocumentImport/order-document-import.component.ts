@@ -196,7 +196,7 @@ export class OrderDocumentImportComponent implements OnDestroy {
 
     get processingStatusDetail(): string {
         if (this.processingState === "complete") {
-            return "Check the extracted values against the source PDF before continuing.";
+            return "Check the extracted order, catalog suggestions, and source document before continuing.";
         }
         if (this.processingState === "empty") {
             return "The model finished, but it could not identify order fields. You can retry or enter the draft manually.";
@@ -211,11 +211,11 @@ export class OrderDocumentImportComponent implements OnDestroy {
             return this.isExcelFile ? "Preparing the workbook for local extraction." : "Reading selectable text from each PDF page in your browser.";
         }
         if (this.isEmailFile) {
-            return "The backend is reading the email and supported attachments while Ollama extracts the order. This can take a few minutes.";
+            return "The backend is reading the email while Ollama extracts the order and checks products against your catalog. This can take a few minutes.";
         }
         return this.isExcelFile
-            ? "The backend is reading workbook cells while Ollama extracts the order. This can take a few minutes."
-            : "The local model is processing the order. This can take a few minutes.";
+            ? "The backend is reading workbook cells while Ollama extracts the order and checks products against your catalog. This can take a few minutes."
+            : "Ollama is extracting the order and checking products against your catalog. This can take a few minutes.";
     }
 
     isStepComplete(index: number): boolean {
@@ -323,6 +323,12 @@ export class OrderDocumentImportComponent implements OnDestroy {
         }
     }
 
+    useCatalogMatch(item: OrderImportDraft["items"][number]): void {
+        if (item.catalogItemCode) {
+            item.itemCode = item.catalogItemCode;
+        }
+    }
+
     removeLine(index: number): void {
         this.draft?.items.splice(index, 1);
     }
@@ -357,7 +363,7 @@ export class OrderDocumentImportComponent implements OnDestroy {
         });
 
         if (!this.validationMessages.length) {
-            this.validationMessages.push("Basic draft checks passed. Database matching and transaction creation are not part of this extraction step yet.");
+            this.validationMessages.push("Basic draft checks passed. Review catalog suggestions and the order values before transaction creation.");
         }
     }
 

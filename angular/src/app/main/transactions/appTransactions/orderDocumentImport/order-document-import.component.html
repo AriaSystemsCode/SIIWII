@@ -107,7 +107,16 @@
                         <thead><tr><th>Item code</th><th>Description</th><th>Quantity</th><th>Unit price</th><th>Discount</th><th>Amount</th><th></th></tr></thead>
                         <tbody>
                             <tr *ngFor="let item of orderDraft.items; let i = index">
-                                <td><input class="form-control form-control-sm" [(ngModel)]="item.itemCode" [name]="'itemCode' + i"></td>
+                                <td>
+                                    <input class="form-control form-control-sm" [(ngModel)]="item.itemCode" [name]="'itemCode' + i">
+                                    <div *ngIf="item.catalogMatchStatus === 'Suggested'" class="small text-success mt-1">
+                                        Suggested catalog product: <strong>{{ item.catalogItemCode }}</strong> — {{ item.catalogItemName }}
+                                        <span *ngIf="item.catalogItemPrice != null">(catalog price {{ item.catalogItemPrice }})</span>
+                                        <button type="button" class="btn btn-sm btn-link p-0 ml-1" (click)="useCatalogMatch(item)">Use code</button>
+                                    </div>
+                                    <div *ngIf="item.catalogMatchStatus === 'No suggestion'" class="small text-warning mt-1">No clear catalog match suggested</div>
+                                    <div *ngIf="item.catalogMatchStatus === 'Not checked'" class="small text-muted mt-1">Catalog not checked</div>
+                                </td>
                                 <td><input class="form-control form-control-sm" [(ngModel)]="item.description" [name]="'description' + i"></td>
                                 <td><input class="form-control form-control-sm" type="number" min="0" step="any" [(ngModel)]="item.quantity" [name]="'quantity' + i"></td>
                                 <td><input class="form-control form-control-sm" type="number" min="0" step="any" [(ngModel)]="item.unitPrice" [name]="'unitPrice' + i"></td>

@@ -40,5 +40,10 @@ namespace onetouch.AppSiiwiiTransaction.OrderImport
         public decimal? UnitPrice { get; set; }
         public decimal? Discount { get; set; }
         public decimal? Amount { get; set; }
+        public long? CatalogItemId { get; set; }
+        public string CatalogItemCode { get; set; }
+        public string CatalogItemName { get; set; }
+        public decimal? CatalogItemPrice { get; set; }
+        public string CatalogMatchStatus { get; set; }
     }
 }

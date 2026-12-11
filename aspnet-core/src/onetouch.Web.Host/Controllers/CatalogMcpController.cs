@@ -5,8 +5,7 @@ using Abp.AspNetCore.Mvc.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
-using onetouch.AppItems;
-using onetouch.AppItems.Dtos;
+using onetouch.AppItems.Mcp;
 
 namespace onetouch.Web.Controllers
 {
@@ -20,11 +19,11 @@ namespace onetouch.Web.Controllers
     {
         private const string CurrentProtocolVersion = "2026-07-28";
         private const string ServerName = "siiwii-product-catalog";
-        private readonly IAppItemsAppService _appItemsAppService;
+        private readonly ICatalogMcpToolExecutor _toolExecutor;
 
-        public CatalogMcpController(IAppItemsAppService appItemsAppService)
+        public CatalogMcpController(ICatalogMcpToolExecutor toolExecutor)
         {
-            _appItemsAppService = appItemsAppService;
+            _toolExecutor = toolExecutor;
         }
 
         [HttpPost]
@@ -113,167 +112,35 @@ namespace onetouch.Web.Controllers
         {
             var toolName = parameters?.Value<string>("name");
             var arguments = parameters?["arguments"] as JObject ?? new JObject();
+            var execution = await _toolExecutor.ExecuteAsync(toolName, arguments);
             JObject result;
-
-            if (toolName == "search_products")
+            if (execution.IsError)
             {
-                result = await SearchProducts(arguments);
-            }
-            else if (toolName == "get_product_details")
-            {
-                result = await GetProductDetails(arguments);
+                result = ToolError(execution.ErrorMessage);
             }
             else
             {
-                result = ToolError("Unknown catalog tool.");
-            }
-
-            if (result["isError"] == null)
-            {
-                var json = result.ToString(Formatting.None);
+                var json = execution.Data.ToString(Formatting.None);
                 result = new JObject
                 {
                     ["content"] = new JArray(new JObject { ["type"] = "text", ["text"] = json }),
-                    ["structuredContent"] = result
+                    ["structuredContent"] = execution.Data
                 };
             }
 
             return JsonRpcResult(id, WithModernResultType(result, modern));
         }
 
-        private async Task<JObject> SearchProducts(JObject arguments)
+        private JArray ToolDefinitions()
         {
-            var query = arguments.Value<string>("query")?.Trim();
-            if (string.IsNullOrWhiteSpace(query) || query.Length > 120)
+            return new JArray(_toolExecutor.GetToolDefinitions().Select(tool => new JObject
             {
-                return ToolError("Provide a product search query of 1 to 120 characters.");
-            }
-
-            var limit = Math.Max(1, Math.Min(arguments.Value<int?>("limit") ?? 10, 20));
-            var page = await _appItemsAppService.GetAll(new GetAllAppItemsInput
-            {
-                Filter = query,
-                FilterType = ItemsFilterTypesEnum.MyItems,
-                MaxResultCount = limit,
-                SkipCount = 0,
-                Sorting = "id asc"
-            });
-
-            var products = page.Items.Select(item => new JObject
-            {
-                ["id"] = item.AppItem.Id,
-                ["code"] = item.AppItem.Code,
-                ["name"] = item.AppItem.Name,
-                ["manufacturerCode"] = item.AppItem.ManufacturerCode,
-                ["description"] = item.AppItem.Description,
-                ["price"] = item.AppItem.Price,
-                ["categories"] = new JArray(item.EntityObjectCategoryNames ?? Array.Empty<string>()),
-                ["classifications"] = new JArray(item.EntityClassificationNames ?? Array.Empty<string>())
-            });
-
-            return new JObject
-            {
-                ["totalCount"] = page.TotalCount,
-                ["products"] = new JArray(products)
-            };
-        }
-
-        private async Task<JObject> GetProductDetails(JObject arguments)
-        {
-            var code = arguments.Value<string>("code")?.Trim();
-            if (string.IsNullOrWhiteSpace(code) || code.Length > 100)
-            {
-                return ToolError("Provide a product code returned by search_products.");
-            }
-
-            // Resolve the code through the tenant-filtered list service before asking
-            // the detail service, whose legacy implementation loads by id across filters.
-            var page = await _appItemsAppService.GetAll(new GetAllAppItemsInput
-            {
-                Filter = code,
-                FilterType = ItemsFilterTypesEnum.MyItems,
-                MaxResultCount = 20,
-                SkipCount = 0,
-                Sorting = "id asc"
-            });
-            var match = page.Items.FirstOrDefault(x => string.Equals(x.AppItem.Code, code, StringComparison.OrdinalIgnoreCase)
-                || string.Equals(x.AppItem.ManufacturerCode, code, StringComparison.OrdinalIgnoreCase));
-            if (match == null)
-            {
-                return ToolError("No matching product was found in the authenticated user's catalog.");
-            }
-
-            var detail = await _appItemsAppService.GetAppItemForView(new GetAppItemWithPagedAttributesForViewInput
-            {
-                ItemId = match.AppItem.Id,
-                GetAppItemAttributesInputForCategories = new GetAppItemAttributesInput { MaxResultCount = 20 },
-                GetAppItemAttributesInputForClassifications = new GetAppItemAttributesInput { MaxResultCount = 20 },
-                GetAppItemAttributesInputForDepartments = new GetAppItemAttributesInput { MaxResultCount = 20 },
-                GetAppItemAttributesInputForRelatedItems = new GetAppItemAttributesInput { MaxResultCount = 10 },
-                GetAppItemAttributesInputForExtraData = new GetAppItemExtraAttributesInput { MaxResultCount = 50 }
-            });
-
-            var item = detail?.AppItem;
-            if (item == null)
-            {
-                return ToolError("Product was not found.");
-            }
-
-            return new JObject
-            {
-                ["id"] = item.Id,
-                ["code"] = item.Code,
-                ["name"] = item.Name,
-                ["manufacturerCode"] = item.ManufacturerCode,
-                ["description"] = item.Description,
-                ["price"] = item.Price,
-                ["minPrice"] = item.MinPrice,
-                ["maxPrice"] = item.MaxPrice,
-                ["taxRate"] = item.TaxRate,
-                ["stockAvailability"] = item.StockAvailability,
-                ["entityType"] = item.EntityObjectTypeName,
-                ["extraData"] = JToken.FromObject(item.EntityExtraData ?? new System.Collections.Generic.List<onetouch.AppEntities.Dtos.AppEntityExtraDataDto>()),
-                ["priceOptions"] = JToken.FromObject(item.AppItemPriceInfos ?? new System.Collections.Generic.List<AppItemPriceInfo>())
-            };
-        }
-
-        private static JArray ToolDefinitions()
-        {
-            return new JArray
-            {
-                new JObject
-                {
-                    ["name"] = "search_products",
-                    ["title"] = "Search SIIWII products",
-                    ["description"] = "Search products visible to the authenticated user's current SIIWII tenant by item code, manufacturer code, name, or description.",
-                    ["inputSchema"] = new JObject
-                    {
-                        ["type"] = "object",
-                        ["properties"] = new JObject
-                        {
-                            ["query"] = new JObject { ["type"] = "string", ["description"] = "Product name, item code, manufacturer code, or descriptive text." },
-                            ["limit"] = new JObject { ["type"] = "integer", ["minimum"] = 1, ["maximum"] = 20, ["description"] = "Maximum products to return (default 10)." }
-                        },
-                        ["required"] = new JArray("query"),
-                        ["additionalProperties"] = false
-                    },
-                    ["annotations"] = new JObject { ["readOnlyHint"] = true, ["destructiveHint"] = false, ["openWorldHint"] = false }
-                },
-                new JObject
-                {
-                    ["name"] = "get_product_details",
-                    ["title"] = "Get SIIWII product details",
-                    ["description"] = "Get a product's current catalog data, including price options and structured attributes. Requires the product code returned by search_products.",
-                    ["inputSchema"] = new JObject
-                    {
-                        ["type"] = "object",
-                        ["properties"] = new JObject { ["code"] = new JObject { ["type"] = "string", ["description"] = "Exact SIIWII item code or manufacturer code." } },
-                        ["required"] = new JArray("code"),
-                        ["additionalProperties"] = false
-                    },
-                    ["annotations"] = new JObject { ["readOnlyHint"] = true, ["destructiveHint"] = false, ["openWorldHint"] = false }
-                }
-            };
+                ["name"] = tool.Name,
+                ["title"] = tool.Title,
+                ["description"] = tool.Description,
+                ["inputSchema"] = tool.InputSchema.DeepClone(),
+                ["annotations"] = new JObject { ["readOnlyHint"] = true, ["destructiveHint"] = false, ["openWorldHint"] = false }
+            }));
         }
 
         private static bool IsModernRequest(JObject request)
