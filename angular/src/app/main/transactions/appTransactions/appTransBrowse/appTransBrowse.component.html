@@ -620,18 +620,20 @@
                                         </ejs-gantt>
                                     </div>
 
-                                    <div class="primeng-no-data" *ngIf="primengTableHelper.totalRecordsCount === 0">
+                                    <div class="primeng-no-data" *ngIf="headerViewMode === 'gantt'
+                                        ? (!erpPmprjdtLoading && !ganttRows.length)
+                                        : primengTableHelper.totalRecordsCount === 0">
                                         {{ l('NoData') }}
                                     </div>
 
                                     <div class="primeng-paging-container">
                                         <p-paginator #paginator [first]="headerFirst" [rows]="headerPageSize"
-                                            [totalRecords]="primengTableHelper.totalRecordsCount" [rowsPerPageOptions]="headerViewMode === 'cards'
+                                            [totalRecords]="headerViewMode === 'gantt' ? erpPmprjdtTotalCount : primengTableHelper.totalRecordsCount" [rowsPerPageOptions]="headerViewMode === 'cards'
     ? cardPageSizeOptions
     : headerViewMode === 'gantt' ? [10] : tablePageSizeOptions" (onPageChange)="onHeaderPageChange($event)">
                                         </p-paginator>
                                         <span class="total-records-count">
-                                            {{ l('TotalRecordsCount', primengTableHelper.totalRecordsCount) }}
+                                            {{ l('TotalRecordsCount', headerViewMode === 'gantt' ? erpPmprjdtTotalCount : primengTableHelper.totalRecordsCount) }}
                                         </span>
                                     </div>
                                 </div>

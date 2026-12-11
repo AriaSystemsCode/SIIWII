@@ -37,8 +37,8 @@ type PmprjdtResponse = PmprjdtPage | { result: PmprjdtPage };
 const PAGE_COLUMN = {
     projectType: 0, projectId: 1, style: 2, categorySequence: 3,
     operationSequence: 5, code: 6, description: 7, calendar: 8,
-    estimatedDuration: 9, owner: 12, estimatedStart: 15, estimatedFinish: 16,
-    actualStart: 17, actualFinish: 18, progress: 22
+    estimatedDuration: 10, owner: 12, estimatedStart: 15, estimatedFinish: 16,
+    actualStart: 17, actualFinish: 18, progress: 11
 } as const;
 
 function decodePage(response: PmprjdtResponse, skipCount: number) {
@@ -50,7 +50,7 @@ function decodePage(response: PmprjdtResponse, skipCount: number) {
     }
 
     const rows = page.Items.map((row, index): PmprjdtRow => {
-        if (!Array.isArray(row) || row.length <= PAGE_COLUMN.progress) {
+        if (!Array.isArray(row) || row.length <= PAGE_COLUMN.actualFinish) {
             throw new Error('Unexpected PMPRJDT column layout in row ' + (index + 1) + '.');
         }
 

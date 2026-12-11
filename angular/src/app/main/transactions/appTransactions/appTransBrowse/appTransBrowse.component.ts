@@ -119,6 +119,14 @@ interface ErpTableDataPage {
     NextSkip?: number | null;
 }
 
+// PMPRJDT GetTableData returns record columns in this order; dictionary
+// metadata is alphabetical and must not be used as the row index order.
+const PMPRJDT_COLUMN = {
+    projectType: 0, projectId: 1, style: 2, operationCode: 6, description: 7,
+    estimatedDuration: 10, estimatedStart: 15, estimatedFinish: 16,
+    actualStart: 17, actualFinish: 18, progress: 11
+} as const;
+
 @Component({
     selector: 'appTransBrowse',
     templateUrl: './appTransBrowse.component.html',
@@ -202,15 +210,18 @@ export class AppTransactionsBrowseComponent extends AppComponentBase implements 
 
     ganttRows: TransactionGanttRow[] = [];
     erpPmprjdtRows: unknown[][] = [];
+    private erpGanttRows: TransactionGanttRow[] = [];
     erpPmprjdtTotalCount = 0;
     erpPmprjdtNextSkip: number | null = null;
     erpPmprjdtLoading = false;
+    private erpPmprjdtLoadSequence = 0;
+    private erpPmprjdtPageOffsets = new Map<number, number>([[0, 0]]);
     private apiGanttRows: TransactionGanttRow[] = [];
     private demoGanttRows: TransactionGanttRow[] = [];
     private undoStack: TransactionGanttRow[][] = [];
     private redoStack: TransactionGanttRow[][] = [];
     private nextDemoTaskId = 1000000100;
-    showGanttExamples = true;
+    showGanttExamples = false;
     showGanttResources = false;
     readonly ganttScales: GanttScale[] = ['Day', 'Month', 'Quarter', 'Year'];
     ganttScale: GanttScale = 'Month';
@@ -383,7 +394,9 @@ export class AppTransactionsBrowseComponent extends AppComponentBase implements 
         }
 
         if (this.headerViewMode === 'gantt') {
-            this.loadErpPmprjdtPage(pageSizeChanged ? 0 : event.first);
+            const logicalFirst = pageSizeChanged ? 0 : event.first;
+            const erpSkip = this.erpPmprjdtPageOffsets.get(logicalFirst) ?? logicalFirst;
+            this.loadErpPmprjdtPage(erpSkip, [], logicalFirst);
         }
 
         this.getAppTransactions({
@@ -659,7 +672,7 @@ export class AppTransactionsBrowseComponent extends AppComponentBase implements 
                 ? moment(value).format('YYYY-MM-DD')
                 : '';
         const date = moment(isoDay, 'YYYY-MM-DD', true);
-        if (!date.isValid() || date.year() <= 1) {
+        if (!date.isValid() || date.year() <= 1 || date.format('YYYY-MM-DD') === '1900-01-01') {
             return null;
         }
 
@@ -812,9 +825,8 @@ export class AppTransactionsBrowseComponent extends AppComponentBase implements 
     }
 
     private refreshGanttRows(): void {
-        const rows = this.showGanttExamples
-            ? [...this.apiGanttRows, ...this.demoGanttRows]
-            : this.apiGanttRows;
+        const sourceRows = this.headerViewMode === 'gantt' ? this.erpGanttRows : this.apiGanttRows;
+        const rows = this.showGanttExamples ? [...sourceRows, ...this.demoGanttRows] : sourceRows;
         // Quarter cells start at January, even if the first task starts midyear.
         const dates = rows.flatMap(row => [row.startDate, row.endDate])
             .filter((date): date is Date => date instanceof Date);
@@ -1021,31 +1033,154 @@ export class AppTransactionsBrowseComponent extends AppComponentBase implements 
         this.headerViewMode = mode;
         this.ganttRows = [];
         if (mode === 'gantt') {
+            this.headerFirst = 0;
             this.tablePageSize = 10;
+            this.erpPmprjdtPageOffsets = new Map<number, number>([[0, 0]]);
             this.loadErpPmprjdtPage(0);
         }
         this.getAppTransactions();
     }
 
-    private loadErpPmprjdtPage(skipCount: number): void {
+    private mapErpPmprjdtRows(rows: unknown[][]): TransactionGanttRow[] {
+        const projects = new Map<string, { parent: TransactionGanttRow; activities: TransactionGanttRow[] }>();
+        let nextId = 1;
+        const column = PMPRJDT_COLUMN;
+
+        for (const row of rows) {
+            if (!Array.isArray(row) || row.length <= column.actualFinish) {
+                continue;
+            }
+            const text = (index: number): string =>
+                typeof row[index] === 'string' ? (row[index] as string).trim() : '';
+            const number = (index: number): number => {
+                const value = row[index];
+                const parsed = typeof value === 'number'
+                    || (typeof value === 'string' && value.trim() !== '') ? Number(value) : NaN;
+                return Number.isFinite(parsed) ? parsed : NaN;
+            };
+            const projectType = text(column.projectType);
+            const projectId = text(column.projectId);
+            const rawStyle = text(column.style);
+            const style = rawStyle && !/^\*+$/.test(rawStyle) ? rawStyle : '';
+            const operationCode = text(column.operationCode);
+            const description = text(column.description);
+            if (!projectId || !operationCode) {
+                continue;
+            }
+
+            const key = [projectType, projectId, style].join('|');
+            let project = projects.get(key);
+            if (!project) {
+                const styleLabel = style ? ' / Style ' + style : '';
+                const typeLabel = projectType ? ' · Type ' + projectType : '';
+                project = {
+                    parent: {
+                        id: nextId++,
+                        name: 'Project ' + projectId + styleLabel + typeLabel,
+                        status: projectType || 'Project',
+                        progress: 0,
+                        startDate: null,
+                        endDate: null,
+                        availableDate: null
+                    },
+                    activities: []
+                };
+                projects.set(key, project);
+            }
+
+            const estimatedStart = this.toGanttDate(row[column.estimatedStart]);
+            const estimatedFinish = this.toGanttDate(row[column.estimatedFinish], true);
+            const actualStart = this.toGanttDate(row[column.actualStart]);
+            const actualFinish = this.toGanttDate(row[column.actualFinish], true);
+            const estimatedRangeIsValid = !!estimatedStart && !!estimatedFinish && estimatedStart <= estimatedFinish;
+            const startDate = estimatedRangeIsValid ? estimatedStart : actualStart ?? estimatedStart;
+            const finish = estimatedRangeIsValid ? estimatedFinish : actualFinish ?? estimatedFinish;
+            const endDate = startDate && finish && finish < startDate ? null : finish;
+            const estimatedDuration = number(column.estimatedDuration);
+            const rawProgress = number(column.progress);
+            const progress = Number.isFinite(rawProgress) ? Math.max(0, Math.min(100, rawProgress)) : 0;
+            const isMilestone = estimatedDuration === 0 && !!startDate && !!endDate
+                && startDate.toDateString() === endDate.toDateString();
+            project.activities.push({
+                id: nextId++,
+                parentId: project.parent.id,
+                name: operationCode + (description ? ' · ' + description : ''),
+                status: progress >= 100 ? 'Complete' : 'Planned',
+                progress,
+                startDate,
+                endDate: isMilestone ? startDate : endDate,
+                duration: isMilestone ? 0
+                    : Number.isFinite(estimatedDuration) && estimatedDuration > 0 ? estimatedDuration : undefined,
+                availableDate: null
+            });
+        }
+
+        return Array.from(projects.values()).flatMap(project => {
+            const starts = project.activities.map(activity => activity.startDate)
+                .filter((date): date is Date => date instanceof Date);
+            const ends = project.activities.map(activity => activity.endDate)
+                .filter((date): date is Date => date instanceof Date);
+            project.parent.startDate = starts.length
+                ? new Date(Math.min(...starts.map(date => date.getTime()))) : null;
+            project.parent.endDate = ends.length
+                ? new Date(Math.max(...ends.map(date => date.getTime()))) : null;
+            project.parent.progress = project.activities.length
+                ? Math.round(project.activities.reduce((sum, activity) => sum + activity.progress, 0)
+                    / project.activities.length) : 0;
+            return [project.parent, ...project.activities];
+        });
+    }
+
+    private loadErpPmprjdtPage(
+        skipCount: number,
+        collectedRows: unknown[][] = [],
+        logicalFirst = skipCount,
+        loadSequence = ++this.erpPmprjdtLoadSequence
+    ): void {
         const url = `${AppConsts.remoteServiceBaseUrl}/api/services/app/ErpDictionaryTable/GetPmprjdtPage`;
         this.erpPmprjdtLoading = true;
 
         this.http.get<ErpTableDataPage | { result?: ErpTableDataPage }>(url, {
             params: { skipCount: String(skipCount) }
-        }).pipe(finalize(() => {
-            this.erpPmprjdtLoading = false;
-        })).subscribe({
+        }).subscribe({
             next: response => {
+                if (loadSequence !== this.erpPmprjdtLoadSequence) {
+                    return;
+                }
                 const page = (response as { result?: ErpTableDataPage }).result ?? response as ErpTableDataPage;
-                this.erpPmprjdtRows = page.items ?? page.Items ?? [];
-                this.erpPmprjdtTotalCount = page.totalCount ?? page.TotalCount ?? this.erpPmprjdtRows.length;
-                this.erpPmprjdtNextSkip = page.nextSkip ?? page.NextSkip ?? null;
+                const pageRows = page.items ?? page.Items ?? [];
+                const totalCount = page.totalCount ?? page.TotalCount ?? collectedRows.length + pageRows.length;
+                const nextSkip = page.nextSkip ?? page.NextSkip ?? null;
+                const allRows = [...collectedRows, ...pageRows];
+                if (allRows.length < 10 && pageRows.length > 0 && nextSkip !== null
+                    && nextSkip > skipCount && nextSkip < totalCount) {
+                    this.loadErpPmprjdtPage(nextSkip, allRows, logicalFirst, loadSequence);
+                    return;
+                }
+
+                this.erpPmprjdtRows = allRows;
+                this.erpGanttRows = this.mapErpPmprjdtRows(allRows);
+                this.erpPmprjdtTotalCount = totalCount;
+                this.erpPmprjdtNextSkip = nextSkip;
+                this.erpPmprjdtLoading = false;
+                this.headerFirst = logicalFirst;
+                if (nextSkip !== null) {
+                    this.erpPmprjdtPageOffsets.set(logicalFirst + 10, nextSkip);
+                } else {
+                    this.erpPmprjdtPageOffsets.delete(logicalFirst + 10);
+                }
+                this.refreshGanttRows();
             },
             error: () => {
+                if (loadSequence !== this.erpPmprjdtLoadSequence) {
+                    return;
+                }
                 this.erpPmprjdtRows = [];
+                this.erpGanttRows = [];
                 this.erpPmprjdtTotalCount = 0;
                 this.erpPmprjdtNextSkip = null;
+                this.erpPmprjdtLoading = false;
+                this.refreshGanttRows();
                 this.notify.error('Could not load ERP project details.');
             }
         });
