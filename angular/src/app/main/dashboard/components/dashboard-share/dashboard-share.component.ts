@@ -405,7 +405,7 @@ private commitPendingRemoval(): void {
     confirmMakePrivate(): void {
 
         this.showMainSpinner();
-        this.dashboardService.makeDashboardPrivate(this.dashboardId)
+        this.dashboardService.makeDashboardPrivate(this.dashboardId,true)
             .pipe(
                 finalize(() => {
                     this.mode = 'private';

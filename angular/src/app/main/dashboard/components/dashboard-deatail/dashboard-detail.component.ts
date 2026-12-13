@@ -239,7 +239,7 @@ export class DashboardDetailComponent extends AppComponentBase implements OnInit
         }
 
         this.dashboardLoadSubscription = this.appDashboardService
-            .getDashboardForView(selectedId)
+            .getDashboardForView(selectedId,true)
             .subscribe({
 
                 next: (result: any) => {
@@ -536,6 +536,7 @@ export class DashboardDetailComponent extends AppComponentBase implements OnInit
             await firstValueFrom(
                 this.appDashboardService.saveSpreadSheetJson(
                     this.dashboardId,
+                    true,
                     {
                         ...refreshed,
                         recordCount

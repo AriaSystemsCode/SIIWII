@@ -34,6 +34,7 @@ namespace onetouch.AppDashboards.Dtos
         public string Filter { get; set; }
         public DashboardFilterType SharingLevel { get; set; } = 0;
         public string? TimeZoneValue { get; set; }
+        public bool IsDashboard { set; get; } = true;
     }
     public class GetAllFavoriteDashboardsOutputDto
     { 
@@ -51,6 +52,7 @@ namespace onetouch.AppDashboards.Dtos
         public virtual long Id { get; set; }
         public virtual string Title { get; set; }
         public virtual string Description{ get; set; }
+        public virtual bool IsDashboard { get; set; } = true;
 
     }
     public class SharingUserInfo: onetouch.AppEntities.Dtos.UserInformationDto
@@ -67,6 +69,7 @@ namespace onetouch.AppDashboards.Dtos
         public virtual int SharingLevel { get; set; }
         public virtual bool CanEdit{ get; set; }
         public virtual List<ShareWithUser> UsersList{ get; set; }
+        public virtual bool IsDashboard { set; get; } = true;
 
     }
     public class ShareWithUser

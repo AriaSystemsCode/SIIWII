@@ -18,20 +18,52 @@
 
     <!-- ================= HEADER ================= -->
     <div class="d-flex align-items-center justify-content-between px-3 pt-3 pb-2">
-        <div class="mx-3 d-flex align-items-center">
+        <!-- <div class="mx-3 d-flex align-items-center">
             <h3 class="mb-0">{{ 'Spreadsheet' | localize }}</h3>
 
             <h5 *ngIf="dashboardId" class="text-muted mx-2 mb-0">
                 #{{ dashboardTtle }}
             </h5>
-        </div>
+        </div> -->
 
+
+        <div class="workbook-heading mx-3 d-flex align-items-center">
+<h3 class="text-black">{{'Spreadsheet' | localize}} # </h3><input
+    *ngIf="dashboardId && !isDashboardWorkbook; else workbookHeading"
+    type="text"
+    class="spreadsheet-title-input"
+    [ngModel]="workbookTitleDraft"
+    (ngModelChange)="workbookTitleDraft = $event; queueWorkbookTitleSave()"
+    [ngModelOptions]="{ standalone: true }"
+    [attr.aria-label]="'Title' | localize"
+    [attr.aria-busy]="savingWorkbookTitle"
+    maxlength="50"
+    [readonly]="spreadsheetLoading"
+    (blur)="saveWorkbookTitle()"
+    (keydown.enter)="$event.preventDefault(); saveWorkbookTitle()" />
+
+    <ng-template #workbookHeading>
+        <h5 class="mb-0 mx-2">
+      {{ (dashboardTtle || temporaryTitle)  }}
+        </h5>
+    </ng-template>
+</div>
         <div class="d-flex align-items-center">
-            <button *ngIf="isDirty" type="button" class="btn btn-primary mr-2" (click)="saveSpreadsheet()">
+                <button
+        *ngIf="isTemporaryMode"
+        type="button"
+        class="btn btn-light mr-2"
+        (click)="closeTemporarySpreadsheet()">
+
+        <i class="fa fa-arrow-left mr-2"></i>
+        {{ 'Back' | localize }}
+    </button>
+
+            <button *ngIf="!isTemporaryMode && isDirty" type="button" class="btn btn-primary mr-2" (click)="saveSpreadsheet()">
                 {{ 'Save' | localize }}
             </button>
 
-            <button type="button" class="btn btn-light" (click)="refreshSpreadsheet()" [disabled]="isRefreshing">
+            <button     *ngIf="!isTemporaryMode && sheetSources.length > 0" type="button" class="btn btn-light" (click)="refreshSpreadsheet()" [disabled]="isRefreshing">
                 <i class="fa fa-sync-alt" [class.fa-spin]="isRefreshing"></i>
             </button>
         </div>
@@ -84,7 +116,7 @@
                             </p-dropdown>
                         </div>
 
-                        <button *ngIf="!isPivotOnDashboard" type="button" class="btn btn-success"
+                        <button *ngIf="!isPivotOnDashboard && !isTemporaryMode" type="button" class="btn btn-success"
                             (click)="copyPivotToDashboard()">
                             <i class="fa fa-chart-bar mr-2"></i>
                             {{ 'CopyPivotChartToDashboard' | localize }}
@@ -95,7 +127,7 @@
                 <div class="pivot-analysis-layout bg-white">
                     <!-- Table / chart -->
                     <div class="flex-grow-1" style="min-width: 0; height: 100%; overflow-x: hidden;">
-                        <ejs-pivotview      *ngIf="syncfusionLocaleReady"   [locale]="syncfusionLocale"   [enableValueSorting]="true"
+                        <ejs-pivotview      *ngIf="syncfusionLocaleReady"   [locale]="syncfusionLocale"     [enableValueSorting]="true"
     [enableRtl]="syncfusionRtl" #pivotView id="PivotView" width="100%" height="100%"
                             [dataSourceSettings]="pivotSettings" [showFieldList]="false" [showToolbar]="true"
                             [toolbar]="pivotToolbar" [showGroupingBar]="true" [allowCalculatedField]="true"

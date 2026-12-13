@@ -1,0 +1,93 @@
+<div *ngIf="isAuthenticated" class="relations d-flex align-items-center w-100"
+  [ngClass]="'justify-content-' + align">
+
+  <!-- =========================
+  EXISTING CONNECTIONS
+  ========================= -->
+  <div *ngIf="connections.length > 0" class="d-flex align-items-center">
+
+    <button type="button" class="relation-chip mr-1"
+      [pTooltip]="formatName(connections[0]?.connectedLabel)" tooltipPosition="bottom"
+      [tooltipEvent]="isSmallScreen ? 'focus' : 'hover'" [autoHide]="true" [showDelay]="100" [hideDelay]="100"
+      [tabindex]="isSmallScreen ? 0 : null">
+      <span>{{ formatName(connections[0]?.connectedLabel) | textSubstring : 15 }}</span>
+      <i class="pi pi-times ml-1 removI" (click)="remove(connections[0]); $event.stopPropagation()"></i>
+    </button>
+
+    <!-- visibility icon: only when there is a single relation and not in marketplace -->
+    <img *ngIf="connections.length === 1 && !fromMarketplace" class="visibility-icon mx-1"
+      [src]="visibilityIcon(connections[0])" alt=""
+      (click)="toggleVisibility(connections[0])" />
+
+    <button *ngIf="connections.length > 1" type="button" class="relation-chip mr-2" (click)="openDialog()">
+      +{{ connections.length - 1 }}
+    </button>
+  </div>
+
+  <!-- =========================
+  AVAILABLE CONNECTIONS
+  ========================= -->
+  <ng-container *ngIf="available.length > 0">
+
+    <!-- has current relations: compact dots menu listing every available option -->
+    <div *ngIf="connections.length > 0" class="relation-more-menu position-relative" dropdown container="body">
+      <button type="button" class="dots-btn" dropdownToggle>
+        <img src="assets/accounts/CONNECT.png" alt="" />
+      </button>
+
+      <ul *dropdownMenu class="dropdown-menu relation-dropdown" role="menu"
+        [ngClass]="isArabic ? 'dropdown-menu-ar' : 'dropdown-menu-en'">
+        <li role="menuitem" *ngFor="let option of available" class="relation-item">
+          <button class="dropdown-item relation-btn" type="button" (click)="create(option)">
+            <div class="d-flex align-items-center">
+              <img class="relation-icon mr-2" [src]="getConnectionIcon(option?.connectionName)" alt="" />
+              <span class="relation-label">{{ option?.connectionName }}</span>
+            </div>
+          </button>
+        </li>
+      </ul>
+    </div>
+
+    <!-- no relations yet: first option is the primary button, the rest go in a dropdown -->
+    <div *ngIf="connections.length === 0" class="relationWrap" [class.w-100]="fullWidth" dropdown container="body"
+      [isDisabled]="available.length < 2">
+
+      <button type="button" class="relation_button" [class.relation_button--full]="fullWidth" dropdownToggle>
+        <img class="relation-main-icon" [src]="getConnectionIcon(available[0]?.connectionName)" alt="" />
+        <span class="ml-1" [title]="available[0]?.connectionName"
+          (click)="create(available[0]); $event.stopPropagation()">
+          {{ available[0]?.connectionName | textSubstring : 18 }}
+        </span>
+        <i *ngIf="available.length > 1" class="fas fa-angle-down ml-2"></i>
+      </button>
+
+      <ul *dropdownMenu class="dropdown-menu" role="menu">
+        <li role="menuitem" *ngFor="let option of available | slice:1" class="py-2">
+          <button class="dropdown-item" type="button" (click)="create(option)">
+            {{ option?.connectionName }}
+          </button>
+        </li>
+      </ul>
+    </div>
+  </ng-container>
+</div>
+
+<!-- =========================
+ALL RELATIONS DIALOG
+========================= -->
+<p-dialog [visible]="showDialog && connections.length > 0" (visibleChange)="showDialog = $event" [modal]="true"
+  [closable]="true" [draggable]="false" [resizable]="false" [dismissableMask]="true" [style]="{ width: '420px' }"
+  [header]="'Relations' | localize">
+
+  <div class="d-flex flex-column">
+    <div *ngFor="let relation of connections" class="d-flex align-items-center relation-popup-item mb-2">
+      <button type="button" class="relation-chip mr-2">
+        <span>{{ formatName(relation.connectedLabel) }}</span>
+        <i class="pi pi-times ml-1 removI" (click)="remove(relation)"></i>
+      </button>
+
+      <img *ngIf="connections.length > 1 && !fromMarketplace" class="visibility-icon" [src]="visibilityIcon(relation)"
+        alt="" (click)="toggleVisibility(relation)" />
+    </div>
+  </div>
+</p-dialog>

@@ -1,5 +1,5 @@
 import { ChangeDetectorRef, Component, EventEmitter, Injector, OnDestroy, OnInit, Output, ViewChild } from '@angular/core';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import * as moment from 'moment';
 
@@ -16,7 +16,7 @@ import {
     ToolbarService
 } from '@syncfusion/ej2-angular-pivotview';
 
-import { AppDashboardServiceProxy } from '@shared/service-proxies/service-proxies';
+import { AppDashboardServiceProxy, CreateOrEditDashboard } from '@shared/service-proxies/service-proxies';
 import { AppComponentBase } from '@shared/common/app-component-base';
 
 import {
@@ -57,6 +57,11 @@ import {
 import { HttpClient } from '@angular/common/http';
 import { L10n, setCulture } from '@syncfusion/ej2-base';
 import { AppConsts } from '@shared/AppConsts';
+
+import {
+    TemporarySpreadsheetService,
+    TemporarySpreadsheetPayload
+} from '../../services/temporary-spreadsheet.service';
 
 @Component({
     selector: 'app-create-or-edit-spreadsheet',
@@ -183,6 +188,17 @@ export class CreateOrEditSpreadsheetComponent extends AppComponentBase implement
     private knownSheetNames = new Map<any, string>();
 
 
+isTemporaryMode = false;
+temporaryTitle = '';
+private temporaryReturnUrl = '/app/main';
+
+editingWorkbookTitle = false;
+workbookTitleDraft = '';
+savingWorkbookTitle = false;
+
+isDashboardWorkbook = true;
+private workbookDescription?: string;
+
     constructor(
         injector: Injector,
         private route: ActivatedRoute,
@@ -190,7 +206,11 @@ export class CreateOrEditSpreadsheetComponent extends AppComponentBase implement
         private refreshService: SpreadsheetRefreshService,
         private drilldown: DrilldownService,
         private http: HttpClient,
-        private cdr: ChangeDetectorRef
+        private cdr: ChangeDetectorRef,
+
+private router: Router,
+private temporarySpreadsheetService: TemporarySpreadsheetService
+
     ) {
         super(injector);
 
@@ -399,14 +419,87 @@ export class CreateOrEditSpreadsheetComponent extends AppComponentBase implement
     // LIFECYCLE / LOAD
     // =====================================================
 
-    ngOnInit(): void {
-        this.route.paramMap.subscribe(params => {
-            const id = params.get('id');
-            this.dashboardId = id ? Number(id) : null;
-        });
+    // ngOnInit(): void {
+    //     this.route.paramMap.subscribe(params => {
+    //         const id = params.get('id');
+    //         this.dashboardId = id ? Number(id) : null;
+    //     });
 
-        void this.initializeSyncfusionLocale();
+    //     void this.initializeSyncfusionLocale();
+    // }
+
+
+// ngOnInit(): void {
+
+//     this.isTemporaryMode =
+//         this.route.snapshot.queryParamMap.get('mode')
+//             === 'temporary';
+
+//     if (this.isTemporaryMode) {
+//         this.dashboardId = null;
+//     } else {
+//         const id = this.route.snapshot.paramMap.get('id');
+//         this.dashboardId = id ? Number(id) : null;
+//     }
+
+//     void this.initializeSyncfusionLocale();
+// }
+
+// ngOnInit(): void {
+//     const mode = this.route.snapshot.queryParamMap.get('mode');
+//     this.isTemporaryMode = mode === 'temporary';
+
+//     if (this.isTemporaryMode) {
+//         // Blank spreadsheet
+//         this.dashboardId = null;
+//     } else if (mode === 'insert') {
+//         // Insert a new tab into an existing workbook
+//         const payload = this.temporarySpreadsheetService.get();
+//         const dashboardId = payload?.destinationDashboardId;
+
+//         if (!dashboardId || !payload?.records?.length) {
+//             this.notify.warn(this.l('NoSelectedRecords'));
+//             void this.router.navigate(['/app/main']);
+//             return;
+//         }
+
+//         this.dashboardId = dashboardId;
+//     } else {
+//         // Normal dashboard edit
+//         const id = this.route.snapshot.paramMap.get('id');
+//         this.dashboardId = id ? Number(id) : null;
+//     }
+
+//     void this.initializeSyncfusionLocale();
+// }
+ngOnInit(): void {
+    const { paramMap, queryParamMap } = this.route.snapshot;
+    const mode = queryParamMap.get('mode');
+this.isDashboardWorkbook = queryParamMap.get('isDashboard') !== 'false';
+    this.isTemporaryMode = mode === 'temporary';
+    this.dashboardId = null;
+
+    if (!this.isTemporaryMode) {
+        const id = Number(paramMap.get('id'));
+        this.dashboardId = Number.isInteger(id) && id > 0 ? id : null;
     }
+
+    if (mode === 'insert') {
+        const payload = this.temporarySpreadsheetService.get();
+
+        if (
+            !this.dashboardId ||
+            !payload?.records?.length ||
+            payload.destinationDashboardId !== this.dashboardId
+        ) {
+            this.notify.warn(this.l('NoSelectedRecords'));
+            void this.router.navigateByUrl(payload?.returnUrl || '/app/main');
+            return;
+        }
+    }
+
+    void this.initializeSyncfusionLocale();
+}
 
     ngOnDestroy(): void {
         this.stopSheetWatcher();
@@ -414,61 +507,84 @@ export class CreateOrEditSpreadsheetComponent extends AppComponentBase implement
         clearTimeout(this.pivotSyncTimer);
     }
 
-    onCreated(): void {
-        if (!this.spreadsheet) {
-            return;
-        }
 
-        this.addRibbonButtons();
-        this.startListRibbonObserver();
-        this.loadDashboard();
+onCreated(): void {
+
+    if (!this.spreadsheet) {
+        return;
     }
 
-    private loadDashboard(): void {
-        if (!this.dashboardId || !this.spreadsheet) {
-            return;
-        }
+    this.addRibbonButtons();
+    this.startListRibbonObserver();
 
-        this.ignoreSpreadsheetChanges = true;
-        this.spreadsheetNotFound = false;
-        this.spreadsheetLoading = true;
+    if (this.isTemporaryMode) {
+        void this.loadTemporarySpreadsheet();
+        return;
+    }
 
-        this.dashboardService.getDashboardForView(this.dashboardId).subscribe({
-            next: async (result: any) => {
+    this.loadDashboard();
+}
+
+
+ private loadDashboard(): void {
+    if (!this.dashboardId || !this.spreadsheet) {
+        return;
+    }
+
+    this.ignoreSpreadsheetChanges = true;
+    this.spreadsheetNotFound = false;
+    this.spreadsheetLoading = true;
+
+    this.dashboardService
+        .getDashboardForView(this.dashboardId, this.isDashboardWorkbook)
+        .subscribe({
+            next: async (result) => {
+                let workbookLoaded = false;
+                let insertedSelectedRecords = false;
+
                 try {
                     const dashboard = result?.dashboard ?? result;
 
-                    // Dashboard not found
-                    if (!dashboard || Number(dashboard.id) === 0) {
+                    if (!dashboard || !Number(dashboard.id)) {
                         this.spreadsheetNotFound = true;
                         this.dashboardTtle = '';
-                        this.isDirty = false;
+                        this.workbookTitleDraft = '';
                         return;
                     }
 
-                    this.dashboardTtle = dashboard?.title ?? '';
+                    const workbookType = dashboard.isDashboard ?? result?.isDashboard;
 
-                    if (dashboard?.spreadsheet) {
+                    if (typeof workbookType === 'boolean') {
+                        this.isDashboardWorkbook = workbookType;
+                    }
+
+                    this.workbookDescription = dashboard.description;
+                    this.dashboardTtle = dashboard.title?.trim() ?? '';
+                    this.workbookTitleDraft = this.dashboardTtle;
+
+                    if (dashboard.spreadsheet) {
                         await this.openWorkbook(dashboard.spreadsheet);
                     } else {
-                        // Existing dashboard without a spreadsheet
                         await this.createEmptyWorkbook();
                     }
 
+                    // workbookLoaded = true;
+                    // insertedSelectedRecords =
+                    //     await this.insertSelectedRecordsIntoDashboard();
+                    workbookLoaded = true;
+insertedSelectedRecords =
+    await this.insertSelectedRecordsIntoDashboard(
+        !this.isDashboardWorkbook && this.isBlankWorkbook()
+    );
                 } catch (error) {
-                    console.error(
-                        '[Spreadsheet] Failed to initialize dashboard spreadsheet:',
-                        error
-                    );
-
+                    console.error('[Spreadsheet] Failed to initialize workbook:', error);
                     this.notify.error(this.l('UnableToLoadSpreadsheet'));
-
                 } finally {
                     this.spreadsheetLoading = false;
-                    this.isDirty = false;
                     this.ignoreSpreadsheetChanges = false;
+                    this.isDirty = insertedSelectedRecords;
 
-                    if (!this.spreadsheetNotFound) {
+                    if (workbookLoaded) {
                         this.syncSheetIdentity();
                         this.syncSheetToUi();
                         this.startSheetWatcher();
@@ -482,12 +598,8 @@ export class CreateOrEditSpreadsheetComponent extends AppComponentBase implement
                     this.cdr.detectChanges();
                 }
             },
-
-            error: (error: any) => {
-                console.error(
-                    '[Spreadsheet] Failed to load dashboard:',
-                    error
-                );
+            error: (error) => {
+                console.error('[Spreadsheet] Failed to load workbook:', error);
 
                 this.spreadsheetNotFound = error?.status === 404;
                 this.spreadsheetLoading = false;
@@ -500,7 +612,7 @@ export class CreateOrEditSpreadsheetComponent extends AppComponentBase implement
                 this.cdr.detectChanges();
             }
         });
-    }
+}
 
     /** Loads a saved spreadsheet ({ workbookJson, sheetDataSources, ... }). Also used after Refresh. */
     private async openWorkbook(saved: any): Promise<void> {
@@ -522,8 +634,10 @@ export class CreateOrEditSpreadsheetComponent extends AppComponentBase implement
 
         await new Promise(resolve => setTimeout(resolve, 500));
 
+        if (this.isDashboardWorkbook) {
         await this.ensureDashboard();
         await this.moveDashboardFirst();
+        }
 
         this.syncSheetIdentity();
         this.syncSheetToUi();
@@ -533,12 +647,14 @@ export class CreateOrEditSpreadsheetComponent extends AppComponentBase implement
     }
 
     /** New dashboard spreadsheet: starts with the Dashboard sheet only. */
-    private async createEmptyWorkbook(): Promise<void> {
-        this.sheetSources = [];
-        this.analyses = [];
-        this.widgets = [];
+   private async createEmptyWorkbook(): Promise<void> {
+    this.sheetSources = [];
+    this.analyses = [];
+    this.widgets = [];
+    this.sheetRecordIds = {};
 
-        // Create Dashboard FIRST so Syncfusion is never left with zero sheets.
+    if (this.isDashboardWorkbook) {
+        // Create Dashboard before removing the initial worksheets.
         await this.ensureDashboard();
         await this.moveDashboardFirst();
 
@@ -549,7 +665,11 @@ export class CreateOrEditSpreadsheetComponent extends AppComponentBase implement
                 try {
                     this.grid.deleteSheet(i);
                 } catch (error) {
-                    console.warn('[Spreadsheet] Unable to remove initial sheet:', sheet?.name, error);
+                    console.warn(
+                        '[Spreadsheet] Unable to remove initial sheet:',
+                        sheet.name,
+                        error
+                    );
                 }
             }
         }
@@ -557,11 +677,12 @@ export class CreateOrEditSpreadsheetComponent extends AppComponentBase implement
         await yieldToBrowser();
         await this.moveDashboardFirst();
         await this.activateSheet(DASHBOARD_SHEET);
-
-        this.syncSheetIdentity();
-        this.updateListRibbonButton();
-        this.resizeLater(100);
     }
+
+    this.syncSheetIdentity();
+    this.updateListRibbonButton();
+    this.resizeLater(100);
+}
 
     // =====================================================
     // CHART PANEL + DRILLDOWN
@@ -605,8 +726,8 @@ export class CreateOrEditSpreadsheetComponent extends AppComponentBase implement
         this.seriesRanges = [];
         this.isApplyingChart = false;
         this.cdr.detectChanges();
-        this.isPivotChartSelected = false;
-this.selectedPivotSourceSheet = null;
+//            this.isPivotChartSelected = false;
+// this.selectedPivotSourceSheet = null;
         // No resizeLater() here: the panel floats over the sheet, so no resize is needed
         // and a resize would re-render the ribbon.
     }
@@ -619,11 +740,11 @@ this.selectedPivotSourceSheet = null;
         this.seriesRanges = this.seriesRanges.filter((_s, i) => i !== index);
     }
 
-    /**
+     /**
      * Makes sure the contextual "Chart Design" ribbon tab is visible and active
      * after our panel opened.
      */
-    private showChartDesignTab(): void {
+       private showChartDesignTab(): void {
         const root = this.grid?.element as HTMLElement | undefined;
 
         if (!root) {
@@ -643,7 +764,6 @@ this.selectedPivotSourceSheet = null;
             ((tab.querySelector('.e-tab-wrap') as HTMLElement) ?? tab).click();
         }
     }
-
     /** Applies independent category + series ranges (they do not need to be adjacent). */
     async applyChart(): Promise<void> {
         if (!this.selectedChart || !this.chartSheet) {
@@ -2218,9 +2338,12 @@ Object.assign(inserted, {
 
     /** Returns the ONE Dashboard sheet, creating it when missing. */
     private async ensureDashboard(): Promise<any> {
-        if (!this.spreadsheet) {
-            return null;
-        }
+        // if (!this.spreadsheet) {
+        //     return null;
+        // }
+        if (!this.spreadsheet || !this.isDashboardWorkbook || this.isTemporaryMode) {
+    return null;
+}
 
         this.repairSheets();
 
@@ -2712,12 +2835,15 @@ Object.assign(inserted, {
             state.updatedDate = now;
 
             await firstValueFrom(
-                this.dashboardService.saveSpreadSheetJson(dashboardId, {
-                    ...state,
-                    recordCount: this.countRecords(state.workbookJson)
-                } as any)
-            );
-
+    this.dashboardService.saveSpreadSheetJson(
+        dashboardId,
+        this.isDashboardWorkbook,
+        {
+            ...state,
+            recordCount: this.countRecords(state.workbookJson)
+        } as any
+    )
+);
             this.isDirty = false;
             this.notify.success('Spreadsheet saved successfully.');
         } catch (error) {
@@ -2784,9 +2910,9 @@ Object.assign(inserted, {
                 return sheet;
             });
 
-        if (!workbook.sheets.length) {
-            workbook.sheets = [{ name: 'Sheet1', rows: [], columns: [] }];
-        }
+        // if (!workbook.sheets.length) {
+        //     workbook.sheets = [{ name: 'Sheet1', rows: [], columns: [] }];
+        // }
 
         const activeIndex = Number(workbook.activeSheetIndex ?? 0);
 
@@ -2915,7 +3041,7 @@ Object.assign(inserted, {
     }
 
 
-    async refreshSpreadsheet(): Promise<void> {
+   async refreshSpreadsheet(): Promise<void> {
 
         if (this.isRefreshing || !this.spreadsheet || !this.dashboardId) {
             return;
@@ -2978,6 +3104,7 @@ Object.assign(inserted, {
             await firstValueFrom(
                 this.dashboardService.saveSpreadSheetJson(
                     this.dashboardId,
+        this.isDashboardWorkbook,
                     {
                         ...refreshed,
                         recordCount: this.countRecords(refreshed.workbookJson)
@@ -3132,7 +3259,7 @@ Object.assign(inserted, {
         });
     }
 
-    private syncRenamedSheets(): void {
+  private syncRenamedSheets(): void {
         for (const sheet of this.allSheets) {
             if (sheet?.id == null) continue;
 
@@ -3229,134 +3356,7 @@ Object.assign(inserted, {
 
         this.markDirty();
     }
-
-    /**
-     * The ONLY chart-selection handler. Bind in the template as:
-     *   (pointerdown)="onSheetPointerDown($event)"
-     * and remove (click)="onSheetClick($event)".
-     */
-//     onSheetPointerDown(event: PointerEvent): void {
-//         if (event.button !== 0 || this.showPivot || !this.spreadsheet) {
-//             return;
-//         }
-
-//         const target = event.target as Element | null;
-//         const root = this.grid?.element as HTMLElement | undefined;
-
-//         if (!target || !root) {
-//             return;
-//         }
-
-//         const overlay = target.closest(
-//             '.e-datavisualization-chart'
-//         ) as HTMLElement | null;
-
-//         // Clicked something that is not a chart: close the chart panel
-//         // when the click happened inside the spreadsheet (a normal cell, a tab, ...).
-//         if (!overlay || !root.contains(overlay)) {
-//             if (this.showChartPanel && root.contains(target)) {
-//                 this.closeChartPanel();
-//             }
-//             return;
-//         }
-
-//         const chartElement = overlay.querySelector(
-//             '.e-chart, .e-accumulationchart'
-//         ) as HTMLElement | null;
-
-//         const chart = this.findChart(
-//             chartElement?.id || '',
-//             overlay.id
-//         );
-
-//         if (!chart) {
-//             return;
-//         }
-
-//         const ctrlClick = event.ctrlKey || event.metaKey;
-
-//         // Wait for the mouse-up event rather than opening
-//         // the panel during Syncfusion's pointer interaction.
-//         const onMouseUp = (mouseEvent: MouseEvent): void => {
-//             document.removeEventListener('mouseup', onMouseUp, true);
-
-//             if (mouseEvent.button !== 0) {
-//                 return;
-//             }
-
-//             setTimeout(() => {
-//                 if (!this.spreadsheet || this.showPivot) {
-//                     return;
-//                 }
-
-//                 if (ctrlClick && this.openDrilldown(mouseEvent)) {
-//                     return;
-//                 }
-
-//                 const ownerSheet = this.allSheets.find((sheet: any) =>
-//                     getSheetCharts(sheet).some((item: any) =>
-//                         item === chart ||
-//                         text(item?.id) === text(chart?.id)
-//                     )
-//                 );
-
-//                 this.selectedChart = chart;
-//                 this.chartSheet =
-//                     text(ownerSheet?.name) || this.activeSheetName;
-
-//                     const pivotAnalysis = this.getPivotAnalysisForChart(chart);
-
-// this.isPivotChartSelected = !!pivotAnalysis;
-// this.selectedPivotSourceSheet = pivotAnalysis
-//     ? text(pivotAnalysis.sheetName)
-//     : null;
-
-//                 this.chartAggregation =
-//                     (chart.aggregation as ChartAggregation) || 'None';
-
-//                 this.chartRange = text(
-//                     chart.originalRange ?? chart.range
-//                 );
-
-//                 if (
-//                     chart.categoryRange &&
-//                     Array.isArray(chart.seriesRanges) &&
-//                     chart.seriesRanges.length
-//                 ) {
-//                     this.categoryRange = text(chart.categoryRange);
-
-//                     this.seriesRanges = chart.seriesRanges
-//                         .map((range: any) => ({
-//                             range: text(
-//                                 typeof range === 'string'
-//                                     ? range
-//                                     : range?.range
-//                             )
-//                         }))
-//                         .filter((item: any) => !!item.range);
-//                 } else {
-//                     this.splitRangeToSeries();
-//                 }
-
-//                 this.showDataPanel = false;
-//                 this.showChartPanel = true;
-//                 this.cdr.markForCheck();
-
-//                 // No resize here (it re-renders the ribbon and drops the contextual tab).
-//                 // Only make sure the Chart Design tab is visible.
-//                 setTimeout(() => this.showChartDesignTab(), 150);
-
-//             }, 50);
-//         };
-
-//         document.addEventListener('mouseup', onMouseUp, {
-//             capture: true,
-//             once: true
-//         });
-//     }
-
-
-/**
+  /**
  * The ONLY chart-selection handler.
  * Bind in the template as:
  * (pointerdown)="onSheetPointerDown($event)"
@@ -3668,6 +3668,329 @@ async goToChartSource(): Promise<void> {
     // Select the source data range.
     this.grid.selectRange(
         removeSheetFromRange(rangeText)
+    );
+}
+
+
+private buildSelectedWorksheet(
+    sheetName: string,
+    records: TemporarySpreadsheetPayload['records']
+) {
+    const fields = Object.keys(records[0] ?? {})
+        .filter(field => field.toLowerCase() !== 'id');
+
+    const headerRow = {
+        cells: fields.map(field => ({
+            value: field,
+            style: {
+                fontWeight: 'bold',
+                backgroundColor: '#f3f4f6'
+            }
+        }))
+    };
+
+    const dataRows = records.map(record => ({
+        cells: fields.map(field => ({
+            value: this.temporaryCellValue(record[field])
+        }))
+    }));
+
+    return {
+        name: sheetName,
+        frozenRows: 1,
+        columns: fields.map(() => ({ width: 150 })),
+        rows: [headerRow, ...dataRows]
+    };
+}
+
+private async loadTemporarySpreadsheet(): Promise<void> {
+
+    const payload = this.temporarySpreadsheetService.get();
+
+    if (!payload || !payload.records?.length) {
+        this.notify.warn('No selected records available.');
+        await this.router.navigate(['/app/main']);
+        return;
+    }
+
+    this.ignoreSpreadsheetChanges = true;
+
+    this.temporaryTitle = payload.title;
+    this.temporaryReturnUrl = payload.returnUrl;
+
+    this.dashboardId = null;
+    this.dashboardTtle = '';
+    this.spreadsheetNotFound = false;
+
+    this.sheetSources = [];
+    this.analyses = [];
+    this.widgets = [];
+    this.sheetRecordIds = {};
+
+    this.showLoading('Loading selected records...');
+
+    try {
+        // Keep one sheet for the selected records.
+        const sheetName = payload.sheetName || 'Selected Records';
+
+        const fields = Object.keys(payload.records[0])
+            .filter(key => key.toLowerCase() !== 'id');
+
+        const rows = [
+            {
+                cells: fields.map(field => ({
+                    value: field,
+                    style: {
+                        fontWeight: 'bold',
+                        backgroundColor: '#f3f4f6'
+                    }
+                }))
+            },
+            ...payload.records.map(record => ({
+                cells: fields.map(field => ({
+                    value: this.temporaryCellValue(
+                        record[field]
+                    )
+                }))
+            }))
+        ];
+
+        // Replace the initial workbook sheets.
+        // Avoid dashboard-only initialization.
+        // this.grid.openFromJson({
+        //     file: {
+        //         Workbook: {
+        //             sheets: [{
+        //                 name: sheetName,
+        //                 rows,
+        //                 frozenRows: 1,
+        //                 columns: fields.map(() => ({
+        //                     width: 150
+        //                 }))
+        //             }],
+        //             activeSheetIndex: 0
+        //         }
+        //     }
+        // });
+        this.grid.openFromJson({
+    file: {
+        Workbook: {
+            sheets: [this.buildSelectedWorksheet(sheetName, payload.records)],
+            activeSheetIndex: 0
+        }
+    }
+});
+
+        await this.settle();
+
+        const sheet = this.findSheet(sheetName);
+
+        if (!sheet) {
+            throw new Error(
+                'Temporary worksheet could not be initialized.'
+            );
+        }
+
+        // Required by your existing readPivotRecords().
+        this.sheetRecordIds[sheetName] =
+            payload.records.map(record => record.Id);
+
+        this.upsertSheetSource({
+            sheetId: sheet.id,
+            sheetName,
+            sheetRecordIds: [...this.sheetRecordIds[sheetName]],
+            source: {
+                type: sheetName,
+                sourceKey: sheetName,
+                mode: 'all',
+                columns: [...fields],
+                filters: {
+                    conditions: [],
+                    matchMode: 'all',
+                    filterTree: null
+                }
+            }
+        });
+
+        this.syncSheetIdentity();
+        this.syncSheetToUi();
+
+        this.isDirty = false;
+        this.ignoreSpreadsheetChanges = false;
+
+        this.startSheetWatcher();
+        this.resizeLater(100);
+
+    } catch (error) {
+        console.error(
+            '[Temporary Spreadsheet] Load failed:',
+            error
+        );
+        this.notify.error('Unable to load selected records.');
+    } finally {
+        this.ignoreSpreadsheetChanges = false;
+        this.hideLoading();
+        this.cdr.detectChanges();
+    }
+}
+
+private temporaryCellValue(value: any): string | number {
+
+    if (value === null || value === undefined) {
+        return '';
+    }
+
+    if (typeof value === 'number') {
+        return value;
+    }
+
+    if (typeof value === 'boolean') {
+        return value ? 'Yes' : 'No';
+    }
+
+    if (typeof value === 'object') {
+        return JSON.stringify(value);
+    }
+
+    const str = String(value);
+
+    // Treat imported values as text, not formulas.
+    if (/^[=+\-@]/.test(str)) {
+        return "'" + str;
+    }
+
+    return str;
+}
+
+async closeTemporarySpreadsheet(): Promise<void> {
+    const returnUrl = this.temporaryReturnUrl;
+
+    this.temporarySpreadsheetService.clear();
+
+    await this.router.navigateByUrl(returnUrl);
+}
+private async insertSelectedRecordsIntoDashboard(
+    replaceInitialSheet = false
+): Promise<boolean> {
+    if (this.route.snapshot.queryParamMap.get('mode') !== 'insert') {
+        return false;
+    }
+
+    const payload = this.temporarySpreadsheetService.get();
+
+    if (
+        !payload?.records?.length ||
+        payload.destinationDashboardId !== this.dashboardId
+    ) {
+        return false;
+    }
+
+    const requestedName = payload.sheetName.trim() || 'Selected Records';
+    const sheetName = replaceInitialSheet
+        ? requestedName
+        : this.getUniqueSheetName(requestedName);
+
+    const worksheet = this.buildSelectedWorksheet(sheetName, payload.records);
+
+    if (replaceInitialSheet) {
+        this.grid.openFromJson({
+            file: {
+                Workbook: {
+                    sheets: [worksheet],
+                    activeSheetIndex: 0
+                }
+            }
+        });
+
+        await this.settle();
+    } else {
+        this.grid.insertSheet([worksheet], this.allSheets.length);
+    }
+
+    const sheet = await this.waitForSheet(sheetName);
+
+    if (!sheet) {
+        throw new Error(`Unable to create worksheet "${sheetName}".`);
+    }
+
+    this.sheetRecordIds[sheetName] =
+        payload.records.map(record => record.Id);
+
+    await this.activateSheet(sheetName);
+    this.temporarySpreadsheetService.clear();
+
+    return true;
+}
+
+
+private workbookTitleSaveTimer?: ReturnType<typeof setTimeout>;
+
+queueWorkbookTitleSave(): void {
+    clearTimeout(this.workbookTitleSaveTimer);
+
+    this.workbookTitleSaveTimer = setTimeout(() => {
+        void this.saveWorkbookTitle();
+    }, 500);
+}
+
+async saveWorkbookTitle(): Promise<void> {
+    clearTimeout(this.workbookTitleSaveTimer);
+
+    const id = this.dashboardId;
+    const draft = this.workbookTitleDraft;
+    const title = draft.trim();
+
+    if (
+        !id ||
+        this.isDashboardWorkbook ||
+        this.spreadsheetLoading ||
+        this.savingWorkbookTitle ||
+        !title ||
+        title.length > 50 ||
+        title === this.dashboardTtle
+    ) {
+        return;
+    }
+
+    this.savingWorkbookTitle = true;
+
+    try {
+        const saved = await firstValueFrom(
+            this.dashboardService.createOrEdit(
+                CreateOrEditDashboard.fromJS({
+                    id,
+                    title,
+                    description: this.workbookDescription,
+                    isDashboard: false
+                })
+            )
+        );
+
+        if (!saved) {
+            throw new Error('Spreadsheet rename failed.');
+        }
+
+        this.dashboardTtle = title;
+    } catch (error) {
+        console.error('[Spreadsheet] Rename failed', error);
+        this.notify.error(this.l('UnableToSaveSpreadsheet'));
+    } finally {
+        this.savingWorkbookTitle = false;
+
+        // The user may have typed another title while the request was running.
+        if (this.workbookTitleDraft !== draft) {
+            this.queueWorkbookTitleSave();
+        }
+    }
+}
+/** True when the workbook is just the untouched default sheet (nothing worth keeping). */
+private isBlankWorkbook(): boolean {
+    const sheets = this.allSheets;
+
+    return (
+        sheets.length === 1 &&
+        !this.isDashboard(sheets[0]) &&
+        !this.sheetHasExistingData(text(sheets[0]?.name))
     );
 }
 

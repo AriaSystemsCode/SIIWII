@@ -51,6 +51,8 @@ import { SpreadsheetRefreshService } from
     './services/spreadsheet-refresh.service';
 import { DrilldownService } from './services/drilldown.service';
 import { DynamicApiDispatcherService } from '@shared/dynamicApiDispatcherService ';
+import { InsertInSpreadsheetDialogComponent } from './components/insert-in-spreadsheet-dialog/insert-in-spreadsheet-dialog.component';
+
 import { SplitButtonModule } from 'primeng/splitbutton';
 
 @NgModule({
@@ -62,6 +64,7 @@ import { SplitButtonModule } from 'primeng/splitbutton';
         SpreadsheetDataPanelComponent,
         FilterBuilderComponent,
         DrilldownDialogComponent,
+        InsertInSpreadsheetDialogComponent,
    
     ],
     imports: [
@@ -106,6 +109,7 @@ import { SplitButtonModule } from 'primeng/splitbutton';
                 ProgressBarModule ,
                 PivotFieldListModule,
                 SplitButtonModule
+                
              
          
     ],
@@ -121,7 +125,8 @@ import { SplitButtonModule } from 'primeng/splitbutton';
          
     ],
     exports: [
-     DashboardShareComponent
+     DashboardShareComponent,
+     InsertInSpreadsheetDialogComponent
     ]
 })
 export class DashboardModule { }

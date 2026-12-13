@@ -343,6 +343,7 @@ export class DashboardBrowseComponent
             this.filterText || null,
             this.selectedDashboardFilter.value,
              Intl.DateTimeFormat().resolvedOptions().timeZone,
+             true,
             this.sorting || null,
             0,
             1
@@ -511,7 +512,7 @@ export class DashboardBrowseComponent
                 }
 
                 this.appDashboardsAppService
-                    .deleteDashboard(row.id)
+                    .deleteDashboard(row.id,true)
                     .subscribe(() => {
 
                         this.notify.success(
@@ -556,6 +557,7 @@ export class DashboardBrowseComponent
                 this.filterText || null,
                 this.selectedDashboardFilter.value,
                 Intl.DateTimeFormat().resolvedOptions().timeZone,
+                true,
                 this.sorting || null,
                 this.skipCount || 0,
                 validMaxResultCount
