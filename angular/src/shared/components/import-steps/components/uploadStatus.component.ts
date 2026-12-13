@@ -238,20 +238,10 @@ export class uploadStatusComponent extends AppComponentBase implements OnInit, O
     var _text = "";
     _text = "All " + ImportTypes[this.importType] + " Failed , can not import.";
 
-    const isImagesOnlyImport = this.imImages && !this.imData;
-
-    if (!this.uploadingResult?.isPagedResult || isImagesOnlyImport) {
-      this.uploadingResult.totalPassedRecords =
-        (this.uploadingResult.excelRecords.filter(r => (r.status || '').toLowerCase() == 'passed').length || 0) +
-        (this.uploadingResult.excelRecords.filter(r => (r.status || '').toLowerCase() == 'warning').length || 0);
-
-      this.uploadingResult.totalFailedRecords = isImagesOnlyImport
-        ? Math.max(
-            0,
-            (this.uploadingResult?.totalDisplayRecords || this.uploadingResult?.excelRecords?.length || 0) -
-              this.uploadingResult.totalPassedRecords
-          )
-        : this.uploadingResult.excelRecords.filter(r => (r.status || '').toLowerCase() == 'failed').length;
+    if (!this.uploadingResult?.isPagedResult) {
+      const rows = this.uploadingResult.excelRecords;
+      this.uploadingResult.totalPassedRecords = rows.filter(r => ['passed', 'warning'].includes((r.status || '').toLowerCase())).length;
+      this.uploadingResult.totalFailedRecords = rows.filter(r => (r.status || '').toLowerCase() === 'failed').length;
     }
 
     if (this.uploadingResult.totalPassedRecords == 0) {
@@ -1119,7 +1109,7 @@ export class uploadStatusComponent extends AppComponentBase implements OnInit, O
   getImageSource(record: any): string {
     if (record.recordType == 'Image') {
       let imageItem = record?.image;
-      let item = this.imagesList.find(x => x.code.toLowerCase() == imageItem.toLowerCase());
+      let item = this.imagesList.find(x => x.code?.toLowerCase() == imageItem.toLowerCase());
 
 
       let ret = item?.croppedbase64 === ''
@@ -1450,6 +1440,12 @@ debugger;
     if (Array.isArray(this.uploadingResult?.excelRecords)) {
       const loadedIndex = this.uploadingResult.excelRecords.findIndex(r => r.id === record.id);
       if (loadedIndex >= 0) {
+        // Paged totals include records that have not been loaded in the browser.
+        const previous = this.uploadingResult.excelRecords[loadedIndex];
+        if (this.uploadingResult.isPagedResult && previous.status === 'Failed' && record.status === 'Passed') {
+          this.uploadingResult.totalPassedRecords++;
+          this.uploadingResult.totalFailedRecords--;
+        }
         this.uploadingResult.excelRecords[loadedIndex] = {
         ...this.uploadingResult?.excelRecords[loadedIndex],
         ...record
