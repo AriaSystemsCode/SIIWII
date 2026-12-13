@@ -1313,7 +1313,6 @@ private startReportForPrint(): Promise<ComponentRef<ReportViewerComponent>> {
     this.printInfoParam.TransactionId = this.orderId.toString();
     this.printInfoParam.saveToPDF = true;
     this.printInfoParam.tenantId = this.appSession?.tenantId;
-    this.printInfoParam.attachmentTenantName = this.appSession?.tenancyName ?? '';
     this.printInfoParam.userId = this.appSession?.userId;
 
     this._AppTransactionServiceProxy
@@ -1427,7 +1426,6 @@ async printTransaction(): Promise<void> {
       this.reportUrl = "";
       if (printInfoParam) {
         this.printInfoParam = printInfoParam;
-        this.printInfoParam.attachmentTenantName = this.printInfoParam.attachmentTenantName || this.appSession?.tenancyName || '';
         this.reportUrl = this.printInfoParam.getReportUrl();
         this.createReportViewer();
 
@@ -1441,7 +1439,6 @@ async printTransaction(): Promise<void> {
 
         this.printInfoParam.saveToPDF = true;
         this.printInfoParam.tenantId = this.appSession?.tenantId;
-        this.printInfoParam.attachmentTenantName = this.appSession?.tenancyName ?? '';
         this.printInfoParam.userId = this.appSession?.userId;
 
         // Asynchronous handling for setting orderConfirmationRole
@@ -1507,7 +1504,6 @@ async printTransaction(): Promise<void> {
           printInfoParam.reportTemplateName = this.transactionReportTemplateName;
           printInfoParam.saveToPDF = true;
           printInfoParam.userId = this.appSession?.userId;
-          printInfoParam.attachmentTenantName = this.appSession?.tenancyName ?? '';
 
           // Set transaction-specific data
           printInfoParam.TransactionId = tenantInfo.transactionId.toString();
