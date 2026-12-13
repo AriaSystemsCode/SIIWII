@@ -144,6 +144,7 @@ export class MainImportService extends AppComponentBase  {
         this.failedImagesIndex= [];
          var indx = imagesList.findIndex(
             (x) =>
+                imageType === "IMPORT" ? x.file.name.toUpperCase() === imageName.toUpperCase() :
                 x.file.name
                     .toUpperCase()
                     .substring(
