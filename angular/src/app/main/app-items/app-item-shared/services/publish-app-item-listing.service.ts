@@ -44,7 +44,7 @@ export class PublishAppItemListingService extends AppComponentBase {
 
         this.productId = listingAppItemId;
         this.screen = 1;
-        this.sharingStatus = publishItemOptions?.sharingLevel ?? (alreadyPublished ? 1 : 0);
+        this.sharingStatus = publishItemOptions?.sharingLevel ?? 0;
         this.itemSharing = publishItemOptions?.itemSharing || [];
         this.subscribersNumber = publishItemOptions?.numberOfSubscribers || 0;
 
