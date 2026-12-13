@@ -7258,8 +7258,15 @@ namespace onetouch.AppItems
 
                 if (extra != null)
                 {
-                    var xCode = extra.IsLookup ? extra.Name.Replace(" ", "") + "Code" : extra.Name.Replace(" ", "");
-                    var xName = extra.IsLookup ? extra.Name.Replace(" ", "") + "Name" : extra.Name.Replace(" ", "");
+                    // Generated variants use DTO property names, while the template uses COLOR-HEX and COLOR-IMAGE.
+                    var propertyName = extra.AttributeId switch
+                    {
+                        201 => nameof(AppItemExcelDto.ColorHex),
+                        202 => nameof(AppItemExcelDto.ColorImage),
+                        _ => extra.Name.Replace(" ", "")
+                    };
+                    var xCode = extra.IsLookup ? propertyName + "Code" : propertyName;
+                    var xName = extra.IsLookup ? propertyName + "Name" : propertyName;
 
                     var valueCode = input.ExcelDto.GetType()
                       .GetProperty(xCode,
@@ -7733,7 +7740,8 @@ namespace onetouch.AppItems
                 .Where(type => !string.IsNullOrEmpty(type.Name))
                 .GroupBy(type => type.Name, StringComparer.OrdinalIgnoreCase)
                 .ToDictionary(group => group.Key, group => group.First(), StringComparer.OrdinalIgnoreCase);
-            var colorLookupByCode = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            var colorLookupByCode = new Dictionary<string, (string Name, string Hex, string Image, int? ImageTenantId)>(StringComparer.OrdinalIgnoreCase);
+            var swatchFiles = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
             if (lookupTypes.Any(type => type.Code == "COLOR"))
             {
                 var importedColorCodes = result
@@ -7741,7 +7749,7 @@ namespace onetouch.AppItems
                     .SelectMany(row => row.ExtraAttributes.Zip(row.ExtraAttributesValues,
                         (attribute, value) => new { attribute.AttributeId, value.Code }))
                     .Where(value => value.AttributeId == 101 && !string.IsNullOrWhiteSpace(value.Code))
-                    .Select(value => value.Code)
+                    .Select(value => value.Code.Trim())
                     .Distinct(StringComparer.OrdinalIgnoreCase)
                     .ToList();
                 using (CurrentUnitOfWork.DisableFilter(AbpDataFilters.MustHaveTenant, AbpDataFilters.MayHaveTenant))
@@ -7751,13 +7759,26 @@ namespace onetouch.AppItems
                         var colors = await _appEntityRepository.GetAll().AsNoTracking()
                             .Where(color => color.EntityObjectTypeCode == "COLOR" && batch.Contains(color.Code) &&
                                 (color.TenantId == null || color.TenantId == AbpSession.TenantId))
-                            .OrderBy(color => color.Name)
-                            .Select(color => new { color.Code, color.Name })
+                            .OrderByDescending(color => color.TenantId == AbpSession.TenantId)
+                            .ThenBy(color => color.Id)
+                            .Select(color => new
+                            {
+                                color.Code,
+                                color.Name,
+                                Hex = color.EntityExtraData.Where(data => data.AttributeId == 39)
+                                    .Select(data => data.AttributeValue).FirstOrDefault(),
+                                Image = color.EntityAttachments
+                                    .Where(link => link.AttachmentFk.Attachment != null && link.AttachmentFk.Attachment != "" &&
+                                        (link.AttachmentFk.TenantId == null || link.AttachmentFk.TenantId == AbpSession.TenantId))
+                                    .OrderByDescending(link => link.IsDefault).ThenBy(link => link.Id)
+                                    .Select(link => new { link.AttachmentFk.Attachment, link.AttachmentFk.TenantId })
+                                    .FirstOrDefault()
+                            })
                             .ToListAsync();
                         foreach (var color in colors)
                         {
-                            if (!colorLookupByCode.ContainsKey(color.Code))
-                                colorLookupByCode.Add(color.Code, color.Name);
+                            colorLookupByCode.TryAdd(color.Code.Trim(),
+                                (color.Name, color.Hex, color.Image?.Attachment, color.Image?.TenantId));
                         }
                     }
                 }
@@ -9101,7 +9122,8 @@ namespace onetouch.AppItems
                             var colorLookupName = "";
                             if (item.ExtraAttributes[etx].AttributeId == 101 && !string.IsNullOrEmpty(item.ExtraAttributesValues[etx].Code)) //Color
                             {
-                                colorLookupByCode.TryGetValue(item.ExtraAttributesValues[etx].Code, out colorLookupName);
+                                if (colorLookupByCode.TryGetValue(item.ExtraAttributesValues[etx].Code.Trim(), out var lookup))
+                                    colorLookupName = lookup.Name;
                             }
 
                             AppEntityExtraData extra = new AppEntityExtraData
@@ -9129,7 +9151,8 @@ namespace onetouch.AppItems
                                 {
                                     childEntityExtraData.Add(extra);
                                 }
-                                else
+                                else if ((extra.AttributeId != 201 && extra.AttributeId != 202) ||
+                                    !string.IsNullOrWhiteSpace(extra.AttributeValue) || string.IsNullOrWhiteSpace(ext.AttributeValue))
                                 {
                                     ext.AttributeCode = item.ExtraAttributesValues[etx].Code;
                                     ext.AttributeValue = item.ExtraAttributesValues[etx].Value;
@@ -9201,6 +9224,34 @@ namespace onetouch.AppItems
                                 Id = item.ExtraAttributes[etx].AttributeId,
                                 Value = item.ExtraAttributesValues[etx].Value
                             });
+                        }
+                    }
+                    var variationData = appChildItem.EntityFk.EntityExtraData;
+                    var importedColorCode = variationData?.FirstOrDefault(data => data.AttributeId == 101)?.AttributeCode;
+                    if (!string.IsNullOrWhiteSpace(importedColorCode) &&
+                        colorLookupByCode.TryGetValue(importedColorCode.Trim(), out var swatch))
+                    {
+                        // An image takes precedence in the viewer. Do not mask an explicit solid color.
+                        var hex = variationData.FirstOrDefault(data => data.AttributeId == 201);
+                        var image = variationData.FirstOrDefault(data => data.AttributeId == 202);
+                        if (string.IsNullOrWhiteSpace(hex?.AttributeValue) && string.IsNullOrWhiteSpace(image?.AttributeValue))
+                        {
+                            if (!string.IsNullOrWhiteSpace(swatch.Hex))
+                                SetImportedSwatch(appChildItem.EntityFk, hex, 201, "COLOR-HEX", swatch.Hex);
+
+                            var fileName = swatch.Image;
+                            if (!string.IsNullOrWhiteSpace(fileName) && Path.GetFileName(fileName) == fileName)
+                            {
+                                if (!swatchFiles.TryGetValue(fileName, out var available))
+                                {
+                                    if (swatch.ImageTenantId != AbpSession.TenantId)
+                                        MoveFile(fileName, swatch.ImageTenantId, AbpSession.TenantId);
+                                    available = System.IO.File.Exists(Path.Combine(attachmentTenantPath, fileName));
+                                    swatchFiles[fileName] = available;
+                                }
+                                if (available)
+                                    SetImportedSwatch(appChildItem.EntityFk, image, 202, "COLOR-IMAGE", fileName);
+                            }
                         }
                     }
                     if (appChildItem.Id == 0)
@@ -9313,6 +9364,23 @@ namespace onetouch.AppItems
 
 
         ////Mariam[End]
+        private static void SetImportedSwatch(AppEntity entity, AppEntityExtraData attribute, long id, string name, string value)
+        {
+            if (attribute == null)
+            {
+                attribute = new AppEntityExtraData
+                {
+                    EntityCode = entity.Code,
+                    AttributeId = id,
+                    EntityObjectTypeCode = name,
+                    EntityObjectTypeName = name
+                };
+                entity.EntityExtraData.Add(attribute);
+            }
+            attribute.AttributeValue = value;
+            attribute.AttributeValueId = null;
+        }
+
         public async Task<string> GenerateProductCode(int productId, bool lUpdateSeq, long? tenantId)
         {
             using (UnitOfWorkManager.Current.DisableFilter(AbpDataFilters.MustHaveTenant, AbpDataFilters.MayHaveTenant))
