@@ -434,6 +434,6 @@
 </div>
 
 <!-- Dashboard Sharing Modal -->
-<app-dashboard-share [(visible)]="showShareModal" [dashboardName]="selectedDashboard?.title"
+<app-dashboard-share [(visible)]="showShareModal" [dashboardName]="selectedDashboard?.title"     [sharingLevel]="selectedDashboard?.sharingLevel"
   [dashboardId]="selectedDashboard?.id" (saved)="onDashboardShareSaved($event)">
 </app-dashboard-share>

@@ -46,6 +46,9 @@ export class ProductFiltersComponent extends AppComponentBase implements OnInit,
   max: any;
   brands: any[] = [];
   @Input() isSellerIdExists: boolean = false;
+  @Input() marketplaceSharingLevel?: number;
+  @Input() marketplaceOnlyAvailableStock?: boolean;
+  @Input() marketplaceCurrencyCode?: string;
   @Input() selectedBrands: (number | string)[] = []; 
   @Input() selectedDepartmentId?: number;
 
@@ -117,6 +120,16 @@ export class ProductFiltersComponent extends AppComponentBase implements OnInit,
   }
 
   ngOnChanges(changes: SimpleChanges): void {
+    const marketplaceFilterChanged = [
+      changes['marketplaceSharingLevel'],
+      changes['marketplaceOnlyAvailableStock'],
+      changes['marketplaceCurrencyCode'],
+    ].some(change => change && !change.firstChange);
+
+    if (marketplaceFilterChanged) {
+      this.getParentDepartments();
+    }
+
     if (changes['selectedBrands']) {
       const curr = changes['selectedBrands'].currentValue;
       this.selctedBradns = Array.isArray(curr) ? [...curr] : [];
@@ -388,7 +401,10 @@ export class ProductFiltersComponent extends AppComponentBase implements OnInit,
         undefined,
         "name",
         0,
-        this.departmentsPageSize
+        this.departmentsPageSize,
+        this.marketplaceSharingLevel,
+        this.marketplaceOnlyAvailableStock ?? this.stockAvailablty,
+        this.marketplaceCurrencyCode
       ).subscribe((res: any) => {
         this.files = this.filterEmptyLeafCategories(res.items);
         resolve(); 

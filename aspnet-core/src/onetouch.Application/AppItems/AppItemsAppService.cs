@@ -798,12 +798,24 @@ namespace onetouch.AppItems
                         output.AppItem.MinPrice = itemPrices.Min();
                         output.AppItem.MaxPrice = itemPrices.Max();
                     }
-                    output.AppItem.ShowSync = false;
-                    var marketplaceItem = await _appMarketplaceItem.GetAll().Where(a => a.Code == appItem.SSIN || (a.ManufacturerCode == appItem.Code && a.TenantOwner == appItem.TenantId)).FirstOrDefaultAsync();
-                    if (marketplaceItem != null && marketplaceItem.TimeStamp < appItem.EntityFk.TimeStamp)
+                    var marketplaceIds = FindMarketplaceItemIds(appItem.SSIN, appItem.Code, appItem.TenantId);
+                    var marketplaceItem = await _appMarketplaceItem.GetAll().AsNoTracking()
+                        .Where(item => marketplaceIds.Contains(item.Id))
+                        .OrderByDescending(item => item.Code == appItem.SSIN)
+                        .ThenByDescending(item => item.SSIN == appItem.SSIN)
+                        .ThenBy(item => item.Id)
+                        .Select(item => new { item.Id, item.SharingLevel, item.TimeStamp, HasRelatedProducts = item.EntitiesRelationships.Any() })
+                        .FirstOrDefaultAsync();
+                    // A source item can retain its sharing flag after its Marketplace listing is missing or hidden.
+                    if ((appItem.TenantOwner == AbpSession.TenantId || (appItem.TenantOwner == 0 && appItem.TenantId == AbpSession.TenantId)) &&
+                        (appItem.SharingLevel == 1 || appItem.SharingLevel == 2))
                     {
-                        output.AppItem.ShowSync = true;
+                        output.AppItem.SharingLevel = marketplaceItem?.SharingLevel ?? 0;
                     }
+                    // Related products can be published or changed without editing this product.
+                    output.AppItem.ShowSync = marketplaceItem != null &&
+                        (marketplaceItem.TimeStamp < appItem.EntityFk.TimeStamp ||
+                         marketplaceItem.HasRelatedProducts || output.AppItem.RelatedAppItems.TotalCount > 0);
                     if (output.AppItem.SharingLevel == 0)
                     {
                         output.AppItem.NumberOfSubscribers = 0;
@@ -1501,7 +1513,8 @@ namespace onetouch.AppItems
             }
 
             var query = _appItemRepository.GetAll().Include(e => e.EntityFk).ThenInclude(e => e.EntityAttachments)
-                .Where(e => e.TenantOwner == AbpSession.TenantId
+                .Where(e => (e.TenantOwner == AbpSession.TenantId
+                    || (e.TenantOwner == 0 && e.TenantId == AbpSession.TenantId))
                     && (e.SharingLevel == 1 || e.SharingLevel == 2)
                     && (e.EntityId != input.EntityId)
                     && !exceptList.Contains(e.EntityId)
@@ -2147,7 +2160,7 @@ namespace onetouch.AppItems
             // Keep item and entity timestamps aligned and generate SSIN only when the item does not already have one.
             appItem.TimeStamp = timeStamp;
             entity.TimeStamp = timeStamp;
-            if (appItem.TenantOwner == null)
+            if (appItem.TenantOwner == 0)
                 appItem.TenantOwner = int.Parse(AbpSession.TenantId.ToString());
             if (string.IsNullOrEmpty(appItem.SSIN) && !input.SkipGenerateSsin)
             {
@@ -2179,6 +2192,19 @@ namespace onetouch.AppItems
 
             entity.RelatedEntitiesIds = new List<long>();
             entity.RelatedEntitiesIds = input.entityRelatedItems.Select(e => e.EntityObjectCategoryId).ToList();
+
+            // Related products are displayed as a two-way relationship. Remove an explicitly
+            // deleted link in either stored direction so incoming links do not reappear on reload.
+            if (appItem.EntityId > 0 && input.entityRelatedItemsRemoved != null && input.entityRelatedItemsRemoved.Count > 0)
+            {
+                var removedRelatedEntityIds = input.entityRelatedItemsRemoved
+                    .Select(r => r.EntityObjectCategoryId)
+                    .Distinct()
+                    .ToList();
+                await _appEntitiesRelationship.DeleteAsync(r =>
+                    (r.EntityId == appItem.EntityId && removedRelatedEntityIds.Contains(r.RelatedEntityId)) ||
+                    (r.RelatedEntityId == appItem.EntityId && removedRelatedEntityIds.Contains(r.EntityId)));
+            }
 
             #endregion Iteration49 handle the related items
             var savedEntity = await _appEntitiesAppService.SaveEntity(entity);
@@ -2619,7 +2645,7 @@ namespace onetouch.AppItems
                     // Generate child SSIN when needed, save the child entity, then insert/update the child item.
                     appItemChild.TimeStamp = timeStamp;
                     childEntity.TimeStamp = timeStamp;
-                    if (appItemChild.TenantOwner == null)
+                    if (appItemChild.TenantOwner == 0)
                         appItemChild.TenantOwner = int.Parse(AbpSession.TenantId.ToString());
                     if (input.Id == 0 && childEntity.TenantOwner != null && childEntity.TenantOwner != 0)
                     {
@@ -3490,7 +3516,7 @@ namespace onetouch.AppItems
             }
 
             var changedMarketplaceIds = await _appMarketplaceItem.GetAll().AsNoTracking()
-                .Where(x => ssins.Contains(x.Code) || ssins.Contains(x.SSIN))
+                .Where(x => x.Id == marketplaceItem.Id || ssins.Contains(x.Code) || ssins.Contains(x.SSIN))
                 .Where(x => x.SharingLevel != input.SharingLevel)
                 .Select(x => x.Id).ToListAsync();
             var marketplaceItems = changedMarketplaceIds.Count == 0
@@ -3659,7 +3685,8 @@ namespace onetouch.AppItems
                     .Include(x => x.EntityFk).ThenInclude(x => x.EntityCategories)
                     .Include(x => x.EntityFk).ThenInclude(x => x.EntityClassifications)
                     .Include(x => x.EntityFk).ThenInclude(x => x.EntityAttachments).ThenInclude(x => x.AttachmentFk)
-                    .Include(x => x.EntityFk).ThenInclude(x => x.EntitiesRelationships) // Iteration49 while 
+                    .Include(x => x.EntityFk).ThenInclude(x => x.EntitiesRelationships)
+                    .Include(x => x.EntityFk).ThenInclude(x => x.RelatedEntitiesRelationships)
                     //Mariam
                     .Include(x => x.EntityFk).ThenInclude(x => x.EntityExtraData)//.ThenInclude(x => x.EntityObjectTypeFk)
                     //Mariam
@@ -3759,9 +3786,8 @@ namespace onetouch.AppItems
                     if (input.SyncProduct && marketplaceItem == null)
                         throw new UserFriendlyException("The shared Marketplace product could not be found. Share the product before syncing it.");
 
-                    var publishedRelatedItems = await ResolvePublishedRelatedItems(appItem);
-                    var publishedRelationships = MapPublishedRelationships(appItem.EntityFk.EntitiesRelationships,
-                        publishedRelatedItems, marketplaceItem?.Code ?? appItem.SSIN);
+                    var publishedRelationships = await BuildPublishedRelatedRelationships(appItem.EntityFk,
+                        marketplaceItem?.Code ?? appItem.SSIN);
 
                     List<AppItemPrices> prefetchedPrices = null;
                     List<AppMarketplaceItems.AppMarketplaceItems> prefetchedChildren = null;
