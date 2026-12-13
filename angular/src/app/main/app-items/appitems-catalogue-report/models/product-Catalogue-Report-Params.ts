@@ -8,7 +8,6 @@ export class ProductCatalogueReportParamsI {
     userId:number
     preparedForContactId:number
     tenantId:number
-    attachmentTenantName:string
     showPrice:boolean
     showCode:boolean
     showCover:boolean
@@ -38,7 +37,6 @@ export class ProductCatalogueReportParams implements ProductCatalogueReportParam
     userId:number
     preparedForContactId:any
     tenantId:number 
-    attachmentTenantName:string = ""
     showPrice:boolean = true
     showCode:boolean = true
     showCover:boolean= false
@@ -117,7 +115,6 @@ export class ProductCatalogueReportParams implements ProductCatalogueReportParam
        url += '&userId=' + this.userId
        if(this.preparedForContactId) url += '&preparedForContactId=' + this.preparedForContactId
        url += '&tenantId=' + this.tenantId
-       if (this.attachmentTenantName) url += '&attachmentTenantName=' + encodeURIComponent(this.attachmentTenantName)
        url += '&showPrice=' + this.showPrice
        url += '&showCode=' + this.showCode
        url += '&showCover=' + this.showCover
