@@ -1,8 +1,9 @@
 import { Component, OnDestroy } from "@angular/core";
 import * as pdfjsLib from "pdfjs-dist/legacy/build/pdf";
-import { finalize } from "rxjs/operators";
+import { forkJoin, of } from "rxjs";
+import { catchError, finalize, map } from "rxjs/operators";
 import { OrderDocumentImportService } from "./order-document-import.service";
-import { OrderImportDraft } from "./order-document-import.models";
+import { CatalogProductDetails, CatalogSearchProduct, OrderImportDraft, OrderImportLineDraft } from "./order-document-import.models";
 
 @Component({
     selector: "app-order-document-import",
@@ -15,6 +16,8 @@ export class OrderDocumentImportComponent implements OnDestroy {
     isExtracting = false;
     errorMessage = "";
     validationMessages: string[] = [];
+    catalogValidationMessage = "";
+    isValidatingCatalog = false;
     processingState: "idle" | "processing" | "complete" | "empty" | "error" = "idle";
     processingStage = 0;
     elapsedSeconds = 0;
@@ -327,6 +330,154 @@ export class OrderDocumentImportComponent implements OnDestroy {
         if (item.catalogItemCode) {
             item.itemCode = item.catalogItemCode;
         }
+    }
+
+    searchCatalog(item: OrderImportLineDraft): void {
+        const query = (item.itemCode || item.description || "").trim();
+        if (!query || item.catalogSearching) {
+            return;
+        }
+
+        item.catalogSearching = true;
+        item.catalogSearchError = null;
+        this.importService.searchProducts(query)
+            .pipe(finalize(() => item.catalogSearching = false))
+            .subscribe({
+                next: products => this.applyCatalogSearchResults(item, products),
+                error: error => {
+                    item.catalogSearchError = this.getMcpErrorMessage(error);
+                    item.catalogMatchStatus = "Search failed";
+                }
+            });
+    }
+
+    validateWithMcp(): void {
+        if (!this.draft || this.isValidatingCatalog) {
+            return;
+        }
+
+        this.validateDraft();
+        this.catalogValidationMessage = "";
+        this.isValidatingCatalog = true;
+        const checks = this.draft.items.map(item => {
+            const query = (item.itemCode || item.description || "").trim();
+            if (!query) {
+                return of({ item, result: null, error: "Add an item code or description first." });
+            }
+
+            item.catalogSearching = true;
+            item.catalogSearchError = null;
+            return this.importService.validateProduct(item.itemCode || "", item.description || "").pipe(
+                map(result => ({ item, result, error: null as string })),
+                catchError(error => of({ item, result: null, error: this.getMcpErrorMessage(error) })),
+                finalize(() => item.catalogSearching = false)
+            );
+        });
+
+        if (!checks.length) {
+            this.isValidatingCatalog = false;
+            this.catalogValidationMessage = "Add at least one order line before checking products against the catalog.";
+            return;
+        }
+
+        forkJoin(checks).pipe(finalize(() => this.isValidatingCatalog = false)).subscribe(results => {
+            let matched = 0;
+            let unmatched = 0;
+            let failed = 0;
+            results.forEach(result => {
+                if (result.error) {
+                    result.item.catalogSearchError = result.error;
+                    result.item.catalogMatchStatus = "Search failed";
+                    failed++;
+                    return;
+                }
+
+                const validation = result.result;
+                const candidates: CatalogSearchProduct[] = validation?.product
+                    ? [validation.product]
+                    : (validation?.candidates || []);
+                this.applyCatalogSearchResults(result.item, candidates);
+                result.item.catalogValidationMessage = validation?.message || null;
+                if (validation?.valid) {
+                    matched++;
+                } else {
+                    unmatched++;
+                }
+            });
+
+            this.catalogValidationMessage = `MCP catalog check complete: ${matched} exact match(es), ${unmatched} line(s) need review, ${failed} search failure(s).`;
+        });
+    }
+
+    useCatalogProduct(item: OrderImportLineDraft, product: CatalogSearchProduct): void {
+        item.itemCode = product.code || product.manufacturerCode || item.itemCode;
+        item.catalogItemId = product.id;
+        item.catalogItemCode = product.code;
+        item.catalogItemName = product.name;
+        item.catalogItemPrice = product.price;
+        item.catalogMatchStatus = "Selected";
+        item.catalogDetails = null;
+        item.catalogDetailsError = null;
+    }
+
+    checkStockAndPrices(item: OrderImportLineDraft): void {
+        const code = item.catalogItemCode || item.itemCode;
+        if (!code || item.catalogDetailsLoading) {
+            return;
+        }
+
+        item.catalogDetailsLoading = true;
+        item.catalogDetailsError = null;
+        this.importService.getProductDetails(code)
+            .pipe(finalize(() => item.catalogDetailsLoading = false))
+            .subscribe({
+                next: details => item.catalogDetails = details,
+                error: error => item.catalogDetailsError = this.getMcpErrorMessage(error)
+            });
+    }
+
+    catalogPriceDiffers(item: OrderImportLineDraft): boolean {
+        return item.unitPrice != null && item.catalogDetails?.price != null
+            && Math.abs(Number(item.unitPrice) - Number(item.catalogDetails.price)) > 0.0001;
+    }
+
+    formatCatalogStock(details: CatalogProductDetails): string {
+        if (details.stockAvailability == null) {
+            return "Not provided";
+        }
+        return details.stockAvailability > 0
+            ? `Available (${details.stockAvailability})`
+            : "None available (0)";
+    }
+
+    private applyCatalogSearchResults(item: OrderImportLineDraft, products: CatalogSearchProduct[]): void {
+        item.catalogMatches = products || [];
+        item.catalogSearchError = null;
+        item.catalogValidationMessage = null;
+        const code = item.itemCode?.trim().toLowerCase();
+        const exactMatch = code && item.catalogMatches.find(product =>
+            product.code?.trim().toLowerCase() === code || product.manufacturerCode?.trim().toLowerCase() === code
+        );
+        const suggestion = exactMatch || item.catalogMatches[0];
+
+        if (!suggestion) {
+            item.catalogItemId = null;
+            item.catalogItemCode = null;
+            item.catalogItemName = null;
+            item.catalogItemPrice = null;
+            item.catalogMatchStatus = "No suggestion";
+            return;
+        }
+
+        item.catalogItemId = suggestion.id;
+        item.catalogItemCode = suggestion.code;
+        item.catalogItemName = suggestion.name;
+        item.catalogItemPrice = suggestion.price;
+        item.catalogMatchStatus = exactMatch ? "Matched" : "Suggested";
+    }
+
+    private getMcpErrorMessage(error: any): string {
+        return error?.error?.error?.message || error?.error?.message || error?.message || "Catalog search failed. Check your connection and sign-in.";
     }
 
     removeLine(index: number): void {

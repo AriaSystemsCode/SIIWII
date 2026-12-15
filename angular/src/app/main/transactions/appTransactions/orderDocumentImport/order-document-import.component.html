@@ -6,7 +6,7 @@
             </div>
         </div>
         <div class="kt-portlet__body">
-            <p class="text-muted">Upload a PDF, Excel workbook, or EML email. PDF text is read in your browser; XLSX cells and EML email content are read by the backend. The local Ollama model prepares an editable draft, but does not create a transaction.</p>
+            <p class="text-muted">Upload a PDF, Excel workbook, or EML email. PDF text is read in your browser; XLSX cells and EML email content are read by the backend. Ollama prepares an editable draft. MCP search, validation, stock, and price checks use only products shared with your tenant; this page does not create a transaction.</p>
 
             <div class="form-group mb-2">
                     <label for="orderFile">Order document</label>
@@ -114,8 +114,40 @@
                                         <span *ngIf="item.catalogItemPrice != null">(catalog price {{ item.catalogItemPrice }})</span>
                                         <button type="button" class="btn btn-sm btn-link p-0 ml-1" (click)="useCatalogMatch(item)">Use code</button>
                                     </div>
+                                    <div *ngIf="item.catalogMatchStatus === 'Matched'" class="small text-success mt-1">
+                                        <i class="fa fa-check-circle mr-1"></i>Exact catalog match: <strong>{{ item.catalogItemCode }}</strong> — {{ item.catalogItemName }}
+                                    </div>
+                                    <div *ngIf="item.catalogMatchStatus === 'Selected'" class="small text-success mt-1">Catalog product selected: <strong>{{ item.catalogItemCode }}</strong> — {{ item.catalogItemName }}</div>
                                     <div *ngIf="item.catalogMatchStatus === 'No suggestion'" class="small text-warning mt-1">No clear catalog match suggested</div>
                                     <div *ngIf="item.catalogMatchStatus === 'Not checked'" class="small text-muted mt-1">Catalog not checked</div>
+                                    <div *ngIf="item.catalogSearchError" class="small text-danger mt-1">{{ item.catalogSearchError }}</div>
+                                    <div *ngIf="item.catalogValidationMessage" class="small text-muted mt-1">MCP: {{ item.catalogValidationMessage }}</div>
+                                    <div *ngIf="item.catalogMatches?.length" class="small mt-1">
+                                        <div *ngFor="let product of item.catalogMatches | slice:0:3" class="d-flex align-items-center justify-content-between">
+                                            <span>{{ product.code }} — {{ product.name }}<span *ngIf="product.price != null"> ({{ product.price }})</span></span>
+                                            <button type="button" class="btn btn-sm btn-link py-0" (click)="useCatalogProduct(item, product)">Use</button>
+                                        </div>
+                                    </div>
+                                    <button *ngIf="item.catalogItemCode || item.itemCode" type="button" class="btn btn-sm btn-outline-secondary mt-1" [disabled]="item.catalogDetailsLoading" (click)="checkStockAndPrices(item)">
+                                        <i *ngIf="item.catalogDetailsLoading" class="fa fa-spinner fa-spin mr-1"></i>
+                                        {{ item.catalogDetailsLoading ? 'Loading details…' : 'Check stock & prices' }}
+                                    </button>
+                                    <div *ngIf="item.catalogDetailsError" class="small text-danger mt-1">{{ item.catalogDetailsError }}</div>
+                                    <div *ngIf="item.catalogDetails as details" class="small border rounded p-2 mt-2">
+                                        <div><strong>Catalog stock:</strong> {{ formatCatalogStock(details) }}</div>
+                                        <div><strong>Catalog price:</strong> {{ details.price != null ? details.price : 'Not provided' }}</div>
+                                        <div *ngIf="catalogPriceDiffers(item)" class="text-warning">Order unit price differs from the catalog price. Check currency and pricing terms; the order value was not changed.</div>
+                                        <div *ngIf="details.priceOptions?.length" class="mt-1">
+                                            <strong>Price options:</strong>
+                                            <div *ngFor="let option of details.priceOptions">
+                                                {{ option.code || (option.isDefault ? 'Default' : 'Option') }}: {{ option.price }} {{ option.currencyCode || option.currencySymbol || option.currencyName }}
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <button type="button" class="btn btn-sm btn-outline-primary mt-1" [disabled]="item.catalogSearching || isValidatingCatalog || !(item.itemCode || item.description)" (click)="searchCatalog(item)">
+                                        <i *ngIf="item.catalogSearching" class="fa fa-spinner fa-spin mr-1"></i>
+                                        {{ item.catalogSearching ? 'Searching…' : 'Search catalog' }}
+                                    </button>
                                 </td>
                                 <td><input class="form-control form-control-sm" [(ngModel)]="item.description" [name]="'description' + i"></td>
                                 <td><input class="form-control form-control-sm" type="number" min="0" step="any" [(ngModel)]="item.quantity" [name]="'quantity' + i"></td>
@@ -129,7 +161,14 @@
                     </table>
                 </div>
 
-                <button type="button" class="btn btn-primary" (click)="validateDraft()">Run basic checks</button>
+                <div class="d-flex flex-wrap align-items-center">
+                    <button type="button" class="btn btn-primary mr-2 mb-2" (click)="validateDraft()">Run basic checks</button>
+                    <button type="button" class="btn btn-primary mb-2" [disabled]="isValidatingCatalog || !orderDraft.items.length" (click)="validateWithMcp()">
+                        <i *ngIf="isValidatingCatalog" class="fa fa-spinner fa-spin mr-1"></i>
+                        {{ isValidatingCatalog ? 'Checking catalog…' : 'Validate products with MCP' }}
+                    </button>
+                </div>
+                <div *ngIf="catalogValidationMessage" class="alert alert-info mt-2 mb-0">{{ catalogValidationMessage }}</div>
                 <div *ngIf="validationMessages.length" class="alert alert-secondary mt-3 mb-0">
                     <div *ngFor="let message of validationMessages">{{ message }}</div>
                 </div>

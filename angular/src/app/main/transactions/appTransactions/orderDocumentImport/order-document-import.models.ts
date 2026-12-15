@@ -10,6 +10,43 @@ export interface OrderImportLineDraft {
     catalogItemName?: string | null;
     catalogItemPrice?: number | null;
     catalogMatchStatus?: string | null;
+    catalogMatches?: CatalogSearchProduct[];
+    catalogSearching?: boolean;
+    catalogSearchError?: string | null;
+    catalogValidationMessage?: string | null;
+    catalogDetails?: CatalogProductDetails | null;
+    catalogDetailsLoading?: boolean;
+    catalogDetailsError?: string | null;
+}
+
+export interface CatalogSearchProduct {
+    id: number;
+    code: string;
+    name: string;
+    manufacturerCode?: string | null;
+    description?: string | null;
+    price?: number | null;
+    categories?: string[];
+    classifications?: string[];
+}
+
+export interface CatalogPriceOption {
+    code?: string | null;
+    price?: number | null;
+    currencyCode?: string | null;
+    currencySymbol?: string | null;
+    currencyName?: string | null;
+    isDefault?: boolean;
+    buyerSSIN?: string | null;
+    sellerSSIN?: string | null;
+}
+
+export interface CatalogProductDetails extends CatalogSearchProduct {
+    stockAvailability?: number | null;
+    minPrice?: number | null;
+    maxPrice?: number | null;
+    taxRate?: number | null;
+    priceOptions?: CatalogPriceOption[];
 }
 
 export interface OrderImportDraft {

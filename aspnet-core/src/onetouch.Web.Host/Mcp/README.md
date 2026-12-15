@@ -6,8 +6,9 @@ The in-app Ollama order extractor is also connected to the same read-only produc
 
 ## Tools
 
-- `search_products` searches the authenticated tenant's items by code, manufacturer code, name, or description. It returns up to 20 matches with catalog price, categories, and classifications.
-- `get_product_details` accepts a product code returned from search and returns the catalog detail, including price options and structured attributes. Resolving the code through the tenant-scoped search first avoids loading another tenant's item by a guessed database id.
+- `search_products` searches only partner-shared products available to the authenticated tenant by code, manufacturer code, name, or description. It returns up to 20 matches with catalog price, categories, and classifications.
+- `get_product_details` accepts a product code returned from search and returns shared-product details, including stock availability, price options, and structured attributes. Resolving the code through the tenant-scoped shared-product search first avoids loading another tenant's item by a guessed database id.
+- `validate_product` checks an order line against products shared with the authenticated tenant. Exact item or manufacturer code matches are marked valid; description results are returned as suggestions that require user review.
 
 ## Authentication
 

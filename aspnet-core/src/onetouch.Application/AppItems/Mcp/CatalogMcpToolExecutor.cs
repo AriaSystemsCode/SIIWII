@@ -26,7 +26,7 @@ namespace onetouch.AppItems
                 {
                     Name = "search_products",
                     Title = "Search SIIWII products",
-                    Description = "Search products visible to the authenticated user's current SIIWII tenant by item code, manufacturer code, name, or description.",
+                    Description = "Search partner-shared products available to the authenticated user's current SIIWII tenant by item code, manufacturer code, name, or description.",
                     InputSchema = new JObject
                     {
                         ["type"] = "object",
@@ -43,12 +43,28 @@ namespace onetouch.AppItems
                 {
                     Name = "get_product_details",
                     Title = "Get SIIWII product details",
-                    Description = "Get a product's current catalog data, including price options and structured attributes. Requires the product code returned by search_products.",
+                    Description = "Get a partner-shared product's current catalog data, including stock, price options, and structured attributes. Requires the product code returned by search_products.",
                     InputSchema = new JObject
                     {
                         ["type"] = "object",
                         ["properties"] = new JObject { ["code"] = new JObject { ["type"] = "string", ["description"] = "Exact SIIWII item code or manufacturer code." } },
                         ["required"] = new JArray("code"),
+                        ["additionalProperties"] = false
+                    }
+                },
+                new CatalogMcpToolDefinitionDto
+                {
+                    Name = "validate_product",
+                    Title = "Validate an order product",
+                    Description = "Check an order line against products shared with the authenticated tenant. An exact item or manufacturer code is a match; description-only results are suggestions that require user review.",
+                    InputSchema = new JObject
+                    {
+                        ["type"] = "object",
+                        ["properties"] = new JObject
+                        {
+                            ["code"] = new JObject { ["type"] = "string", ["description"] = "Order line item or manufacturer code, if available." },
+                            ["description"] = new JObject { ["type"] = "string", ["description"] = "Order line product description, used to find possible catalog suggestions." }
+                        },
                         ["additionalProperties"] = false
                     }
                 }
@@ -66,6 +82,10 @@ namespace onetouch.AppItems
             {
                 return await GetProductDetails(arguments);
             }
+            if (toolName == "validate_product")
+            {
+                return await ValidateProduct(arguments);
+            }
 
             return Error("Unknown catalog tool.");
         }
@@ -82,7 +102,7 @@ namespace onetouch.AppItems
             var page = await _appItemsAppService.GetAll(new GetAllAppItemsInput
             {
                 Filter = query,
-                FilterType = ItemsFilterTypesEnum.MyItems,
+                FilterType = ItemsFilterTypesEnum.MyPatrnersItems,
                 MaxResultCount = limit,
                 SkipCount = 0,
                 Sorting = "id asc"
@@ -116,7 +136,7 @@ namespace onetouch.AppItems
             var page = await _appItemsAppService.GetAll(new GetAllAppItemsInput
             {
                 Filter = code,
-                FilterType = ItemsFilterTypesEnum.MyItems,
+                FilterType = ItemsFilterTypesEnum.MyPatrnersItems,
                 MaxResultCount = 20,
                 SkipCount = 0,
                 Sorting = "id asc"
@@ -157,8 +177,80 @@ namespace onetouch.AppItems
                 ["taxRate"] = item.TaxRate,
                 ["stockAvailability"] = item.StockAvailability,
                 ["entityType"] = item.EntityObjectTypeName,
-                ["extraData"] = JToken.FromObject(item.EntityExtraData ?? new List<onetouch.AppEntities.Dtos.AppEntityExtraDataDto>()),
+                ["extraData"] = JToken.FromObject(item.EntityExtraData ?? new List<AppEntityExtraDataDto>()),
                 ["priceOptions"] = JToken.FromObject(item.AppItemPriceInfos ?? new List<AppItemPriceInfo>())
+            });
+        }
+
+        private async Task<CatalogMcpToolExecutionDto> ValidateProduct(JObject arguments)
+        {
+            var code = arguments.Value<string>("code")?.Trim();
+            var description = arguments.Value<string>("description")?.Trim();
+            if (string.IsNullOrWhiteSpace(code) && string.IsNullOrWhiteSpace(description))
+            {
+                return Error("Provide an item code or product description to validate.");
+            }
+
+            var query = !string.IsNullOrWhiteSpace(code) ? code : description;
+            var page = await _appItemsAppService.GetAll(new GetAllAppItemsInput
+            {
+                Filter = query,
+                FilterType = ItemsFilterTypesEnum.MyPatrnersItems,
+                MaxResultCount = 10,
+                SkipCount = 0,
+                Sorting = "id asc"
+            });
+
+            var exactMatch = string.IsNullOrWhiteSpace(code)
+                ? null
+                : page.Items.FirstOrDefault(item => string.Equals(item.AppItem.Code, code, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(item.AppItem.ManufacturerCode, code, StringComparison.OrdinalIgnoreCase));
+
+            // If the code was mistyped, use the description to return reviewable candidates.
+            if (exactMatch == null && !string.IsNullOrWhiteSpace(code) && !string.IsNullOrWhiteSpace(description))
+            {
+                page = await _appItemsAppService.GetAll(new GetAllAppItemsInput
+                {
+                    Filter = description,
+                    FilterType = ItemsFilterTypesEnum.MyPatrnersItems,
+                    MaxResultCount = 10,
+                    SkipCount = 0,
+                    Sorting = "id asc"
+                });
+            }
+
+            var products = page.Items.Select(item => new JObject
+            {
+                ["id"] = item.AppItem.Id,
+                ["code"] = item.AppItem.Code,
+                ["name"] = item.AppItem.Name,
+                ["manufacturerCode"] = item.AppItem.ManufacturerCode,
+                ["description"] = item.AppItem.Description,
+                ["price"] = item.AppItem.Price
+            }).ToArray();
+
+            var validatedProduct = exactMatch == null ? null : new JObject
+            {
+                ["id"] = exactMatch.AppItem.Id,
+                ["code"] = exactMatch.AppItem.Code,
+                ["name"] = exactMatch.AppItem.Name,
+                ["manufacturerCode"] = exactMatch.AppItem.ManufacturerCode,
+                ["description"] = exactMatch.AppItem.Description,
+                ["price"] = exactMatch.AppItem.Price
+            };
+
+            return Success(new JObject
+            {
+                ["valid"] = exactMatch != null,
+                ["exactMatch"] = exactMatch != null,
+                ["requiresReview"] = exactMatch == null,
+                ["message"] = exactMatch != null
+                    ? "Exact item or manufacturer code found in the catalog."
+                    : products.Length > 0
+                        ? "No exact code match. Review the catalog suggestions before selecting a product."
+                        : "No matching catalog product was found.",
+                ["product"] = validatedProduct,
+                ["candidates"] = new JArray(products)
             });
         }
 
