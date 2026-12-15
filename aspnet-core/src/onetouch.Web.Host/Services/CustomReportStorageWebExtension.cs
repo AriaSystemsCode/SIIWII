@@ -8,6 +8,7 @@ using DevExpress.XtraReports.Web.Extensions;
 using DevExpress.XtraReports.UI;
 using Microsoft.AspNetCore.Hosting;
 using onetouch.Web.Reports;
+using onetouch.Web.PredefinedReports.OrderConfirmation;
 using Abp.Runtime.Session;
 using Abp.Dependency;
 using DevExpress.DataAccess.Sql;
@@ -148,6 +149,9 @@ namespace onetouch.Web.Services
                     byte[] reportBytes = File.ReadAllBytes(tenantReportPath);
                     using (MemoryStream ms = new MemoryStream(reportBytes))
                         report = XtraReport.FromStream(ms);
+
+                    if (string.Equals(reportName, nameof(OrderConfirmationForm1), StringComparison.OrdinalIgnoreCase))
+                        OrderConfirmationForm1.AddCharges(report);
 
                     // Apply the page break to saved copies of the color variations layout too.
                     if (report.FindControl("subreport1", true) is XRSubreport colorSubreport &&
