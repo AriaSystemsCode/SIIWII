@@ -136,7 +136,8 @@ namespace onetouch.AppMarketplaceItems
             var priceList = prices
                 .Where(x => buyerSSIN == null
                     ? x.Code == code && string.IsNullOrEmpty(x.BuyerSSIN)
-                    : x.BuyerSSIN == buyerSSIN)
+                    : string.Equals(x.BuyerSSIN, buyerSSIN, StringComparison.OrdinalIgnoreCase)
+                        && (string.IsNullOrEmpty(code) || x.Code == code))
                 .OrderByDescending(x => x.IsDefault)
                 .ThenByDescending(x => x.Id)
                 .ToList();
@@ -884,6 +885,7 @@ namespace onetouch.AppMarketplaceItems
                         output.AppItem.AppItemSizesScaleInfo
                             .ForEach(a => a.AppSizeScalesDetails = a.AppSizeScalesDetails.OrderBy(d => d.D1Position).OrderBy(d => d.D2Position).OrderBy(d => d.D3Position).ToList());
 
+                        var hasBuyerSpecificPrice = false;
                         if (appItem != null)
                         {
                             string imagesUrl = _appConfiguration[$"Attachment:Path"].Replace(_appConfiguration[$"Attachment:Omitt"], "") + @"/";
@@ -955,7 +957,9 @@ namespace onetouch.AppMarketplaceItems
                                     }
                                 }
                                 mainItemMSRP = output.AppItem.MinMSRP;
-                                if (!string.IsNullOrEmpty(level) && level != "MSRP")
+                                var hasMainBuyerPrice = !string.IsNullOrEmpty(input.BuyerAccountSSIN) &&
+                                    appItem.ItemPricesFkList.Any(x => x.BuyerSSIN == input.BuyerAccountSSIN && x.Price > 0);
+                                if (!string.IsNullOrEmpty(level) && level != "MSRP" && !hasMainBuyerPrice)
                                 {
                                     var levelObj = appItem.ItemPricesFkList.Where(x => x.Code == level && x.CurrencyCode == currencyCode).FirstOrDefault();
                                     if (levelObj != null)
@@ -1037,6 +1041,8 @@ namespace onetouch.AppMarketplaceItems
                             {
                                 if (prObj.ItemPricesFkList.Count > 0)
                                 {
+                                    var hasVariantBuyerPrice = !string.IsNullOrEmpty(input.BuyerAccountSSIN) &&
+                                        prObj.ItemPricesFkList.Any(x => x.BuyerSSIN == input.BuyerAccountSSIN && x.Price > 0);
                                     var itemPrice = prObj.ItemPricesFkList.Where(x => x.Code.ToUpper() == "MSRP" && x.CurrencyCode == currencyCode).Select(x => x.Price).FirstOrDefault();
                                     if (itemPrice != 0)
                                     {
@@ -1075,7 +1081,7 @@ namespace onetouch.AppMarketplaceItems
                                     ApplyMinMax(ref minMSRP, ref maxMSRP, resolvedVariantMSRP);
                                     output.AppItem.MinMSRP = minMSRP;
                                     output.AppItem.MaxMSRP = maxMSRP;
-                                    if (level != "MSRP")
+                                    if (level != "MSRP" && !hasVariantBuyerPrice)
                                     {
                                         var itemLevelPrice = prObj.ItemPricesFkList.Where(x => x.Code.ToUpper() == level && x.CurrencyCode == currencyCode).Select(x => x.Price).FirstOrDefault();
                                         if (itemLevelPrice != 0)
@@ -1110,7 +1116,7 @@ namespace onetouch.AppMarketplaceItems
 
                                         }
                                     }
-                                        if (level != "MSRP")
+                                        if (level != "MSRP" && !hasVariantBuyerPrice)
                                         {
                                             var resolvedVariantSpecialPrice = ResolveMarketplacePrice(prObj.ItemPricesFkList, level, currencyCode, exchangeRate, null, sellerCurrencyCode, $"DetailVariantLevel;Id={prObj.Id};Name={prObj.Name};Manufacturer={prObj.ManufacturerCode}");
                                             var minSpecialPrice = output.AppItem.MinSpecialPrice;
@@ -1168,6 +1174,33 @@ namespace onetouch.AppMarketplaceItems
                                             output.AppItem.MaxSpecialPrice = maxSpecialPrice;
                                         }
                                     //I49[End]
+                                }
+                            }
+                            if (!string.IsNullOrEmpty(input.BuyerAccountSSIN))
+                            {
+                                var buyerSpecificPrices = new List<decimal>();
+                                var priceItems = new[] { appItem }.Concat(varAppItems);
+                                foreach (var priceItem in priceItems)
+                                {
+                                    if (!priceItem.ItemPricesFkList.Any(x => x.BuyerSSIN == input.BuyerAccountSSIN && x.Price > 0))
+                                        continue;
+
+                                    var buyerSpecificPrice = ResolveMarketplacePrice(
+                                        priceItem.ItemPricesFkList,
+                                        "",
+                                        currencyCode,
+                                        exchangeRate,
+                                        input.BuyerAccountSSIN,
+                                        sellerCurrencyCode);
+                                    if (buyerSpecificPrice > 0)
+                                        buyerSpecificPrices.Add(buyerSpecificPrice);
+                                }
+
+                                if (buyerSpecificPrices.Count > 0)
+                                {
+                                    hasBuyerSpecificPrice = true;
+                                    output.AppItem.MinSpecialPrice = buyerSpecificPrices.Min();
+                                    output.AppItem.MaxSpecialPrice = buyerSpecificPrices.Max();
                                 }
                             }
                             //MMT
@@ -1765,6 +1798,53 @@ namespace onetouch.AppMarketplaceItems
                             //output.AppItem.EntityDepartmentsNames = await GetAppItemDepartmentsNamesWithPaging(new GetAppItemAttributesWithPagingInput { ItemEntityId = appItem.EntityId, MaxResultCount = input.GetAppItemAttributesInputForDepartments.MaxResultCount, SkipCount = input.GetAppItemAttributesInputForDepartments.SkipCount, Sorting = input.GetAppItemAttributesInputForDepartments.Sorting });
                             output.AppItem.EntityDepartmentsNames = new PagedResultDto<string> { Items = (await GetAppItemDepartmentsWithFullNameWithPaging(new GetAppItemAttributesWithPagingInput { ItemEntityId = appItem.Id, MaxResultCount = input.GetAppItemAttributesInputForDepartments.MaxResultCount, SkipCount = input.GetAppItemAttributesInputForDepartments.SkipCount, Sorting = input.GetAppItemAttributesInputForDepartments.Sorting })).Items.Select(a => a.EntityObjectCategoryName).ToList() };
                             //MMT30
+                        }
+                        if (AbpSession.UserId.HasValue &&
+                            hasBuyerSpecificPrice &&
+                            !string.IsNullOrEmpty(input.BuyerAccountSSIN) &&
+                            output.AppItem.MaxSpecialPrice > 0)
+                        {
+                            var parentBuyerPrice = ResolveMarketplacePrice(
+                                appItem.ItemPricesFkList,
+                                "",
+                                currencyCode,
+                                exchangeRate,
+                                input.BuyerAccountSSIN,
+                                sellerCurrencyCode);
+
+                            foreach (var variation in output.AppItem.variations ?? new List<MarketplaceExtraDataAttrDto>())
+                            {
+                                foreach (var selectedValue in variation.selectedValues ?? new List<MarketplaceExtraDataSelectedValues>())
+                                {
+                                    foreach (var attribute in selectedValue.EDRestAttributes ?? new List<MarketplaceEDRestAttributes>())
+                                    {
+                                        if (!string.Equals(attribute.ExtraAttrName, "SIZE", StringComparison.OrdinalIgnoreCase))
+                                            continue;
+
+                                        foreach (var value in attribute.Values ?? new List<MarketplaceLookupLabelDto>())
+                                        {
+                                            var sizeItem = varAppItems.FirstOrDefault(item =>
+                                                string.Equals(item.SSIN, value.SSIN, StringComparison.OrdinalIgnoreCase));
+                                            var sizeBuyerPrice = sizeItem == null
+                                                ? 0
+                                                : ResolveMarketplacePrice(
+                                                    sizeItem.ItemPricesFkList,
+                                                    "",
+                                                    currencyCode,
+                                                    exchangeRate,
+                                                    input.BuyerAccountSSIN,
+                                                    sellerCurrencyCode);
+
+                                            if (sizeBuyerPrice > 0)
+                                                value.Price = sizeBuyerPrice;
+                                            else if (parentBuyerPrice > 0)
+                                                value.Price = parentBuyerPrice;
+                                            else if (value.Price <= 0)
+                                                value.Price = output.AppItem.MaxSpecialPrice.Value;
+                                        }
+                                    }
+                                }
+                            }
                         }
                         //I46[Start]
                         var presonEntityObjectTypeId = await _helper.SystemTables.GetEntityObjectTypePersonId();

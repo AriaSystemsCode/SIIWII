@@ -1002,7 +1002,7 @@ export class uploadStatusComponent extends AppComponentBase implements OnInit, O
   getImageSource(record: any): string {
     if (record.recordType == 'Image') {
       let imageItem = record?.image;
-      let item = this.imagesList.find(x => x.code.toLowerCase() == imageItem.toLowerCase());
+      let item = this.imagesList.find(x => x.code?.toLowerCase() == imageItem.toLowerCase());
 
 
       let ret = item?.croppedbase64 === ''
@@ -1272,6 +1272,12 @@ export class uploadStatusComponent extends AppComponentBase implements OnInit, O
     if (Array.isArray(this.uploadingResult?.excelRecords)) {
       const loadedIndex = this.uploadingResult.excelRecords.findIndex(r => r.id === record.id);
       if (loadedIndex >= 0) {
+        // Paged totals include records that have not been loaded in the browser.
+        const previous = this.uploadingResult.excelRecords[loadedIndex];
+        if (this.uploadingResult.isPagedResult && previous.status === 'Failed' && record.status === 'Passed') {
+          this.uploadingResult.totalPassedRecords++;
+          this.uploadingResult.totalFailedRecords--;
+        }
         this.uploadingResult.excelRecords[loadedIndex] = {
         ...this.uploadingResult?.excelRecords[loadedIndex],
         ...record

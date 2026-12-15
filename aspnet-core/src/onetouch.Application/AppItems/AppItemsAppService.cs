@@ -389,8 +389,8 @@ namespace onetouch.AppItems
                 )
                 //T-SII-20230618.0001,1 MMT 06/20/2023 Enhance Product browse page[Start]
                 .WhereIf(input.FilterType == ItemsFilterTypesEnum.MyItems || input.FilterType == ItemsFilterTypesEnum.MyListing, a => a.TenantId == AbpSession.TenantId)
-                .WhereIf(input.FilterType == ItemsFilterTypesEnum.MyOwnedItems, a => a.TenantId == AbpSession.TenantId && a.TenantOwner == AbpSession.TenantId)
-                .WhereIf(input.FilterType == ItemsFilterTypesEnum.MyPatrnersItems, a => a.TenantId == AbpSession.TenantId && a.TenantOwner != AbpSession.TenantId)
+                .WhereIf(input.FilterType == ItemsFilterTypesEnum.MyOwnedItems,    a => a.TenantId == AbpSession.TenantId && (a.TenantOwner == AbpSession.TenantId || a.TenantOwner == 0 || a.TenantOwner == null))
+                .WhereIf(input.FilterType == ItemsFilterTypesEnum.MyPatrnersItems, a => a.TenantId == AbpSession.TenantId && !((a.TenantOwner == AbpSession.TenantId || a.TenantOwner == 0 || a.TenantOwner == null)))
                 //T-SII-20230618.0001,1 MMT 06/20/2023 Enhance Product browse page[End]
                 //xx
                 .WhereIf(input.ScalesFilters != null && input.ScalesFilters.Count() > 0, a => a.ItemSizeScaleHeadersFkList.Any(r => allScales.Contains(r.Name.TrimEnd())))
@@ -798,12 +798,24 @@ namespace onetouch.AppItems
                         output.AppItem.MinPrice = itemPrices.Min();
                         output.AppItem.MaxPrice = itemPrices.Max();
                     }
-                    output.AppItem.ShowSync = false;
-                    var marketplaceItem = await _appMarketplaceItem.GetAll().Where(a => a.Code == appItem.SSIN || (a.ManufacturerCode == appItem.Code && a.TenantOwner == appItem.TenantId)).FirstOrDefaultAsync();
-                    if (marketplaceItem != null && marketplaceItem.TimeStamp < appItem.EntityFk.TimeStamp)
+                    var marketplaceIds = FindMarketplaceItemIds(appItem.SSIN, appItem.Code, appItem.TenantId);
+                    var marketplaceItem = await _appMarketplaceItem.GetAll().AsNoTracking()
+                        .Where(item => marketplaceIds.Contains(item.Id))
+                        .OrderByDescending(item => item.Code == appItem.SSIN)
+                        .ThenByDescending(item => item.SSIN == appItem.SSIN)
+                        .ThenBy(item => item.Id)
+                        .Select(item => new { item.Id, item.SharingLevel, item.TimeStamp, HasRelatedProducts = item.EntitiesRelationships.Any() })
+                        .FirstOrDefaultAsync();
+                    // A source item can retain its sharing flag after its Marketplace listing is missing or hidden.
+                    if ((appItem.TenantOwner == AbpSession.TenantId || (appItem.TenantOwner == 0 && appItem.TenantId == AbpSession.TenantId)) &&
+                        (appItem.SharingLevel == 1 || appItem.SharingLevel == 2))
                     {
-                        output.AppItem.ShowSync = true;
+                        output.AppItem.SharingLevel = marketplaceItem?.SharingLevel ?? 0;
                     }
+                    // Related products can be published or changed without editing this product.
+                    output.AppItem.ShowSync = marketplaceItem != null &&
+                        (marketplaceItem.TimeStamp < appItem.EntityFk.TimeStamp ||
+                         marketplaceItem.HasRelatedProducts || output.AppItem.RelatedAppItems.TotalCount > 0);
                     if (output.AppItem.SharingLevel == 0)
                     {
                         output.AppItem.NumberOfSubscribers = 0;
@@ -1501,7 +1513,8 @@ namespace onetouch.AppItems
             }
 
             var query = _appItemRepository.GetAll().Include(e => e.EntityFk).ThenInclude(e => e.EntityAttachments)
-                .Where(e => e.TenantOwner == AbpSession.TenantId
+                .Where(e => (e.TenantOwner == AbpSession.TenantId
+                    || (e.TenantOwner == 0 && e.TenantId == AbpSession.TenantId))
                     && (e.SharingLevel == 1 || e.SharingLevel == 2)
                     && (e.EntityId != input.EntityId)
                     && !exceptList.Contains(e.EntityId)
@@ -2147,7 +2160,7 @@ namespace onetouch.AppItems
             // Keep item and entity timestamps aligned and generate SSIN only when the item does not already have one.
             appItem.TimeStamp = timeStamp;
             entity.TimeStamp = timeStamp;
-            if (appItem.TenantOwner == null)
+            if (appItem.TenantOwner == 0)
                 appItem.TenantOwner = int.Parse(AbpSession.TenantId.ToString());
             if (string.IsNullOrEmpty(appItem.SSIN) && !input.SkipGenerateSsin)
             {
@@ -2179,6 +2192,19 @@ namespace onetouch.AppItems
 
             entity.RelatedEntitiesIds = new List<long>();
             entity.RelatedEntitiesIds = input.entityRelatedItems.Select(e => e.EntityObjectCategoryId).ToList();
+
+            // Related products are displayed as a two-way relationship. Remove an explicitly
+            // deleted link in either stored direction so incoming links do not reappear on reload.
+            if (appItem.EntityId > 0 && input.entityRelatedItemsRemoved != null && input.entityRelatedItemsRemoved.Count > 0)
+            {
+                var removedRelatedEntityIds = input.entityRelatedItemsRemoved
+                    .Select(r => r.EntityObjectCategoryId)
+                    .Distinct()
+                    .ToList();
+                await _appEntitiesRelationship.DeleteAsync(r =>
+                    (r.EntityId == appItem.EntityId && removedRelatedEntityIds.Contains(r.RelatedEntityId)) ||
+                    (r.RelatedEntityId == appItem.EntityId && removedRelatedEntityIds.Contains(r.EntityId)));
+            }
 
             #endregion Iteration49 handle the related items
             var savedEntity = await _appEntitiesAppService.SaveEntity(entity);
@@ -2619,7 +2645,7 @@ namespace onetouch.AppItems
                     // Generate child SSIN when needed, save the child entity, then insert/update the child item.
                     appItemChild.TimeStamp = timeStamp;
                     childEntity.TimeStamp = timeStamp;
-                    if (appItemChild.TenantOwner == null)
+                    if (appItemChild.TenantOwner == 0)
                         appItemChild.TenantOwner = int.Parse(AbpSession.TenantId.ToString());
                     if (input.Id == 0 && childEntity.TenantOwner != null && childEntity.TenantOwner != 0)
                     {
@@ -3490,7 +3516,7 @@ namespace onetouch.AppItems
             }
 
             var changedMarketplaceIds = await _appMarketplaceItem.GetAll().AsNoTracking()
-                .Where(x => ssins.Contains(x.Code) || ssins.Contains(x.SSIN))
+                .Where(x => x.Id == marketplaceItem.Id || ssins.Contains(x.Code) || ssins.Contains(x.SSIN))
                 .Where(x => x.SharingLevel != input.SharingLevel)
                 .Select(x => x.Id).ToListAsync();
             var marketplaceItems = changedMarketplaceIds.Count == 0
@@ -3659,7 +3685,8 @@ namespace onetouch.AppItems
                     .Include(x => x.EntityFk).ThenInclude(x => x.EntityCategories)
                     .Include(x => x.EntityFk).ThenInclude(x => x.EntityClassifications)
                     .Include(x => x.EntityFk).ThenInclude(x => x.EntityAttachments).ThenInclude(x => x.AttachmentFk)
-                    .Include(x => x.EntityFk).ThenInclude(x => x.EntitiesRelationships) // Iteration49 while 
+                    .Include(x => x.EntityFk).ThenInclude(x => x.EntitiesRelationships)
+                    .Include(x => x.EntityFk).ThenInclude(x => x.RelatedEntitiesRelationships)
                     //Mariam
                     .Include(x => x.EntityFk).ThenInclude(x => x.EntityExtraData)//.ThenInclude(x => x.EntityObjectTypeFk)
                     //Mariam
@@ -3758,9 +3785,8 @@ namespace onetouch.AppItems
                     LogPhase("marketplace loaded");
                     if (input.SyncProduct && marketplaceItem == null)
                         throw new UserFriendlyException("The shared Marketplace product could not be found. Share the product before syncing it.");
-                    var publishedRelatedItems = await ResolvePublishedRelatedItems(appItem);
-                    var publishedRelationships = MapPublishedRelationships(appItem.EntityFk.EntitiesRelationships,
-                        publishedRelatedItems, marketplaceItem?.Code ?? appItem.SSIN);
+                    var publishedRelationships = await BuildPublishedRelatedRelationships(appItem.EntityFk,
+                        marketplaceItem?.Code ?? appItem.SSIN);
 
                     List<AppItemPrices> prefetchedPrices = null;
                     List<AppMarketplaceItems.AppMarketplaceItems> prefetchedChildren = null;
@@ -5014,6 +5040,7 @@ namespace onetouch.AppItems
         {
             AppItemExcelResultsDTO itemExcelResultsDTO = new AppItemExcelResultsDTO();
             itemExcelResultsDTO.ExcelRecords = new List<AppItemtExcelRecordDTO>();
+            var imageRows = new List<AppItemtExcelRecordDTO>();
 
             if (!string.IsNullOrEmpty(guidFile))
             {
@@ -5305,55 +5332,7 @@ namespace onetouch.AppItems
                         itemExcelRecordErrorDTO.ExcelDto = itemExcelDto;
 
 
-                        #region check images
                         bool hasError = false;
-
-                        if (imagesList != null && imagesList.Count() > 0)
-                        {
-                            itemExcelDto.Images = new List<AppItemImage>();
-                            var productImage = imagesList.Where(x => x.ToUpper().StartsWith((itemExcelDto.RecordType == "Item" ? "I-" : "V-") + itemExcelDto.Code.ToUpper())).ToList();
-                            if (productImage.Count == 0)
-                            {
-                                if (itemExcelDto.RecordType == "Item")
-                                {
-                                    hasWarning = true;
-                                    itemExcelRecordErrorDTO.FieldsErrors.Add("Code :" + itemExcelDto.Code + " does not have an image in images folder.!");
-                                    recordErrorMEssage = "Code :" + itemExcelDto.Code + " does not have an image in images folder.!";
-                                    itemExcelDto.Images.Add(new AppItemImage { ImageFileName = "noimage_item.jpg" });//, ImageGuid = (new Guid("noimage_item.jpg")).ToString() 
-                                }
-                            }
-                            else
-                            {
-                                foreach (var img in productImage)
-                                    itemExcelDto.Images.Add(new AppItemImage { ImageFileName = img });  //, ImageGuid = (new Guid(img)).ToString()
-
-                            }
-                            if (itemExcelDto.RecordType == "Color")
-                            {
-                                var colorImage = imagesList.Where(x => x.ToUpper().StartsWith(("C-") + itemExcelDto.ColorCode.ToUpper())).ToList();
-                                if (colorImage.Count == 0)
-                                {
-
-                                    {
-                                        hasWarning = true;
-                                        itemExcelRecordErrorDTO.FieldsErrors.Add("Color Code :" + itemExcelDto.ColorCode + " does not have an image in images folder.!");
-                                        recordErrorMEssage = "Color Code :" + itemExcelDto.ColorCode + " does not have an image in images folder.!";
-                                        itemExcelDto.Images.Add(new AppItemImage { ImageFileName = "noimage_item.jpg" });//, ImageGuid = (new Guid("noimage_item.jpg")).ToString() 
-                                    }
-                                }
-                                else
-                                {
-                                    foreach (var img in colorImage)
-                                    {
-                                        itemExcelDto.Images.Add(new AppItemImage { ImageFileName = img });  //, ImageGuid = (new Guid(img)).ToString()
-                                    }
-                                    itemExcelDto.ImageFolderName = colorImage[0];
-
-                                }
-                            }
-
-                        }
-                        #endregion check images
                         if (validationList != null && validationList.Count > 0)
                         {
                             foreach (var err in validationList)
@@ -5415,7 +5394,7 @@ namespace onetouch.AppItems
                         }
                     }
                     #endregion if parent failed then children are failed
-
+                    imageRows = await MatchImportImages(itemExcelResultsDTO.ExcelRecords, imagesList);
                     // Preserve the duplicate choice when an existing-code warning is
                     // attached to an image/data row instead of the parent row.
                     itemExcelResultsDTO.HasDuplication = itemExcelResultsDTO.HasDuplication ||
@@ -5491,102 +5470,12 @@ namespace onetouch.AppItems
             }
 
 
-            #region Iteration 44 save not used images
-
-            var imageUsages = itemExcelResultsDTO.ExcelRecords.Select(e => e).Where(e => e.ExcelDto.Images != null)
-                .SelectMany(record => record.ExcelDto.Images
-                    .Where(image => !string.IsNullOrWhiteSpace(image.ImageFileName))
-                    .Select(image => new
-                    {
-                        ImageFileName = image.ImageFileName,
-                        Code = record.Code,
-                        Name = record.Name
-                    }))
-                .Distinct()
-                .ToList();
-
-
-            var uploadedImageNames = imagesList
-                .Where(img => !string.IsNullOrWhiteSpace(img))
-                .Select(img => img.Trim())
-                .ToHashSet(StringComparer.OrdinalIgnoreCase);
-
-            var usedImageNames = imageUsages
-                .Select(x => x.ImageFileName.Trim())
-                .ToHashSet(StringComparer.OrdinalIgnoreCase);
-
-            // An Excel image reference is not a successfully uploaded image unless
-            // the corresponding file is also present in the selected folder.
-            var uploadedImageUsages = imageUsages
-                .Where(x => uploadedImageNames.Contains(x.ImageFileName.Trim()))
-                .ToList();
-
-            var uniqueImageFileNamesNotUsed = imagesList
-                .Where(img => !string.IsNullOrWhiteSpace(img))
-                .Where(img => !usedImageNames.Contains(img))
-                .ToList();
-
-            foreach (var img in uploadedImageUsages)
-            {//add line to each image into the excel dto(s) to return to FE
-                AppItemtExcelRecordDTO appItemExcelRecordDto = new AppItemtExcelRecordDTO();
-
-                appItemExcelRecordDto.Status = "Passed";
-                appItemExcelRecordDto.ErrorMessage = "";
-                appItemExcelRecordDto.Code = img.Code;
-                appItemExcelRecordDto.Name = img.Name;
-
-                // Fill needed prop(s)
-                appItemExcelRecordDto.ParentCode = "";
-                appItemExcelRecordDto.image = img.ImageFileName;
-
-                appItemExcelRecordDto.RecordType = "Image";
-                appItemExcelRecordDto.ExcelDto = new AppItemExcelDto();
-                appItemExcelRecordDto.ExcelDto.RecordType = "Image";
-                appItemExcelRecordDto.ExcelDto.ProductType = "UnAssigned";
-
-                appItemExcelRecordDto.ExcelDto.ProductDescription = "-";
-                appItemExcelRecordDto.ExcelDto.Name = "-";
-                appItemExcelRecordDto.ExcelDto.Code = "-";
-                appItemExcelRecordDto.ExcelDto.ParentCode = "-";
-                appItemExcelRecordDto.ExcelDto.ParentId = 0;
-
-
-                appItemExcelRecordDto.ExcelDto.Actions = "";
-                appItemExcelRecordDto.ExcelDto.ImagePreview = _appConfiguration[$"Attachment:PathTemp"].Replace(_appConfiguration[$"Attachment:Omitt"], "") + @"/" + img;
-
-                itemExcelResultsDTO.ExcelRecords.Add(appItemExcelRecordDto);
-            }
-
-            foreach (var img in uniqueImageFileNamesNotUsed)
-            {//add line to each image into the excel dto(s) to return to FE
-                AppItemtExcelRecordDTO appItemExcelRecordDto = new AppItemtExcelRecordDTO();
-
-                appItemExcelRecordDto.Status = "Failed";
-                appItemExcelRecordDto.ErrorMessage = "Image is not linked to data";
-                appItemExcelRecordDto.Code = "";
-                appItemExcelRecordDto.Name = "";
-
-                // Fill needed prop(s)
-                appItemExcelRecordDto.ParentCode = "";
-
-                appItemExcelRecordDto.image = img;
-
-                appItemExcelRecordDto.RecordType = "Image";
-                appItemExcelRecordDto.ExcelDto = new AppItemExcelDto();
-                appItemExcelRecordDto.ExcelDto.RecordType = "Image";
-                appItemExcelRecordDto.ExcelDto.ProductType = "UnAssigned";
-
-                appItemExcelRecordDto.ExcelDto.ProductDescription = "-";
-                appItemExcelRecordDto.ExcelDto.Name = "-";
-                appItemExcelRecordDto.ExcelDto.Code = "-";
-
-                appItemExcelRecordDto.ExcelDto.Actions = "";
-                appItemExcelRecordDto.ExcelDto.ImagePreview = _appConfiguration[$"Attachment:PathTemp"].Replace(_appConfiguration[$"Attachment:Omitt"], "") + @"/" + img;
-
-                itemExcelResultsDTO.ExcelRecords.Add(appItemExcelRecordDto);
-            }
-
-            #endregion Iteration 44 save not used images
+            if (string.IsNullOrEmpty(guidFile))
+                imageRows = await MatchImportImages(itemExcelResultsDTO.ExcelRecords, imagesList);
+            itemExcelResultsDTO.ExcelRecords.AddRange(imageRows);
+            itemExcelResultsDTO.TotalRecords = itemExcelResultsDTO.ExcelRecords.Count;
+            itemExcelResultsDTO.TotalFailedRecords = itemExcelResultsDTO.ExcelRecords.Count(r => r.Status == "Failed");
+            itemExcelResultsDTO.TotalPassedRecords = itemExcelResultsDTO.TotalRecords - itemExcelResultsDTO.TotalFailedRecords;
             var resultKey = GetValidateExcelResultKey(guidFile);
             await SaveValidateExcelResultJson(itemExcelResultsDTO, resultKey);
 
@@ -6233,6 +6122,7 @@ namespace onetouch.AppItems
         {
             var fullResult = await LoadValidateExcelResultJson(resultKey);
             ApplyCurrentPageChanges(fullResult, currentResult);
+            BindUploadedImages(fullResult, currentResult?.UploadedImages);
 
             if (currentResult != null)
             {
@@ -7168,8 +7058,15 @@ namespace onetouch.AppItems
 
                 if (extra != null)
                 {
-                    var xCode = extra.IsLookup ? extra.Name.Replace(" ", "") + "Code" : extra.Name.Replace(" ", "");
-                    var xName = extra.IsLookup ? extra.Name.Replace(" ", "") + "Name" : extra.Name.Replace(" ", "");
+                    // Generated variants use DTO property names, while the template uses COLOR-HEX and COLOR-IMAGE.
+                    var propertyName = extra.AttributeId switch
+                    {
+                        201 => nameof(AppItemExcelDto.ColorHex),
+                        202 => nameof(AppItemExcelDto.ColorImage),
+                        _ => extra.Name.Replace(" ", "")
+                    };
+                    var xCode = extra.IsLookup ? propertyName + "Code" : propertyName;
+                    var xName = extra.IsLookup ? propertyName + "Name" : propertyName;
 
                     var valueCode = input.ExcelDto.GetType()
                       .GetProperty(xCode,
@@ -7284,8 +7181,9 @@ namespace onetouch.AppItems
         {
             using var importEntityHistorySuppression = SuppressEntityHistoryForExcelImport();
 
-            List<AppItemExcelDto> result = excelResultsDTO.ExcelRecords.Where(r => r.Status !=
-            ExcelRecordStatus.Failed.ToString()).Select(r => r.ExcelDto).ToList<AppItemExcelDto>();
+            List<AppItemExcelDto> result = excelResultsDTO.ExcelRecords
+                .Where(r => r.Status != ExcelRecordStatus.Failed.ToString() && r.RecordType != "Image" && r.RecordType != "Color")
+                .Select(r => r.ExcelDto).ToList();
 
             async Task ValidateExcelItemsAsCreateOrEdit()
             {
@@ -7372,18 +7270,18 @@ namespace onetouch.AppItems
 
             foreach (var excelDto in result123)
             {
-                int number = 0;
-                if (excelDto.ExcelDto.Actions != null)
-                { number = Int32.Parse(excelDto.ExcelDto.Actions); }
+                int.TryParse(excelDto.ExcelDto.Actions, out var number);
 
-                if (number == 2 || number == 3 || number == 4 || number == 10 || number == 7 || excelDto.RecordType == "Color")
-                    if (number == 2 || number == 3 || number == 4 || number == 10 || number == 7 || excelDto.RecordType == "Color")
-                    {
-                        if (number == 10) { excelDto.ExcelDto.Code = "-"; }
-                        foreach (var id in excelDto.ExcelDto.Code.Split(","))
-                        { var ret1 = await SaveImageToColor(id, excelDto); }
-                    }
-                if (number == 5)
+                if (excelDto.RecordType == "Color")
+                {
+                    await SaveImportColorRow(excelDto, excelResultsDTO.RepreateHandler);
+                    continue;
+                }
+                if (number == 10 || number == 7)
+                {
+                    await SaveImageToColor("-", excelDto);
+                    continue;
+                }
                     if (number == 5)
                     {
                         if (excelDto.ExcelDto.Images is null) { excelDto.ExcelDto.Images = new List<AppItemImage>(); }
@@ -7544,6 +7442,7 @@ namespace onetouch.AppItems
 
             if (result.Count <= 0)
             {
+                await SaveLinkedImportImages(excelResultsDTO.ExcelRecords);
                 #region send notification to current user
                 if (AbpSession.UserId != null)
                 {
@@ -7553,7 +7452,7 @@ namespace onetouch.AppItems
 
                 #endregion send notification to current user 
 
-                return excelResultsDTO.ExcelLogDTO;
+                return excelResultsDTO.ExcelLogDTO ?? new ExcelLogDto();
             }
             #endregion
 
@@ -7643,7 +7542,8 @@ namespace onetouch.AppItems
                 .Where(type => !string.IsNullOrEmpty(type.Name))
                 .GroupBy(type => type.Name, StringComparer.OrdinalIgnoreCase)
                 .ToDictionary(group => group.Key, group => group.First(), StringComparer.OrdinalIgnoreCase);
-            var colorLookupByCode = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            var colorLookupByCode = new Dictionary<string, (string Name, string Hex, string Image, int? ImageTenantId)>(StringComparer.OrdinalIgnoreCase);
+            var swatchFiles = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
             if (lookupTypes.Any(type => type.Code == "COLOR"))
             {
                 var importedColorCodes = result
@@ -7651,7 +7551,7 @@ namespace onetouch.AppItems
                     .SelectMany(row => row.ExtraAttributes.Zip(row.ExtraAttributesValues,
                         (attribute, value) => new { attribute.AttributeId, value.Code }))
                     .Where(value => value.AttributeId == 101 && !string.IsNullOrWhiteSpace(value.Code))
-                    .Select(value => value.Code)
+                    .Select(value => value.Code.Trim())
                     .Distinct(StringComparer.OrdinalIgnoreCase)
                     .ToList();
                 using (CurrentUnitOfWork.DisableFilter(AbpDataFilters.MustHaveTenant, AbpDataFilters.MayHaveTenant))
@@ -7661,13 +7561,26 @@ namespace onetouch.AppItems
                         var colors = await _appEntityRepository.GetAll().AsNoTracking()
                             .Where(color => color.EntityObjectTypeCode == "COLOR" && batch.Contains(color.Code) &&
                                 (color.TenantId == null || color.TenantId == AbpSession.TenantId))
-                            .OrderBy(color => color.Name)
-                            .Select(color => new { color.Code, color.Name })
+                            .OrderByDescending(color => color.TenantId == AbpSession.TenantId)
+                            .ThenBy(color => color.Id)
+                            .Select(color => new
+                            {
+                                color.Code,
+                                color.Name,
+                                Hex = color.EntityExtraData.Where(data => data.AttributeId == 39)
+                                    .Select(data => data.AttributeValue).FirstOrDefault(),
+                                Image = color.EntityAttachments
+                                    .Where(link => link.AttachmentFk.Attachment != null && link.AttachmentFk.Attachment != "" &&
+                                        (link.AttachmentFk.TenantId == null || link.AttachmentFk.TenantId == AbpSession.TenantId))
+                                    .OrderByDescending(link => link.IsDefault).ThenBy(link => link.Id)
+                                    .Select(link => new { link.AttachmentFk.Attachment, link.AttachmentFk.TenantId })
+                                    .FirstOrDefault()
+                            })
                             .ToListAsync();
                         foreach (var color in colors)
                         {
-                            if (!colorLookupByCode.ContainsKey(color.Code))
-                                colorLookupByCode.Add(color.Code, color.Name);
+                            colorLookupByCode.TryAdd(color.Code.Trim(),
+                                (color.Name, color.Hex, color.Image?.Attachment, color.Image?.TenantId));
                         }
                     }
                 }
@@ -7698,9 +7611,7 @@ namespace onetouch.AppItems
             var importParentCount = result.Count(z => string.IsNullOrEmpty(z.ParentCode));
             var itemObjectId = await _helper.SystemTables.GetObjectItemId();
             var tenantId = AbpSession.TenantId == null ? -1 : AbpSession.TenantId;
-            var path = _appConfiguration[$"Attachment:PathTemp"] + @"\" + tenantId + @"\";
-            var attachmentTenantPath = _appConfiguration[$"Attachment:Path"] + @"\" + tenantId.ToString();
-            var attachmentTenantDirectoryEnsured = false;
+            var attachmentTenantPath = Path.Combine(_appConfiguration["Attachment:Path"], tenantId.ToString());
             string imagesUrl = _appConfiguration[$"Attachment:Path"].Replace(_appConfiguration[$"Attachment:Omitt"], "") + @"/" + tenantId + @"/";
             var itemStatusId = await _helper.SystemTables.GetEntityObjectStatusItemActive();
             List<AppItem> appItemList = new List<AppItem>();
@@ -7714,17 +7625,6 @@ namespace onetouch.AppItems
             List<string> sizeScaleNames = new List<string>();
             var createdSizeScalesByName = new Dictionary<string, AppSizeScaleForEditDto>(StringComparer.OrdinalIgnoreCase);
             var createdSizeRatiosByName = new Dictionary<string, AppSizeScaleForEditDto>(StringComparer.OrdinalIgnoreCase);
-
-            void EnsureAttachmentTenantDirectory()
-            {
-                if (attachmentTenantDirectoryEnsured)
-                    return;
-
-                if (!System.IO.Directory.Exists(attachmentTenantPath))
-                    System.IO.Directory.CreateDirectory(attachmentTenantPath);
-
-                attachmentTenantDirectoryEnsured = true;
-            }
 
             const int importSaveBatchSize = 100;
             var pendingLeanImportItems = 0;
@@ -8256,58 +8156,13 @@ namespace onetouch.AppItems
                 if (excelDto.Id == 0)
                     appItem.EntityFk.EntityAttachments = new List<AppEntityAttachment>();
 
-                if (!string.IsNullOrEmpty(excelDto.ImageType) && excelDto.Images != null && excelDto.Images.Count > 0)
+                if (excelDto.Images?.Count > 0 && (excelDto.Id == 0 ||
+                    excelResultsDTO.RepreateHandler != ExcelRecordRepeateHandler.IgnoreDuplicatedRecords))
                 {
-                    attachmentsCategoriesByCode.TryGetValue(excelDto.ImageType, out var attachCategory);
-                    var defaultImage = excelDto.Images.Where(x => x.ImageFileName.ToLower().Contains("_default") || x.IsDefault).FirstOrDefault();
-
-                    if (appItem.EntityFk.EntityAttachments.Count > 0)
-                    {
-                        var defaultExists = excelDto.Images.Select(w => w.IsDefault).ToList();
-                        if (defaultExists != null && defaultExists.Count > 0)
-                        {
-                            foreach (var img in appItem.EntityFk.EntityAttachments)
-                            { img.IsDefault = false; }
-                        }
-                    }
-                    foreach (var img in excelDto.Images)
-                    {
-                        if (img.ImageFileName == "noimage_item.jpg")
-                        {
-                            img.ImageGuid = Guid.NewGuid().ToString();
-                            EnsureAttachmentTenantDirectory();
-
-                            try
-                            {
-                                System.IO.File.Copy(System.IO.Directory.GetCurrentDirectory() + @"\Assets\noimage_item.jpg", attachmentTenantPath + @"\" + img.ImageGuid + ".jpg", true);
-                            }
-                            catch { }
-                        }
-                        else
-                        {
-                            EnsureAttachmentTenantDirectory();
-
-                            try
-                            {
-                                System.IO.File.Copy(path + @"\" + img.ImageGuid + "." + img.ImageFileName.Split('.')[1], attachmentTenantPath + @"\" + img.ImageGuid + "." + img.ImageFileName.Split('.')[1], true);
-                            }
-                            catch { }
-                        }
-                        AppEntityAttachment appEntityAttachment = new AppEntityAttachment();
-                        appEntityAttachment.AttachmentFk = new Attachments.AppAttachment { Name = img.ImageFileName, Attachment = img.ImageGuid + "." + img.ImageFileName.Split('.')[1], TenantId = AbpSession.TenantId };
-                        appEntityAttachment.AttachmentCategoryId = attachCategory.Id;
-                        appEntityAttachment.Attributes = img.Attributes;
-                        appEntityAttachment.AttachmentCategoryCode = attachCategory.Code;
-                        appEntityAttachment.EntityCode = excelDto.Code;
-                        if (img.ImageFileName.ToLower().Contains("_default") || img.IsDefault)
-                        {
-                            appEntityAttachment.IsDefault = true;
-
-                        }
-                        appItem.EntityFk.EntityAttachments.Add(appEntityAttachment);
-                    }
-                    if (defaultImage == null)
-                        appItem.EntityFk.EntityAttachments[0].IsDefault = true;
+                    var category = string.IsNullOrWhiteSpace(excelDto.ImageType) ? "Image" : excelDto.ImageType;
+                    if (!attachmentsCategoriesByCode.TryGetValue(category, out var attachCategory))
+                        throw new UserFriendlyException($"Unknown image category: {category}");
+                    SaveImportedImages(appItem.EntityFk, excelDto.Images, attachCategory.Id, attachCategory.Code);
                 }
                 if (excelDto.Id == 0)
                     appItem.CreatorUserId = AbpSession.UserId;
@@ -9018,7 +8873,8 @@ namespace onetouch.AppItems
                             var colorLookupName = "";
                             if (item.ExtraAttributes[etx].AttributeId == 101 && !string.IsNullOrEmpty(item.ExtraAttributesValues[etx].Code)) //Color
                             {
-                                colorLookupByCode.TryGetValue(item.ExtraAttributesValues[etx].Code, out colorLookupName);
+                                if (colorLookupByCode.TryGetValue(item.ExtraAttributesValues[etx].Code.Trim(), out var lookup))
+                                    colorLookupName = lookup.Name;
                             }
 
                             AppEntityExtraData extra = new AppEntityExtraData
@@ -9046,7 +8902,8 @@ namespace onetouch.AppItems
                                 {
                                     childEntityExtraData.Add(extra);
                                 }
-                                else
+                                else if ((extra.AttributeId != 201 && extra.AttributeId != 202) ||
+                                    !string.IsNullOrWhiteSpace(extra.AttributeValue) || string.IsNullOrWhiteSpace(ext.AttributeValue))
                                 {
                                     ext.AttributeCode = item.ExtraAttributesValues[etx].Code;
                                     ext.AttributeValue = item.ExtraAttributesValues[etx].Value;
@@ -9060,49 +8917,18 @@ namespace onetouch.AppItems
                             if (etx == 0)
                                 firstAttributteValues.Add(item.ExtraAttributesValues[etx].Value);
                             if (string.IsNullOrEmpty(item.ImageType)) { item.ImageType = "Image"; }
-                            if (etx == 0 && !string.IsNullOrEmpty(item.ImageType) && item.Images != null && item.Images.Count > 0)
+                            if (etx == 0)
                             {
-                                attachmentsCategoriesByCode.TryGetValue(item.ImageType, out var attachCategory);
-                                var defaultImage = item.Images.Where(x => x.ImageFileName.ToLower().Contains("_default") && x.ImageGuid != null).FirstOrDefault();
-
-                                foreach (var img in item.Images)
+                                if (item.Images?.Count > 0 && (item.Id == 0 ||
+                                    excelResultsDTO.RepreateHandler != ExcelRecordRepeateHandler.IgnoreDuplicatedRecords))
                                 {
-                                    if (img.ImageGuid == null) continue;
-
-
-                                    AppEntityAttachment appEntityAttachment = new AppEntityAttachment();
-                                    appEntityAttachment.AttachmentFk = new Attachments.AppAttachment { Name = img.ImageFileName, Attachment = img.ImageGuid + "." + img.ImageFileName.Split('.')[1], TenantId = AbpSession.TenantId };
-                                    appEntityAttachment.AttachmentCategoryId = attachCategory.Id;
-                                    appEntityAttachment.AttachmentCategoryCode = attachCategory.Code;
-                                    appEntityAttachment.Attributes = item.ExtraAttributes[0].AttributeId.ToString() + "=" + appChildItem.EntityFk.EntityExtraData[0].AttributeCode;
-                                    appEntityAttachment.EntityCode = excelDto.Code;
-
-                                    EnsureAttachmentTenantDirectory();
-
-                                    try
-                                    {
-                                        System.IO.File.Copy(path + @"\" + img.ImageGuid + "." + img.ImageFileName.Split('.')[1], attachmentTenantPath + @"\" + img.ImageGuid + "." + img.ImageFileName.Split('.')[1], true);
-                                    }
-                                    catch { }
-
-
-                                    if (img.ImageFileName.ToLower().Contains("_default") || img.IsDefault)
-                                    {
-                                        appEntityAttachment.IsDefault = true;
-                                        firstAttributteImageDefaults.Add(imagesUrl + img.ImageGuid + "." + img.ImageFileName.Split('.')[1]);
-                                    }
-
-                                    appChildItem.EntityFk.EntityAttachments.Add(appEntityAttachment);
+                                    if (!attachmentsCategoriesByCode.TryGetValue(item.ImageType, out var attachCategory))
+                                        throw new UserFriendlyException($"Unknown image category: {item.ImageType}");
+                                    SaveImportedImages(appChildItem.EntityFk, item.Images, attachCategory.Id, attachCategory.Code,
+                                        item.ExtraAttributes[0].AttributeId + "=" + extra.AttributeCode);
                                 }
-                                if (defaultImage == null && appChildItem.EntityFk.EntityAttachments.Count > 0)
-                                {
-                                    appChildItem.EntityFk.EntityAttachments[0].IsDefault = true;
-                                    firstAttributteImageDefaults.Add(string.IsNullOrEmpty(appChildItem.EntityFk.EntityAttachments[0].AttachmentFk.Attachment) ? "" : imagesUrl + appChildItem.EntityFk.EntityAttachments[0].AttachmentFk.Attachment);
-                                }
-                            }
-                            if (etx == 0 && !string.IsNullOrEmpty(item.ImageType) && (item.Images == null || item.Images.Count == 0))
-                            {
-                                firstAttributteImageDefaults.Add("");
+                                var primary = appChildItem.EntityFk.EntityAttachments?.FirstOrDefault(a => a.IsDefault);
+                                firstAttributteImageDefaults.Add(primary?.AttachmentFk == null ? "" : imagesUrl + primary.AttachmentFk.Attachment);
                             }
                             if (!firstItem)
                             {
@@ -9118,6 +8944,34 @@ namespace onetouch.AppItems
                                 Id = item.ExtraAttributes[etx].AttributeId,
                                 Value = item.ExtraAttributesValues[etx].Value
                             });
+                        }
+                    }
+                    var variationData = appChildItem.EntityFk.EntityExtraData;
+                    var importedColorCode = variationData?.FirstOrDefault(data => data.AttributeId == 101)?.AttributeCode;
+                    if (!string.IsNullOrWhiteSpace(importedColorCode) &&
+                        colorLookupByCode.TryGetValue(importedColorCode.Trim(), out var swatch))
+                    {
+                        // An image takes precedence in the viewer. Do not mask an explicit solid color.
+                        var hex = variationData.FirstOrDefault(data => data.AttributeId == 201);
+                        var image = variationData.FirstOrDefault(data => data.AttributeId == 202);
+                        if (string.IsNullOrWhiteSpace(hex?.AttributeValue) && string.IsNullOrWhiteSpace(image?.AttributeValue))
+                        {
+                            if (!string.IsNullOrWhiteSpace(swatch.Hex))
+                                SetImportedSwatch(appChildItem.EntityFk, hex, 201, "COLOR-HEX", swatch.Hex);
+
+                            var fileName = swatch.Image;
+                            if (!string.IsNullOrWhiteSpace(fileName) && Path.GetFileName(fileName) == fileName)
+                            {
+                                if (!swatchFiles.TryGetValue(fileName, out var available))
+                                {
+                                    if (swatch.ImageTenantId != AbpSession.TenantId)
+                                        MoveFile(fileName, swatch.ImageTenantId, AbpSession.TenantId);
+                                    available = System.IO.File.Exists(Path.Combine(attachmentTenantPath, fileName));
+                                    swatchFiles[fileName] = available;
+                                }
+                                if (available)
+                                    SetImportedSwatch(appChildItem.EntityFk, image, 202, "COLOR-IMAGE", fileName);
+                            }
                         }
                     }
                     if (appChildItem.Id == 0)
@@ -9205,6 +9059,7 @@ namespace onetouch.AppItems
             }
 
             await FlushLeanImportBatch();
+            await SaveLinkedImportImages(excelResultsDTO.ExcelRecords);
 
             foreach (var importedParent in importedParentsWithVariations.Where(x => x.Id != 0))
             {
@@ -9230,6 +9085,23 @@ namespace onetouch.AppItems
 
 
         ////Mariam[End]
+        private static void SetImportedSwatch(AppEntity entity, AppEntityExtraData attribute, long id, string name, string value)
+        {
+            if (attribute == null)
+            {
+                attribute = new AppEntityExtraData
+                {
+                    EntityCode = entity.Code,
+                    AttributeId = id,
+                    EntityObjectTypeCode = name,
+                    EntityObjectTypeName = name
+                };
+                entity.EntityExtraData.Add(attribute);
+            }
+            attribute.AttributeValue = value;
+            attribute.AttributeValueId = null;
+        }
+
         public async Task<string> GenerateProductCode(int productId, bool lUpdateSeq, long? tenantId)
         {
             using (UnitOfWorkManager.Current.DisableFilter(AbpDataFilters.MustHaveTenant, AbpDataFilters.MayHaveTenant))

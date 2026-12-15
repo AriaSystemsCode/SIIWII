@@ -250,7 +250,7 @@ export class MainImportComponent
                 if (file.type.includes("image") && this.hasImages) {
                     totalImageFiles++;
                     if (this.isSupportedImportImage(file.name)) {
-                        this.imagesName.push(file.name.toUpperCase());
+                        this.imagesName.push(this.importType === ImportTypes.Items ? file.name : file.name.toUpperCase());
                         var imgFile = new ImageFile();
                         imgFile.file = file;
                         this.imagesList.push(imgFile);
@@ -774,6 +774,8 @@ export class MainImportComponent
 
             case ImportStepsEnum.successfullyImportModalStep:
                 this.passedImages = [];
+                this.finalUploadedImages = [];
+                this.guids = [];
                 this.uploadingResult.repreateHandler = this.repreateHandler;
                 this.uploadingResult.updateColorsToLookUp = this.updateLookups;
 
@@ -854,16 +856,26 @@ export class MainImportComponent
 
                 this.imagesUploader.onSuccessItem = (item, response, status) => {
                     const ajaxResponse = <IAjaxResponse>JSON.parse(response);
+                    if (!ajaxResponse?.success) {
+                        this.notify.error(this.l("UploadFailed"));
+                        return;
+                    }
 
                     this.progress = 100;
 
-                    var ret = this.serviceUtilitesProxy.setImagesGuids(this.uploadingResult, this.finalUploadedImages);
-                    this.uploadingResult = ret;
+                    if (this.importType === ImportTypes.Items && this.uploadingResult?.resultKey) {
+                        // Send the entire upload list, even when validation rows are still paged on the server.
+                        this.uploadingResult.uploadedImages = this.finalUploadedImages.map(img => ({
+                            imageFileName: img.file.name, imageGuid: img.Guid
+                        }));
+                    } else {
+                        this.uploadingResult = this.serviceUtilitesProxy.setImagesGuids(this.uploadingResult, this.finalUploadedImages);
+                    }
                     if (Array.isArray(this.uploadingResult.excelRecords)) {
                         this.uploadingResult.excelRecords = this.uploadingResult.excelRecords.map((item: any) => {
                             if (item?.image) {
                                 const match = this.finalUploadedImages.find(img =>
-                                    img.code.toLowerCase() === item.image.toLowerCase()
+                                    img.code?.toLowerCase() === item.image.toLowerCase()
                                 );
 
                                 if (match) {
