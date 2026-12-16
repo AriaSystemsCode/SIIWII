@@ -2775,7 +2775,7 @@ namespace onetouch.AppEntities
             var attPhotoId = await _helper.SystemTables.GetAttachmentCategoryId("LOGO");
             var contactEntityExtraData = _appEntityExtraDataRepository.GetAll()
                 .Include(z=>z.EntityFk)
-                .FirstOrDefault(x => x.AttributeId == 715 && x.AttributeValue == userId.ToString());
+                .FirstOrDefault(x =>x.EntityFk.TenantId==null &&  x.AttributeId == 715 && x.AttributeValue == userId.ToString());
             if (contactEntityExtraData != null)
             {
                 personalAccSSIN = contactEntityExtraData.EntityFk.SSIN;
@@ -2788,6 +2788,7 @@ namespace onetouch.AppEntities
                     .Where(z => z.SSIN == personalAccSSIN).FirstOrDefaultAsync();
                 if (contact != null)
                 {
+                    userInformationDto.AccountId = contact.Id;
                     if (contact.EntityAttachments.Count > 0 && contact.EntityAttachments.FirstOrDefault(x => x.AttachmentCategoryId == attPhotoId) != null)
                         userInformationDto.UserImage = string.IsNullOrEmpty(contact.EntityAttachments.FirstOrDefault(x => x.AttachmentCategoryId == attPhotoId).AttachmentFk.Attachment) ?
                                                  ""
@@ -2802,6 +2803,8 @@ namespace onetouch.AppEntities
 
                     }
                     userInformationDto.AccountName = buisnessAccount!=null?buisnessAccount.Name:"";// contact.AccountFk== null?"":contact.AccountFk.Name;
+                    if (userInformationDto.AccountId==0 || userInformationDto.AccountId==null)
+                    userInformationDto.AccountId= buisnessAccount != null ? buisnessAccount.Id : 0;// contact.AccountFk== null?"":contact.AccountFk.Name;
                     userInformationDto.UserName = contact.Name;
                 }
                 return userInformationDto;
@@ -2903,7 +2906,7 @@ namespace onetouch.AppEntities
                     if (userInfo == null)
                     {
                         userInfo = new UserInformationDto();
-                        userInfo.AccountId = 0;
+                        //userInfo.AccountId = 0;
                         var systemUser = UserManager.Users.FirstOrDefault(x => x.Id == user.UserId);
                         if (systemUser != null && systemUser.Id > 0)
                         {
@@ -2919,15 +2922,16 @@ namespace onetouch.AppEntities
                     }
                     userInfo.Id = user.UserId;
 
-                    var contactEntityExtraData = _appEntityExtraDataRepository.GetAll().Include(r => r.EntityFk).FirstOrDefault(x => x.AttributeId == 715 && x.AttributeValue == user.UserId.ToString());
-                    if (contactEntityExtraData != null)
-                    {
-                        var contact = _appContactRepository.GetAll().FirstOrDefault(x => x.EntityId == contactEntityExtraData.EntityId);
-                        if (contact != null)
-                        {
-                            userInfo.AccountId = contact.Id;
-                        }
-                    }
+                    //var contactEntityExtraData = _appEntityExtraDataRepository.GetAll().Include(r => r.EntityFk).FirstOrDefault(x => x.AttributeId == 715 && x.AttributeValue == user.UserId.ToString());
+                    //if (contactEntityExtraData != null)
+                    //{
+                    //    var contact = _appContactRepository.GetAll().FirstOrDefault(x => x.EntityId == contactEntityExtraData.EntityId);
+                    //    if (contact != null)
+                    //    {
+                    //        userInfo.AccountId = contact.Id;
+                    //    }
+                    //}
+                    
 
                     usersList.Add(userInfo);
                 }
