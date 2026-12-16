@@ -44,6 +44,7 @@ using Abp.EntityFrameworkCore.Uow;
 using onetouch.EntityFrameworkCore;
 using System.Linq.Expressions;
 using onetouch.AppSiiwiiTransaction.Dtos;
+[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("onetouch.Tests")]
 namespace onetouch.AppMarketplaceItems
 {
     public partial class AppMarketplaceItemsAppService : onetouchAppServiceBase, IAppMarketplaceItemsAppService
@@ -317,7 +318,10 @@ namespace onetouch.AppMarketplaceItems
                     input.ArrtibuteFilters = new List<ArrtibuteFilter>();
                 var attrs = input.ArrtibuteFilters.Select(r => r.ArrtibuteValueId).ToList();
                 #endregion
-                var filteredAppItems = _appMarketplaceItem.GetAll().AsNoTracking().Include(a => a.ItemPricesFkList.Where(a => a.Code == "MSRP"))
+                var filteredAppItems = _appMarketplaceItem.GetAll().AsNoTracking()
+                    .VisibleInMarketplace(input.SharingLevel, input.OnlyAvialbleStock, AbpSession.UserId,
+                        input.AccountSSIN == null ? AbpSession.TenantId : null, userId)
+                    .Include(a => a.ItemPricesFkList.Where(a => a.Code == "MSRP"))
                     //  .Join(_sycCurrencyExchangeRateRepository.GetAll(), price => price.CurrencyCode, exch => exch.CurrencyCode, (_price, _exch) => new
                     //   { currExchObj = _exch, priceObj = _price }))
 
@@ -369,7 +373,6 @@ namespace onetouch.AppMarketplaceItems
                 )
                 .WhereIf(input.AppItemListId != null && input.AppItemListId > 0, e => AppItemListDetails.Contains(e.Id))
                 .WhereIf(input.SelectorOnly == true && SelectedItems != null && SelectedItems.Count() > 0, e => SelectedItems.Contains(e.Id))
-                .WhereIf(input.OnlyAvialbleStock , z=> z.StockAvailability > 0)
                 //.WhereIf(input.VisibilityStatus > 0, e => e.PublishedListingItemFkList.Where(r => r.SharingLevel == input.VisibilityStatus).Count() > 0)
                 //.WhereIf(!string.IsNullOrEmpty(input.SharingLevel) , 
                 //e => (e.PublishedListingItemFkList != null && e.PublishedListingItemFkList.Count > 0 && input.PublishStatus == 1) || ((e.PublishedListingItemFkList == null || (e.PublishedListingItemFkList != null && e.PublishedListingItemFkList.Count == 0)) && input.PublishStatus == 2))
@@ -384,13 +387,7 @@ namespace onetouch.AppMarketplaceItems
                 // .WhereIf(input.ClassificationFilters != null && input.ClassificationFilters.Count() > 0, e => e.EntityFk.EntityClassifications.Where(r => input.ClassificationFilters.Contains(r.EntityObjectClassificationId)).Count() > 0)
                 .WhereIf(!string.IsNullOrWhiteSpace(input.Filter),
                 e => false || e.Name.Contains(input.Filter) || e.Code.Contains(input.Filter) || e.ManufacturerCode.Contains(input.Filter) || e.Description.Contains(input.Filter) ||
-                e.EntityExtraData.Where(a => a.AttributeValue.Contains(input.Filter)).Count() > 0 || e.ParentFkList.Where(z=>z.Code.Contains(input.Filter)).Count()>0)
-                .Where(x => x.ParentId == null &&
-                ((input.SharingLevel == SharingLevels.Public && x.SharingLevel == 1) ||
-                 (input.SharingLevel == SharingLevels.SharedWithMe && x.SharingLevel == 2 && x.ItemSharingFkList.Count(c => c.SharedUserId == AbpSession.UserId) > 0) ||
-                (input.SharingLevel == SharingLevels.PublicAndSharedWithMe && (x.SharingLevel == 1 ||
-                (x.SharingLevel == 2 && x.ItemSharingFkList.Count(c => c.SharedUserId == AbpSession.UserId) > 0))) ||
-                (userId != null && x.ItemSharingFkList.Count(c => c.SharedUserId == userId) > 0) || (input.AccountSSIN == null ? x.TenantOwner == AbpSession.TenantId : false)));
+                e.EntityExtraData.Where(a => a.AttributeValue.Contains(input.Filter)).Count() > 0 || e.ParentFkList.Where(z=>z.Code.Contains(input.Filter)).Count()>0);
 
                 //I50[Start]
                // filteredAppItems = filteredAppItems.Where(filterCondition);
