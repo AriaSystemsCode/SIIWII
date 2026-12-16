@@ -14,6 +14,7 @@ namespace onetouch.AppMarketplaceItems
     public interface IAppMarketplaceItemsAppService : IApplicationService
     {
         Task<PagedResultDto<GetAppMarketItemForViewDto>> GetAll(GetAllAppMarketItemsInput input);
+        Task<List<long>> GetMatchingDepartmentProductIds(GetAllAppMarketItemsInput input);
         Task<bool> CheckCurrencyExchangeRate(CurrencyInfoDto inpurCurrencyCode);
         //I49[Start]
         Task<GetAppMarketplaceItemDetailForViewDto> GetMarketplaceAppItemForView(GetAppMarketplaceItemWithPagedAttributesForViewInput input);

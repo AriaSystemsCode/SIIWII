@@ -197,7 +197,22 @@ namespace onetouch.AppMarketplaceItems
         }
         //Iteration#49,1 MMT 09/28/2025 Allow unauthenticated user to view the product marketplace browse page[Start]
         [AbpAllowAnonymous]
-       public async Task<PagedResultDto<GetAppMarketItemForViewDto>> GetAll(GetAllAppMarketItemsInput input)
+       public Task<PagedResultDto<GetAppMarketItemForViewDto>> GetAll(GetAllAppMarketItemsInput input)
+       {
+           return GetAllCore(input, null);
+       }
+
+        [Microsoft.AspNetCore.Mvc.NonAction]
+        public async Task<List<long>> GetMatchingDepartmentProductIds(GetAllAppMarketItemsInput input)
+        {
+            var ids = new List<long>();
+            // Department counts describe every department under the other active filters.
+            input.departmentFilters = Array.Empty<long>();
+            await GetAllCore(input, result => ids = result);
+            return ids;
+        }
+
+        private async Task<PagedResultDto<GetAppMarketItemForViewDto>> GetAllCore(GetAllAppMarketItemsInput input, Action<List<long>> collectIds)
        {
 
             var stopwatch = new System.Diagnostics.Stopwatch();
@@ -456,6 +471,11 @@ namespace onetouch.AppMarketplaceItems
                              });
 
                 var hasPriceFilter = input.MinimumPrice != null || input.MaximumPrice != null;
+                if (collectIds != null && !hasPriceFilter)
+                {
+                    collectIds(await rawAppItemsQuery.Select(x => x.Item.Id).Distinct().ToListAsync());
+                    return new PagedResultDto<GetAppMarketItemForViewDto>(0, new List<GetAppMarketItemForViewDto>());
+                }
                 var totalCount = hasPriceFilter ? 0 : await rawAppItemsQuery.CountAsync();
                 var rawAppItems = hasPriceFilter
                     ? await rawAppItemsQuery.ToListAsync()
@@ -498,6 +518,11 @@ namespace onetouch.AppMarketplaceItems
                     .OrderBy(input.Sorting ?? "AppItem.id asc");
                 if (hasPriceFilter)
                     totalCount = orderedItemsFilter.Count();
+                if (collectIds != null)
+                {
+                    collectIds(orderedItemsFilter.Select(x => x.AppItem.Id).Distinct().ToList());
+                    return new PagedResultDto<GetAppMarketItemForViewDto>(0, new List<GetAppMarketItemForViewDto>());
+                }
                 var appItemsList = hasPriceFilter ? orderedItemsFilter.PageBy(input).ToList() : orderedItemsFilter.ToList();
                 //I48[Start]
                 

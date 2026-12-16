@@ -48,7 +48,9 @@ export class ProductFiltersComponent extends AppComponentBase implements OnInit,
   @Input() isSellerIdExists: boolean = false;
   @Input() marketplaceSharingLevel?: number;
   @Input() marketplaceOnlyAvailableStock?: boolean;
+  @Input() marketplaceProductFilters?: string;
   private departmentRequest = 0;
+  private departmentRefreshTimer: ReturnType<typeof setTimeout>;
   @Input() selectedBrands: (number | string)[] = []; 
   @Input() selectedDepartmentId?: number;
 
@@ -124,10 +126,12 @@ export class ProductFiltersComponent extends AppComponentBase implements OnInit,
       this.selctedBradns = Array.isArray(curr) ? [...curr] : [];
     }
   
-    const filtersChanged = [changes['marketplaceSharingLevel'], changes['marketplaceOnlyAvailableStock']]
+    const filtersChanged = [changes['marketplaceSharingLevel'], changes['marketplaceOnlyAvailableStock'], changes['marketplaceProductFilters']]
       .some(change => change && !change.firstChange);
     if (filtersChanged) {
-      this.getParentDepartments();
+      ++this.departmentRequest;
+      clearTimeout(this.departmentRefreshTimer);
+      this.departmentRefreshTimer = setTimeout(() => this.getParentDepartments(), 300);
     } else if (changes['selectedDepartmentId'] && this.selectedDepartmentId) {
       if (this.files?.length) {
         this.expandAndSelectFullPath(this.selectedDepartmentId);
@@ -346,7 +350,7 @@ export class ProductFiltersComponent extends AppComponentBase implements OnInit,
       undefined, undefined, undefined, undefined, undefined, undefined, undefined,
       parent?.data?.sycEntityObjectCategory?.id, true, undefined, undefined, true,
       undefined, 'name', 0, parent ? this.getNodeChildrenPageSize(parent) : this.departmentsPageSize,
-      this.marketplaceSharingLevel, this.marketplaceOnlyAvailableStock
+      this.marketplaceSharingLevel, this.marketplaceOnlyAvailableStock, undefined, this.marketplaceProductFilters
     );
   }
 
@@ -750,5 +754,7 @@ export class ProductFiltersComponent extends AppComponentBase implements OnInit,
   }
   ngOnDestroy(): void {
     clearTimeout(this.timeOut);
+    clearTimeout(this.departmentRefreshTimer);
+    ++this.departmentRequest;
   }
 }

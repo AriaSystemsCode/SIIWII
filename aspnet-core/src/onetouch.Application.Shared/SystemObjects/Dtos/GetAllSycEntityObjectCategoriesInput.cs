@@ -37,5 +37,6 @@ namespace onetouch.SystemObjects.Dtos
         public bool? OnlyAvialbleStock { get; set; }
 
         public string CurrencyCode { get; set; }
+        public string MarketplaceProductFilters { get; set; }
     }
 }
