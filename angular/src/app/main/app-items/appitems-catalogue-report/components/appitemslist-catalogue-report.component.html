@@ -1,181 +1,555 @@
 <div
     [@routerTransition]
     class="pr-lg-4 linesheet-report-root"
-    [ngClass]="{ 'is-modal-view': isModal, 'not-modal-view': !isModal }"
+    [ngClass]="{
+        'is-modal-view': isModal,
+        'not-modal-view': !isModal,
+        'web-to-print-view':
+            currentStep ===
+            printCatalogueStepsEnum.WebToPrintDesigner
+    }"
 >
     <div>
-        <div class="kt-subheader kt-grid__item linesheet-subheader" *ngIf="!isModal">
+
+        <!-- Breadcrumb -->
+
+        <div
+            class="kt-subheader kt-grid__item linesheet-subheader"
+            *ngIf="!isModal">
+
             <div [class]="containerClass">
+
                 <div class="kt-subheader__main">
-                 
+
                     <span class="kt-subheader__desc">
+
                         {{ "Linesheet" | localize }}
+
                     </span>
-                    <span class="mr-1" *ngIf="title"> > </span>
-                    <span class="kt-subheader__desc" *ngIf="title">
-                        <a class="text-capitalize text-black-50" (click)="redirectToAppItemList()">
+
+                    <span class="mr-1" *ngIf="title">
+                        >
+                    </span>
+
+                    <span
+                        class="kt-subheader__desc"
+                        *ngIf="title">
+
+                        <a
+                            class="text-capitalize text-black-50"
+                            (click)="redirectToAppItemList()">
+
                             {{ title | localize }}
+
                         </a>
+
                     </span>
+
                     <span class="mr-1"> > </span>
-                    <span class="kt-subheader__desc"> {{"Print" | localize }} </span>
+
+                    <span class="kt-subheader__desc">
+
+                        {{ "Print" | localize }}
+
+                    </span>
+
                 </div>
+
             </div>
+
         </div>
 
-        <div [class]="containerClass + ' kt-grid__item kt-grid__item--fluid'"  [ngClass]="{'addMrLg mt-md-0 mt-5 pt-lg-5 pt-0 pl-lg-5 pl-md-0':isArabic}">
-            <div class="kt-portlet kt-portlet--mobile h-100 radius-12" [ngClass]="{ 'isModal': isModal }">
-                <div class="kt-portlet__body d-flex flex-column h-100 "
-                    [ngClass]="{ 'h-100' : currentStep != printCatalogueStepsEnum.ReportViewer,'pt-0 pb-0':isModal }">
+        <!-- Main container -->
+
+        <div
+            [class]="
+                containerClass +
+                ' kt-grid__item kt-grid__item--fluid'
+            "
+            [ngClass]="{
+                'addMrLg mt-md-0 mt-5 pt-lg-5 pt-0 pl-lg-5 pl-md-0':
+                    isArabic
+            }">
+
+            <div
+                class="kt-portlet kt-portlet--mobile h-100 radius-12"
+                [ngClass]="{
+                    'isModal': isModal
+                }">
+
+                <div
+                    class="kt-portlet__body d-flex flex-column h-100"
+                    [ngClass]="{
+                        'h-100':
+                            currentStep !==
+                            printCatalogueStepsEnum.ReportViewer,
+                        'pt-0 pb-0': isModal
+                    }">
+
+                    <!-- Wizard header -->
 
                     <div class="row">
-                        <div class="addBrdr w-100 d-flex justify-content-between pb-2">
-                            <div class=" linshW">
-                                <h3>{{"Linesheet" | localize }}</h3>
-                            </div>
-                      
-                                <button type="button"  type="button" class="closBtn"
-                                    [title]="'Close' | localize" (click)="askToConfirmCancel()"
-                                  >
-                                    <span>&times;</span>
-                                </button>
-                         
-                        </div>
-                        <div class="col-12 d-flex align-items-center mt-3">
-                            <div  *ngFor="let step of steps; last as last; let i = index" [ngClass]="{
-                                        'current-step':
-                                            currentStep ==
-                                            step.printCatalogueStepsEnum,
-                                        'done-step':
-                                            (currentStep >
-                                            step.printCatalogueStepsEnum  && 
-                                             i != 4 ) || (currentStep >4 && 
-                                             i==4 )
-                                          
-                                    }">
 
-                                <p class="stpTitle ml-md-5 ml-2 stp-title-nowrap"
-                                    [ngClass]="currentStep >= step.printCatalogueStepsEnum ? 'currStp':'defStp'">
-                                   {{ step.title | localize }}</p>
-                                <div class="d-flex align-items-center">
+                        <div
+                            class="addBrdr w-100 d-flex
+                                   justify-content-between pb-2">
+
+                            <div class="linshW">
+
+                                <h3>
+
+                                    {{ "Linesheet" | localize }}
+
+                                </h3>
+
+                            </div>
+
+                            <button
+                                type="button"
+                                class="closBtn"
+                                [title]="'Close' | localize"
+                                (click)="askToConfirmCancel()">
+
+                                <span>&times;</span>
+
+                            </button>
+
+                        </div>
+
+                        <!-- Dynamic wizard steps -->
+
+                        <div
+                            class="col-12 d-flex
+                                   align-items-center mt-3">
+
+                            <div
+                                *ngFor="
+                                    let step of steps;
+                                    last as last;
+                                    let i = index
+                                "
+                                [ngClass]="{
+                                    'current-step':
+                                        currentStepIndex === i,
+
+                                    'done-step':
+                                        currentStepIndex > i ||
+                                        (
+                                            last &&
+                                            currentStepIndex === i
+                                        )
+                                }">
+
+                                <!-- Step title -->
+
+                                <p
+                                    class="stpTitle ml-md-5 ml-2
+                                           stp-title-nowrap"
+                                    [ngClass]="
+                                        currentStepIndex >= i
+                                            ? 'currStp'
+                                            : 'defStp'
+                                    ">
+
+                                    {{ step.title | localize }}
+
+                                </p>
+
+                                <div
+                                    class="d-flex align-items-center">
+
+                                    <!-- Step circle -->
 
                                     <span
-                                        class="fake-circle  d-flex align-items-center justify-content-center position-relative"
-                                        [ngClass]="{   'mt-lg-4 mt-4' : i ==4}">
+                                        class="fake-circle d-flex
+                                               align-items-center
+                                               justify-content-center
+                                               position-relative"
+                                        [ngClass]="{
+                                            'mt-lg-4 mt-4': last
+                                        }">
+
                                         <i
-                                            [ngClass]="currentStep == step.printCatalogueStepsEnum ? step.icon : (currentStep > step.printCatalogueStepsEnum ? 'step.icon' : '' )  "></i>
-                                        <p *ngIf="i != 4"
-                                            [ngClass]="currentStep >= step.printCatalogueStepsEnum ? 'currStp handlPos':'defStp defPos'" class="position-absolute text-white"
-                                          
-                            >{{ (i == 1 || i ==0) ? step.printCatalogueStepsEnum + 1 :
-                                            step.printCatalogueStepsEnum }}</p>
+                                            [ngClass]="
+                                                currentStepIndex === i
+                                                    ? step.icon
+                                                    : ''
+                                            ">
+                                        </i>
+
+                                        <!-- Step number -->
+
+                                        <p
+                                            *ngIf="!last"
+                                            class="position-absolute
+                                                   text-white"
+                                            [ngClass]="
+                                                currentStepIndex >= i
+                                                    ? 'currStp handlPos'
+                                                    : 'defStp defPos'
+                                            ">
+
+                                            {{ i + 1 }}
+
+                                        </p>
+
+                                        <!-- Completion icon -->
+
                                         <svg
-                                            *ngIf="i == 4"
-                                            class="svgW position-absolute step-complete-icon"
-                                            [ngClass]="isArabic ? 'step-complete-icon-rtl' : 'step-complete-icon-ltr'"
-                                            height="32" viewBox="0 0 32 32" fill="none"
+                                            *ngIf="last"
+                                            class="svgW position-absolute
+                                                   step-complete-icon"
+                                            [ngClass]="
+                                                isArabic
+                                                    ? 'step-complete-icon-rtl'
+                                                    : 'step-complete-icon-ltr'
+                                            "
+                                            height="32"
+                                            viewBox="0 0 32 32"
+                                            fill="none"
                                             xmlns="http://www.w3.org/2000/svg">
-                                            <path d="M6 17.6L11.7143 24L26 8" stroke="white" stroke-width="3"
-                                                stroke-linecap="round" stroke-linejoin="round" />
+
+                                            <path
+                                                d="M6 17.6L11.7143 24L26 8"
+                                                stroke="white"
+                                                stroke-width="3"
+                                                stroke-linecap="round"
+                                                stroke-linejoin="round"
+                                            />
+
                                         </svg>
 
                                     </span>
-                                    <div *ngIf="currentStep == step.printCatalogueStepsEnum && i != 4">
-                                        <svg class="addW" height="12" viewBox="0 0 124 12" fill="none"
+
+                                    <!-- Current step progress -->
+
+                                    <div
+                                        *ngIf="
+                                            currentStepIndex === i &&
+                                            !last
+                                        ">
+
+                                        <svg
+                                            class="addW"
+                                            height="12"
+                                            viewBox="0 0 124 12"
+                                            fill="none"
                                             xmlns="http://www.w3.org/2000/svg">
-                                            <rect x="0.5" width="123" height="12" rx="4" fill="#4A0D4A" />
+
+                                            <rect
+                                                x="0.5"
+                                                width="123"
+                                                height="12"
+                                                rx="4"
+                                                fill="#4A0D4A"
+                                            />
+
                                         </svg>
 
-                                        <span class="" *ngIf="!last">
-                                            <svg class="addW" height="12" viewBox="0 0 233 12" fill="none"
+                                        <span>
+
+                                            <svg
+                                                class="addW"
+                                                height="12"
+                                                viewBox="0 0 233 12"
+                                                fill="none"
                                                 xmlns="http://www.w3.org/2000/svg">
-                                                <rect x="0.5" width="232" height="12" rx="4" fill="#EEEEEE" />
+
+                                                <rect
+                                                    x="0.5"
+                                                    width="232"
+                                                    height="12"
+                                                    rx="4"
+                                                    fill="#EEEEEE"
+                                                />
+
                                             </svg>
 
                                         </span>
+
                                     </div>
 
-                                    <div *ngIf="currentStep > step.printCatalogueStepsEnum && i != 4">
+                                    <!-- Completed step progress -->
 
-                                        <svg class="addFW" height="12" viewBox="0 0 232 12" fill="none"
+                                    <div
+                                        *ngIf="
+                                            currentStepIndex > i &&
+                                            !last
+                                        ">
+
+                                        <svg
+                                            class="addFW"
+                                            height="12"
+                                            viewBox="0 0 232 12"
+                                            fill="none"
                                             xmlns="http://www.w3.org/2000/svg">
-                                            <rect width="232" height="12" rx="4" fill="#4A0D4A" />
+
+                                            <rect
+                                                width="232"
+                                                height="12"
+                                                rx="4"
+                                                fill="#4A0D4A"
+                                            />
+
                                         </svg>
 
-
                                     </div>
 
-                                    <div *ngIf="currentStep < step.printCatalogueStepsEnum && i != 4">
+                                    <!-- Upcoming step progress -->
 
+                                    <div
+                                        *ngIf="
+                                            currentStepIndex < i &&
+                                            !last
+                                        ">
 
-                                        <span class="" *ngIf="!last">
-                                            <svg class="addFW" height="12" viewBox="0 0 233 12" fill="none"
+                                        <span>
+
+                                            <svg
+                                                class="addFW"
+                                                height="12"
+                                                viewBox="0 0 233 12"
+                                                fill="none"
                                                 xmlns="http://www.w3.org/2000/svg">
-                                                <rect x="0.5" width="232" height="12" rx="4" fill="#EEEEEE" />
+
+                                                <rect
+                                                    x="0.5"
+                                                    width="232"
+                                                    height="12"
+                                                    rx="4"
+                                                    fill="#EEEEEE"
+                                                />
+
                                             </svg>
 
                                         </span>
+
                                     </div>
+
                                 </div>
+
                             </div>
 
                         </div>
+
                     </div>
-                    <div class="d-flex flex-column flex-grow-1 pt-5 pb-1">
-                        <ng-container *ngIf="active">
-                            <div [ngClass]="{'d-block':currentStep == printCatalogueStepsEnum.DataSelection}"
-                                class="h-100 d-none">
-                                <app-catalogue-report-data-selection-step (continue)="dataSelectionDone()"
-                                    [printInfoParam]="printInfoParam" [getAllAppItemsInput]="getAllAppItemsInput"
-                                    [itemListId]="itemListId" [isMarketplaceList]="isMarketplaceList" class="h-75">
-                                </app-catalogue-report-data-selection-step>
-                            </div>
-                        </ng-container>
 
-                        <ng-container *ngIf="
-                                    currentStep ==
-                                    printCatalogueStepsEnum.ChooseTemplate
-                                " class="h-100">
-                            <app-catalogue-report-choose-template-step (continue)="chooseTemplateDone($event)"
-                                (previous)="templatePrevious()" [printInfoParam]="printInfoParam"
-                                [templates]="templates" class="h-100">
-                            </app-catalogue-report-choose-template-step>
-                        </ng-container>
+                    <!-- Wizard content -->
 
+                    <div
+                        class="d-flex flex-column
+                               flex-grow-1 pt-5 pb-1
+                               wizard-content">
 
-                        <ng-container *ngIf="
-                                    currentStep ==
-                                    printCatalogueStepsEnum.DetailInfo
-                                " class="h-100">
-                            <app-catalogue-detail-info-step (continue)="DetailInfoDone()"
-                                (previous)="DetailInfoPrevious()" (searchAccount)="searchAccounts($event)"
-                                [printInfoParam]="printInfoParam" [accounts]="accounts" class="h-75">
-                            </app-catalogue-detail-info-step>
-                        </ng-container>
-
+                        <!-- ========================== -->
+                        <!-- Step 1: Data Selection     -->
+                        <!-- ========================== -->
 
                         <ng-container *ngIf="active">
-                            <div [ngClass]="{'d-block':currentStep == printCatalogueStepsEnum.PrintInfo}"
-                                class="h-100 d-none">
-                                <app-catalogue-report-products-print-info (continue)="printInfoDone()"
-                                    (previous)="printInfoPrevious()" [printInfoParam]="printInfoParam" class="h-75">
-                                </app-catalogue-report-products-print-info>
+
+                            <div
+                                class="h-100 d-none"
+                                [ngClass]="{
+                                    'd-block':
+                                        currentStep ===
+                                        printCatalogueStepsEnum.DataSelection
+                                }">
+
+                            <app-catalogue-report-data-selection-step
+
+    [printInfoParam]="printInfoParam"
+
+    [getAllAppItemsInput]="getAllAppItemsInput"
+
+    [itemListId]="itemListId"
+
+    [isMarketplaceList]="isMarketplaceList"
+
+    (continue)="dataSelectionDone()"
+
+    (filterTypeChanged)="
+        onProductFilterTypeChanged($event)
+    "
+
+    (selectionInputChanged)="
+        onSelectionInputChanged($event)
+    "
+
+    class="h-75">
+
+</app-catalogue-report-data-selection-step>
+
                             </div>
+
                         </ng-container>
-                        <ng-container *ngIf="
-                                currentStep == printCatalogueStepsEnum.ReportViewer;
+
+                        <!-- ========================== -->
+                        <!-- Step 2: Choose Template    -->
+                        <!-- ========================== -->
+
+                        <ng-container
+                            *ngIf="
+                                currentStep ===
+                                printCatalogueStepsEnum.ChooseTemplate
                             ">
-                            <div [ngClass]="{'visibility-hidden' : printInfoParam.EmailLinesheet}">
-                                <report-viewer [reportUrl]="reportUrl" [invokeAction]="invokeAction"
-                                    (documentReady)="reportDocumentReadyHandler($event)">
-                                </report-viewer>
-                            </div>
-                        </ng-container>
-                    </div>
 
+                            <app-catalogue-report-choose-template-step
+
+                                [printInfoParam]="printInfoParam"
+
+                                [templates]="templates"
+
+                                (continue)="chooseTemplateDone($event)"
+
+                                (webToPrintSelected)="
+                                    chooseWebToPrintDone()
+                                "
+
+                                (previous)="templatePrevious()"
+
+                                class="h-100">
+
+                            </app-catalogue-report-choose-template-step>
+
+                        </ng-container>
+
+                        <!-- ========================== -->
+                        <!-- Step 3: Details Info       -->
+                        <!-- ========================== -->
+
+                     <ng-container
+    *ngIf="
+        !isWebToPrint &&
+        currentStep ===
+        printCatalogueStepsEnum.DetailInfo
+    ">
+
+    <app-catalogue-detail-info-step
+
+        [printInfoParam]="printInfoParam"
+
+        [accounts]="accounts"
+
+        (continue)="DetailInfoDone()"
+
+        (previous)="DetailInfoPrevious()"
+
+        (searchAccount)="searchAccounts($event)"
+
+        class="h-75">
+
+    </app-catalogue-detail-info-step>
+
+</ng-container>
+                        <!-- ========================== -->
+                        <!-- Step 4: Delivery Options   -->
+                        <!-- DevExpress only            -->
+                        <!-- ========================== -->
+
+                        <ng-container
+                            *ngIf="active && !isWebToPrint">
+
+                            <div
+                                class="h-100 d-none"
+                                [ngClass]="{
+                                    'd-block':
+                                        currentStep ===
+                                        printCatalogueStepsEnum.PrintInfo
+                                }">
+
+                                <app-catalogue-report-products-print-info
+
+                                    [printInfoParam]="printInfoParam"
+
+                                    (continue)="printInfoDone()"
+
+                                    (previous)="printInfoPrevious()"
+
+                                    class="h-75">
+
+                                </app-catalogue-report-products-print-info>
+
+                            </div>
+
+                        </ng-container>
+
+                        <!-- ========================== -->
+                        <!-- Step 4: Catalogue Designer -->
+                        <!-- Web-to-Print only           -->
+                        <!-- ========================== -->
+<ng-container
+    *ngIf="
+        isWebToPrint &&
+        currentStep ===
+        printCatalogueStepsEnum.WebToPrintDesigner
+    ">
+
+    <div class="web-to-print-container">
+
+        <app-catalogue-designer
+
+            [printInfoParam]="printInfoParam"
+
+            [products]="webToPrintProducts"
+
+            [initialDesign]="webToPrintDesign"
+
+            (designChanged)="
+                onWebToPrintDesignChanged($event)
+            "
+
+            (previous)="webToPrintPrevious()"
+
+            (finish)="onWebToPrintFinish()">
+
+        </app-catalogue-designer>
+
+    </div>
+
+</ng-container>
+
+                        <!-- ========================== -->
+                        <!-- Existing Report Viewer     -->
+                        <!-- DevExpress only            -->
+                        <!-- ========================== -->
+
+                        <ng-container
+                            *ngIf="
+                                !isWebToPrint &&
+                                currentStep ===
+                                printCatalogueStepsEnum.ReportViewer
+                            ">
+
+                            <div
+                                [ngClass]="{
+                                    'visibility-hidden':
+                                        printInfoParam.EmailLinesheet
+                                }">
+
+                                <report-viewer
+
+                                    [reportUrl]="reportUrl"
+
+                                    [invokeAction]="invokeAction"
+
+                                    (documentReady)="
+                                        reportDocumentReadyHandler($event)
+                                    ">
+
+                                </report-viewer>
+
+                            </div>
+
+                        </ng-container>
+
+                    </div>
 
                 </div>
+
             </div>
+
         </div>
+
     </div>
+
 </div>

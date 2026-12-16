@@ -4,7 +4,8 @@ export enum PrintCatalogueStepsEnum  {
     CoverPage,
     DetailInfo,
     PrintInfo,
-    ReportViewer
+    ReportViewer,
+    WebToPrintDesigner = 100
 }
 
 

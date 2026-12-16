@@ -131,75 +131,222 @@ export class CatalogueReportDataSelectionStepComponent extends AppComponentBase 
   }
 
 
-  selectAllHandler(){
-    this.isValid=false;
-    const body :GetAllAppItemsInput = new GetAllAppItemsInput({...this.appItemsFilterBody,maxResultCount:this.numberofselectedproducts}) 
-    body.appItemListId=this.printInfoParam.itemsListId;
-    body.selectorKey = this.printInfoParam.selectedKey;
-    body.selectorOnly =false;
-    this.showMainSpinner()
-    this.appItemSelectorsServiceProxy.selectAll(  this.printInfoParam.selectedKey, body)
-    .pipe(
-      finalize(()=>this.hideMainSpinner())
-    )
-    .subscribe(totalSelection=>{
-      this.isValid=true;
-    })
-} 
+//   selectAllHandler(){
+//     this.isValid=false;
+//     const body :GetAllAppItemsInput = new GetAllAppItemsInput({...this.appItemsFilterBody,maxResultCount:this.numberofselectedproducts}) 
+//     body.appItemListId=this.printInfoParam.itemsListId;
+//     body.selectorKey = this.printInfoParam.selectedKey;
+//     body.selectorOnly =false;
+//     this.showMainSpinner()
+//     this.appItemSelectorsServiceProxy.selectAll(  this.printInfoParam.selectedKey, body)
+//     .pipe(
+//       finalize(()=>this.hideMainSpinner())
+//     )
+//     .subscribe(totalSelection=>{
+//       this.isValid=true;
+//     })
+// } 
 
-  continueToNextStep() {
-    this.continue.emit(true);
-  }
-  getSelectorProductsAndSetNames(filterType=null){
-    this.showMainSpinner();
-    let body :GetAllAppItemsInput 
-    if(this.getAllAppItemsInput) body = new GetAllAppItemsInput({ ...this.getAllAppItemsInput ,selectorOnly:true }) 
-    else body = new GetAllAppItemsInput({ ...this.appItemsFilterBody, selectorOnly:true });
+//   continueToNextStep() {
+//     this.continue.emit(true);
+//   }
+//  getSelectorProductsAndSetNames (filterType=null){
+//     this.showMainSpinner();
+//     let body :GetAllAppItemsInput 
+//     if(this.getAllAppItemsInput) body = new GetAllAppItemsInput({ ...this.getAllAppItemsInput ,selectorOnly:true }) 
+//     else body = new GetAllAppItemsInput({ ...this.appItemsFilterBody, selectorOnly:true });
    
-    if(filterType!=null)
-      body.filterType = filterType;
+//     if(filterType!=null)
+//       body.filterType = filterType;
 
-    this._appItemsServiceProxy
-    .getAll(
-      body.tenantId,
-      body.appItemListId,
-      body.selectorOnly,
-      body.filter,
-      body.filterType,
-      undefined,
-      this.printInfoParam.selectedKey,
-      body.priceListId,
-      body.arrtibuteFilters,
-      body.classificationFilters,
-      body.categoryFilters,
-      undefined,
-      body.departmentFilters,
-      body.entityObjectTypeId,
-      body.minimumPrice,
-      body.maximumPrice,
-      undefined,
-      body.listingStatus,
-      body.publishStatus,
-      body.visibilityStatus,
-      body.sorting,
-      body.skipCount,
-      this.numOfDisplayedItem 
-    ).pipe(
-      finalize(() => {
-        this.hideMainSpinner()
-      })
-    )
-    .subscribe(res => {
-      this.myProducts= res.items;
-      this.isValid = Boolean(this.myProducts.length)
-      this.setmyProductsName(true);
+//     this._appItemsServiceProxy
+//     .getAll(
+//       body.tenantId,
+//       body.appItemListId,
+//       body.selectorOnly,
+//       body.filter,
+//       body.filterType,
+//       undefined,
+//       this.printInfoParam.selectedKey,
+//       body.priceListId,
+//       body.arrtibuteFilters,
+//       body.classificationFilters,
+//       body.categoryFilters,
+//       undefined,
+//       body.departmentFilters,
+//       body.entityObjectTypeId,
+//       body.minimumPrice,
+//       body.maximumPrice,
+//       undefined,
+//       body.listingStatus,
+//       body.publishStatus,
+//       body.visibilityStatus,
+//       body.sorting,
+//       body.skipCount,
+//       this.numOfDisplayedItem 
+//     ).pipe(
+//       finalize(() => {
+//         this.hideMainSpinner()
+//       })
+//     )
+//     .subscribe(res => {
+//       this.myProducts= res.items;
+//       this.isValid = Boolean(this.myProducts.length)
+//       this.setmyProductsName(true);
+//     });
+//   }
+//   applyHandler($event:{multiSelectionInfo:MultiSelectionInfo,totalCount:number}) {
+//     this.numberofselectedproducts = $event.multiSelectionInfo.totalCount
+//     var filterType= this.appItemsBrowseModal.lastFilterType?.value;
+//     this.getSelectorProductsAndSetNames(filterType)
+//   }
+selectAllHandler() {
+
+    this.isValid = false;
+
+    const body = new GetAllAppItemsInput({
+        ...this.appItemsFilterBody,
+        maxResultCount: this.numberofselectedproducts
     });
-  }
-  applyHandler($event:{multiSelectionInfo:MultiSelectionInfo,totalCount:number}) {
-    this.numberofselectedproducts = $event.multiSelectionInfo.totalCount
-    var filterType= this.appItemsBrowseModal.lastFilterType?.value;
-    this.getSelectorProductsAndSetNames(filterType)
-  }
+
+    body.appItemListId = this.printInfoParam.itemsListId;
+
+    body.selectorKey = this.printInfoParam.selectedKey;
+
+    body.selectorOnly = false;
+
+    this.showMainSpinner();
+
+    this.appItemSelectorsServiceProxy
+        .selectAll(
+            this.printInfoParam.selectedKey,
+            body
+        )
+        .pipe(
+            finalize(() => this.hideMainSpinner())
+        )
+        .subscribe(totalSelection => {
+
+            this.selectedProductsInput =
+                new GetAllAppItemsInput({
+                    ...body,
+                    selectorOnly: true,
+                    skipCount: 0
+                });
+
+            this.isValid =
+                this.numberofselectedproducts > 0;
+        });
+}
+
+continueToNextStep(): void {
+
+    if (!this.isValid) {
+        return;
+    }
+
+    if (this.selectedProductsInput) {
+
+        this.selectionInputChanged.emit(
+            new GetAllAppItemsInput({
+                ...this.selectedProductsInput
+            })
+        );
+    }
+
+    this.continue.emit(true);
+}
+
+getSelectorProductsAndSetNames(filterType = null) {
+
+    this.showMainSpinner();
+
+    this.isValid = false;
+
+    let body: GetAllAppItemsInput;
+
+    if (this.getAllAppItemsInput) {
+
+        body = new GetAllAppItemsInput({
+            ...this.getAllAppItemsInput,
+            selectorOnly: true
+        });
+
+    } else {
+
+        body = new GetAllAppItemsInput({
+            ...this.appItemsFilterBody,
+            selectorOnly: true
+        });
+    }
+
+    if (filterType != null) {
+        body.filterType = filterType;
+    }
+
+    body.selectorKey = this.printInfoParam.selectedKey;
+    body.skipCount = 0;
+
+    // Preserve the API request for Web-to-Print.
+
+    this.selectedProductsInput =
+        new GetAllAppItemsInput({ ...body });
+
+    this._appItemsServiceProxy.getAll(
+        body.tenantId,
+        body.appItemListId,
+        body.selectorOnly,
+        body.filter,
+        body.filterType,
+        undefined,
+        this.printInfoParam.selectedKey,
+        body.priceListId,
+        body.arrtibuteFilters,
+        body.classificationFilters,
+        body.categoryFilters,
+        undefined,
+        body.departmentFilters,
+        body.entityObjectTypeId,
+        body.minimumPrice,
+        body.maximumPrice,
+        undefined,
+        body.listingStatus,
+        body.publishStatus,
+        body.visibilityStatus,
+        body.sorting,
+        0,
+        this.numOfDisplayedItem
+    ).pipe(
+        finalize(() => {
+            this.hideMainSpinner();
+        })
+    ).subscribe(res => {
+
+        this.myProducts = res.items || [];
+
+        this.numberofselectedproducts = res.totalCount;
+
+        this.isValid = this.myProducts.length > 0;
+
+        this.setmyProductsName(true);
+    });
+}
+
+applyHandler($event: {
+    multiSelectionInfo: MultiSelectionInfo,
+    totalCount: number
+}) {
+
+    this.numberofselectedproducts =
+        $event.multiSelectionInfo.totalCount;
+
+    const filterType =
+        this.appItemsBrowseModal.lastFilterType?.value;
+
+    this.filterTypeChanged.emit(filterType);
+
+    this.getSelectorProductsAndSetNames(filterType);
+}
   cancelHandler() {
     this.appItemsBrowseModal.close();
   }
@@ -240,4 +387,14 @@ export class CatalogueReportDataSelectionStepComponent extends AppComponentBase 
  
    
   }
+
+  @Output()
+selectionInputChanged =
+    new EventEmitter<GetAllAppItemsInput>();
+
+@Output()
+filterTypeChanged =
+    new EventEmitter<number>();
+
+private selectedProductsInput: GetAllAppItemsInput;
 }

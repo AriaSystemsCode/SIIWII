@@ -68,3 +68,49 @@ input:focus
         min-width: 120px;
     }
 }
+
+
+.web-to-print-card {
+    display: block;
+    width: 100%;
+    padding: 15px;
+    background: #fff;
+    border: 2px solid #e4e6ef;
+    border-radius: 10px;
+    cursor: pointer;
+    transition: border-color 0.2s;
+
+    &:hover {
+        border-color: #3699ff;
+    }
+
+    &.selected {
+        border-color: #3699ff;
+        background: #f5faff;
+    }
+}
+
+.web-to-print-preview {
+    min-height: 180px;
+    background: #f1f5f9;
+    border-radius: 8px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+
+    i {
+        font-size: 42px;
+        color: #3699ff;
+    }
+
+    span {
+        font-size: 20px;
+        font-weight: 600;
+    }
+
+    small {
+        color: #64748b;
+    }
+}

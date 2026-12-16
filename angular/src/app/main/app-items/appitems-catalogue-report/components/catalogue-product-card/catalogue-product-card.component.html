@@ -1,0 +1,105 @@
+<div class="product-card" *ngIf="product && settings">
+
+    <!-- Product image -->
+
+    <div
+        class="product-image"
+        *ngIf="settings.showImage">
+
+        <img
+            *ngIf="product.imageUrl && !imageLoadFailed"
+            [src]="product.imageUrl"
+            [alt]="product.name"
+            (error)="onImageError()"
+            draggable="false"
+        />
+
+        <div
+            class="image-placeholder"
+            *ngIf="!product.imageUrl || imageLoadFailed">
+
+            <i class="pi pi-image"></i>
+
+        </div>
+
+    </div>
+
+    <!-- Product information -->
+
+    <div class="product-information">
+
+        <!-- Product name -->
+
+        <div
+            class="product-name"
+            *ngIf="settings.showName">
+
+            {{ product.name }}
+
+        </div>
+
+        <!-- Product code -->
+
+        <div
+            class="product-code"
+            *ngIf="settings.showCode">
+
+            {{ product.code }}
+
+        </div>
+
+        <!-- Description -->
+
+        <div
+            class="product-description"
+            *ngIf="settings.showDescription">
+
+            {{ product.description }}
+
+        </div>
+
+        <!-- Price -->
+
+        <div
+            class="product-price"
+            *ngIf="settings.showPrice &&
+                   product.price != null">
+
+            {{ product.currency }}
+            {{ product.price | number:'1.2-2' }}
+
+        </div>
+
+        <!-- Sizes -->
+
+        <div
+            class="product-sizes"
+            *ngIf="settings.showSizes &&
+                   product.sizes?.length">
+
+            <span *ngFor="let size of product.sizes">
+
+                {{ size }}
+
+            </span>
+
+        </div>
+
+        <!-- Colors -->
+
+        <div
+            class="product-colors"
+            *ngIf="settings.showColors &&
+                   product.colors?.length">
+
+            <span
+                *ngFor="let color of product.colors"
+                [style.background]="color"
+                [title]="color">
+            </span>
+
+        </div>
+
+    </div>
+
+</div>

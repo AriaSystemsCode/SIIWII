@@ -319,3 +319,35 @@ input:focus {
     border: none;
     background: transparent;
 }
+
+.web-to-print-container {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    width: 100%;
+    min-width: 0;
+    min-height: 0;
+
+    app-catalogue-designer {
+        display: block;
+        width: 100%;
+        min-width: 0;
+    }
+}
+
+.web-to-print-view {
+
+    .kt-portlet__body {
+        min-width: 0;
+    }
+
+    .wizard-content {
+        min-width: 0;
+        min-height: 0;
+    }
+
+    .web-to-print-container {
+        width: 100%;
+        max-width: 100%;
+    }
+}

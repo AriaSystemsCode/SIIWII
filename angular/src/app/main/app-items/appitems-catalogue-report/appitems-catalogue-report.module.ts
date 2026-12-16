@@ -23,6 +23,8 @@ import { AutoCompleteModule } from 'primeng/autocomplete';
 import { InputSwitchModule } from 'primeng/inputswitch';
 import { PaginatorModule } from 'primeng/paginator';
 import { TableModule } from 'primeng/table';
+import { CatalogueProductCardComponent } from './components/catalogue-product-card/catalogue-product-card.component';
+import { CatalogueDesignerComponent } from './components/catalogue-designer/catalogue-designer.component';
 
 
 @NgModule({
@@ -33,7 +35,9 @@ import { TableModule } from 'primeng/table';
       CatalogueReportProductsPrintInfoComponent,
       CatalogueReportDataSelectionStepComponent,
       CatalogueReportCoverPageStepComponent,
-      CatalogueDetailInfoStepComponent
+      CatalogueDetailInfoStepComponent,
+      CatalogueProductCardComponent,
+      CatalogueDesignerComponent
     ],
     imports: [
     CommonModule,

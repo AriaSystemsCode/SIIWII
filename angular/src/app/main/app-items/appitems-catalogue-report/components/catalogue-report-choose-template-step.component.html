@@ -1,22 +1,115 @@
-<div class="d-flex flex-column justify-content-between wizard-wrapper choose-template-wrapper">
+<div class="d-flex flex-column justify-content-between
+            wizard-wrapper choose-template-wrapper">
+
     <div class="d-flex">
-    <img src="../../../../../assets/common/images/alarm.png" class="mr-2"/> 
-    <h5 *ngIf="templates && templates?.length >0" class="plzTxt mb-0 mt-2"> {{ "SelectLinesheetTemplate" | localize }}</h5>
-</div>
+
+        <img
+            src="../../../../../assets/common/images/alarm.png"
+            class="mr-2"
+        />
+
+        <h5 class="plzTxt mb-0 mt-2">
+            {{ "SelectLinesheetTemplate" | localize }}
+        </h5>
+
+    </div>
+
     <div class="_scroll h-100 row thin-scroll text-center">
-        <div class="col-lg-4 col-md-6 col-12" *ngFor="let template of templates;index as i">
-            <app-catalogue-report-template-card [index]="i" [template]="template" [printInfoParam]="printInfoParam">
+
+        <!-- Existing DevExpress templates -->
+
+        <div
+            class="col-lg-4 col-md-6 col-12"
+            *ngFor="let template of templates; index as i">
+
+            <app-catalogue-report-template-card
+                [index]="i"
+                [template]="template"
+                [printInfoParam]="printInfoParam">
             </app-catalogue-report-template-card>
+
         </div>
+
+        <!-- New Web-to-Print template -->
+
+        <div class="col-lg-4 col-md-6 col-12">
+
+            <label
+                class="web-to-print-card"
+                [class.selected]="isWebToPrintSelected"
+                for="webToPrintTemplate">
+
+                <div class="web-to-print-preview">
+
+                    <i class="pi pi-palette"></i>
+
+                    <span>Web-to-Print</span>
+
+                    <small>
+                        Custom Catalogue Designer
+                    </small>
+
+                </div>
+
+                <div class="d-flex align-items-start p-3">
+
+                    <input
+                        type="radio"
+                        id="webToPrintTemplate"
+                        name="template"
+                        class="mr-2 mt-1"
+                        [checked]="isWebToPrintSelected"
+                        (change)="selectWebToPrint()"
+                    />
+
+                    <div class="text-left">
+
+                        <strong>Web-to-Print</strong>
+
+                        <ul class="pl-3 mt-2">
+
+                            <li>Freeform drag and drop</li>
+                            <li>Custom product layouts</li>
+                            <li>Resize and rotate elements</li>
+                            <li>Multi-page catalogue</li>
+                            <li>Download and print PDF</li>
+
+                        </ul>
+
+                    </div>
+
+                </div>
+
+            </label>
+
+        </div>
+
     </div>
-    <div class="d-flex flex-row justify-content-between  w-100">
-        <button class="btn btnPrev" type="button" (click)="previousStep()">
+
+    <div class="d-flex flex-row
+                justify-content-between w-100">
+
+        <button
+            class="btn btnPrev"
+            type="button"
+            (click)="previousStep()">
+
             <i class="fa-arrow-left fas ml-3"></i>
+
             {{ "Previous" | localize }}
+
         </button>
-        <button class="btn btnCont" (click)="continueToNextStep()">
+
+        <button
+            class="btn btnCont"
+            (click)="continueToNextStep()">
+
             {{ "Continue" | localize }}
+
             <i class="fa-arrow-right fas ml-3"></i>
+
         </button>
+
     </div>
+
 </div>

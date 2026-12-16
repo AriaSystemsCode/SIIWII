@@ -777,6 +777,7 @@ body .modal.show .modal-dialog.modalCenter.upload-modal .modal-content.upload-mo
         direction: ltr;
         text-align: left;
     }
+}
 body .modal.show .modal-dialog.modalCenter.upload-status-modal {
     width: min(900px, calc(100vw - 2rem)) !important;
     max-width: 900px !important;
@@ -785,4 +786,92 @@ body .modal.show .modal-dialog.modalCenter.upload-status-modal {
 body .modal.show .modal-dialog.modalCenter.upload-status-modal .modal-content.upload-status-modal {
     width: 100% !important;
     max-width: 900px !important;
+}
+
+// ==========================================
+// Catalogue Browser Print
+// ==========================================
+
+.catalogue-browser-print {
+    position: fixed;
+    top: 0;
+    left: -100000px;
+    pointer-events: none;
+    direction: ltr;
+}
+
+@media print {
+
+    @page {
+        size: A4 portrait;
+        margin: 0;
+    }
+
+    html,
+    body.catalogue-print-mode {
+        margin: 0 !important;
+        padding: 0 !important;
+        width: 210mm !important;
+        height: auto !important;
+        overflow: visible !important;
+    }
+
+    body.catalogue-print-mode > *:not(.catalogue-browser-print) {
+        display: none !important;
+    }
+
+    body.catalogue-print-mode .catalogue-browser-print {
+
+        display: block !important;
+        position: static !important;
+
+        width: 210mm !important;
+        height: auto !important;
+
+        margin: 0 !important;
+        padding: 0 !important;
+
+        overflow: visible !important;
+
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+    }
+
+    .catalogue-browser-print .export-page {
+
+        position: relative !important;
+
+        margin: 0 !important;
+        padding: 0 !important;
+
+        overflow: hidden !important;
+
+        box-shadow: none !important;
+        outline: none !important;
+
+        break-inside: avoid;
+        break-after: page;
+
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+    }
+
+    .catalogue-browser-print .export-page:last-child {
+        break-after: auto;
+    }
+
+    .catalogue-browser-print .design-element {
+        outline: none !important;
+        cursor: default !important;
+    }
+
+    .catalogue-browser-print img {
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+    }
+
+    .catalogue-browser-print .moveable-control-box,
+    .catalogue-browser-print .selecto-selection {
+        display: none !important;
+    }
 }
