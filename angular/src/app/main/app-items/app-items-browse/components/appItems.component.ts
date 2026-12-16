@@ -758,4 +758,7 @@ readonly pageSizeOptions = [12, 20, 40, 100, 300, 500];
             window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
         }
     }
+     ngOnDestroy(): void {
+    localStorage.removeItem('accountsBrowseState');
+  }
 }
