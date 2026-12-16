@@ -25,7 +25,8 @@ import { PaginatorModule } from 'primeng/paginator';
 import { TableModule } from 'primeng/table';
 import { CatalogueProductCardComponent } from './components/catalogue-product-card/catalogue-product-card.component';
 import { CatalogueDesignerComponent } from './components/catalogue-designer/catalogue-designer.component';
-
+import { DragDropModule } from '@angular/cdk/drag-drop';
+import { ScrollingModule } from '@angular/cdk/scrolling';
 
 @NgModule({
   declarations: [
@@ -57,7 +58,9 @@ import { CatalogueDesignerComponent } from './components/catalogue-designer/cata
     TableModule,
     AppItemSharedModule,
     AppItemsBrowseModule,
-    AccordionModule
+    AccordionModule,
+    DragDropModule,
+        ScrollingModule
   ], 
   exports : [
     AppitemslistCatalogueReportComponent,

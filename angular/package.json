@@ -66,6 +66,7 @@
     "just-compare": "^2.3.0",
     "localforage": "^1.7.3",
     "lodash": "^4.17.13",
+    "modern-screenshot": "^4.7.0",
     "moment": "^2.24.0",
     "moment-timezone": "^0.5.28",
     "moveable": "^0.53.0",

@@ -1,50 +1,77 @@
+$brand: #4a0d4a;
+$brand-hover: #652065;
+$brand-tint: #f4eef4;
+$border: #ddd;
+$accent: #3699ff;
+
 :host {
     display: block;
     width: 100%;
     min-width: 0;
 }
 
+// ==========================================
+// Shell
+// ==========================================
 .catalogue-designer {
+    // Space used by the page around the designer (app header, step title...).
+    // Increase it if the designer is taller than the screen, decrease it for more room.
+    --designer-offset: 225px;
+
+    position: relative;
     display: flex;
     flex-direction: column;
     width: 100%;
-    height: calc(100vh - 250px);
-    min-height: 550px;
-    border: 1px solid #ddd;
+    height: calc(100vh - var(--designer-offset));
+    min-height: 560px;
+    border: 1px solid $border;
     border-radius: 8px;
     background: #fff;
     overflow: hidden;
     color: #333;
+
+    @supports (height: 100dvh) {
+        height: calc(100dvh - var(--designer-offset));
+    }
 }
 
-.designer-toolbar {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 6px;
-    padding: 10px;
-    background: #fff;
-    border-bottom: 1px solid #ddd;
+fieldset.designer-toolbar,
+fieldset.designer-body,
+fieldset.designer-footer,
+fieldset.element-properties {
+    min-inline-size: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
 }
 
+// ==========================================
+// Buttons and selects
+// ==========================================
 .toolbar-button,
 .primary-button {
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 6px;
-    border: 1px solid #ddd;
+    height: 32px;
+    padding: 0 10px;
+    border: 1px solid $border;
     border-radius: 5px;
     background: #fff;
-    padding: 7px 10px;
     font-size: 12px;
     color: #333;
     cursor: pointer;
     white-space: nowrap;
 
+    &.icon-only {
+        width: 32px;
+        padding: 0;
+    }
+
     &:hover:not(:disabled) {
-        background: #f4eef4;
-        border-color: #4a0d4a;
+        background: $brand-tint;
+        border-color: $brand;
     }
 
     &:disabled {
@@ -53,47 +80,290 @@
     }
 
     &.active {
-        color: #4a0d4a;
-        background: #f4eef4;
-        border-color: #4a0d4a;
+        color: $brand;
+        background: $brand-tint;
+        border-color: $brand;
     }
 }
 
 .primary-button {
-    background: #4a0d4a;
-    border-color: #4a0d4a;
-    color: white;
+    background: $brand;
+    border-color: $brand;
+    color: #fff;
 
     &:hover:not(:disabled) {
-        background: #652065;
-        color: white;
+        background: $brand-hover;
+        border-color: $brand-hover;
+        color: #fff;
     }
 }
 
+// Selects: ::ng-deep so the same rules reach the picker popup.
+::ng-deep .catalogue-designer select {
+    appearance: none;
+    -webkit-appearance: none;
+    -moz-appearance: none;
+    height: 32px;
+    padding: 4px 28px 4px 10px;
+    border: 1px solid #d8cbd8;
+    border-radius: 6px;
+    background-color: #fff;
+    color: $brand;
+    font-size: 12px;
+    font-weight: 500;
+    font-family: inherit;
+    cursor: pointer;
+    outline: none;
+    box-sizing: border-box;
+    background-image:
+        linear-gradient(45deg, transparent 50%, $brand 50%),
+        linear-gradient(135deg, $brand 50%, transparent 50%);
+    background-position: calc(100% - 15px) 50%, calc(100% - 10px) 50%;
+    background-size: 5px 5px;
+    background-repeat: no-repeat;
+    transition: border-color .2s, background-color .2s, box-shadow .2s;
+
+    &:hover:not(:disabled) {
+        border-color: $brand;
+        background-color: #fcf9fc;
+    }
+
+    &:focus-visible {
+        border-color: $brand;
+        box-shadow: 0 0 0 3px rgba(74, 13, 74, .12);
+    }
+
+    &:disabled {
+        background-color: #f5f2f5;
+        color: #999;
+        opacity: .6;
+        cursor: not-allowed;
+    }
+
+    option {
+        background-color: #fff;
+        color: #333;
+        font-size: 13px;
+    }
+}
+
+// Custom dropdown list. Browsers without customizable selects
+// ignore this block and keep the native list.
+@supports (appearance: base-select) {
+
+    ::ng-deep .catalogue-designer select,
+    ::ng-deep .catalogue-designer select::picker(select) {
+        appearance: base-select;
+    }
+
+    ::ng-deep .catalogue-designer select {
+        display: inline-flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 4px 8px 4px 10px;
+        background-image: none;
+
+        &::picker-icon {
+            color: $brand;
+            transition: rotate .2s;
+        }
+
+        &:open::picker-icon {
+            rotate: 180deg;
+        }
+
+        &::picker(select) {
+            box-sizing: border-box;
+            max-height: 320px;
+            margin-top: 4px;
+            padding: 4px;
+            border: 1px solid #e3d6e3;
+            border-radius: 10px;
+            background: #fff;
+            box-shadow: 0 10px 28px rgba(74, 13, 74, .18);
+        }
+
+        option {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 7px 10px;
+            border-radius: 6px;
+            font-size: 12px;
+            font-weight: 500;
+            color: #333;
+            cursor: pointer;
+
+            &:hover,
+            &:focus-visible {
+                background: $brand-tint;
+                color: $brand;
+                outline: none;
+            }
+
+            &:checked {
+                background: $brand-tint;
+                color: $brand;
+                font-weight: 600;
+            }
+
+            &:disabled {
+                color: #aaa;
+                cursor: not-allowed;
+                background: transparent;
+            }
+
+            &::checkmark {
+                order: 1;
+                margin-left: auto;
+                color: $brand;
+            }
+        }
+    }
+}
+
+.toolbar-select {
+    min-width: 120px;
+    max-width: 180px;
+}
+
+.zoom-select {
+    width: 76px;
+    min-width: 76px;
+    max-width: 76px;
+    padding-left: 8px;
+}
+
 .toolbar-divider {
+    flex: 0 0 auto;
     width: 1px;
-    height: 25px;
-    background: #ddd;
-    margin: 0 3px;
+    height: 22px;
+    margin: 0 2px;
+    background: $border;
 }
 
-.toolbar-spacer {
-    flex: 1;
+// ==========================================
+// Top bar (single row)
+// ==========================================
+.designer-toolbar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    flex: 0 0 auto;
+    gap: 6px;
+    padding: 6px 10px;
+    background: #fff;
+    border-bottom: 1px solid $border;
 }
 
+.tool-group {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.export-menu {
+    position: relative;
+    margin-left: auto;
+}
+
+.export-caret {
+    font-size: 10px;
+}
+
+.export-dropdown {
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    z-index: 30000;
+    min-width: 260px;
+    padding: 6px;
+    background: #fff;
+    border: 1px solid $border;
+    border-radius: 8px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, .15);
+
+    button {
+        display: flex;
+        align-items: flex-start;
+        gap: 10px;
+        width: 100%;
+        padding: 8px 10px;
+        border: 0;
+        border-radius: 6px;
+        background: transparent;
+        color: #333;
+        text-align: left;
+        cursor: pointer;
+
+        &:hover {
+            background: $brand-tint;
+        }
+
+        i {
+            margin-top: 2px;
+            color: $brand;
+        }
+
+        span {
+            display: flex;
+            flex-direction: column;
+        }
+
+        strong {
+            font-size: 12px;
+        }
+
+        small {
+            font-size: 11px;
+            color: #777;
+        }
+    }
+}
+
+// Floats over the workspace so it never shifts the layout.
 .export-error {
-    padding: 10px 15px;
+    position: absolute;
+    top: 56px;
+    left: 50%;
+    z-index: 25000;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    max-width: min(720px, calc(100% - 24px));
+    padding: 8px 8px 8px 12px;
+    transform: translateX(-50%);
     background: #fff1f1;
     color: #b42318;
+    border: 1px solid #f4c7c3;
+    border-radius: 6px;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, .12);
     font-size: 13px;
+
+    button {
+        border: 0;
+        background: transparent;
+        color: inherit;
+        padding: 2px 6px;
+        cursor: pointer;
+    }
 }
 
+// ==========================================
+// Body
+// ==========================================
 .designer-body {
     display: flex;
     flex: 1;
     min-height: 0;
     min-width: 0;
     overflow: hidden;
+
+    &.busy {
+        pointer-events: none;
+        opacity: .85;
+    }
 }
 
 .products-panel {
@@ -101,15 +371,15 @@
     min-width: 235px;
     display: flex;
     flex-direction: column;
-    border-right: 1px solid #ddd;
+    border-right: 1px solid $border;
     background: #fff;
 }
 
 .properties-panel {
-    width: 240px;
-    min-width: 240px;
+    width: 250px;
+    min-width: 250px;
     overflow-y: auto;
-    border-left: 1px solid #ddd;
+    border-left: 1px solid $border;
     background: #fff;
 }
 
@@ -117,22 +387,22 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
+    padding: 10px 12px;
     font-size: 14px;
     font-weight: 600;
-    padding: 14px 12px;
     border-bottom: 1px solid #eee;
 }
 
 .product-count {
     font-size: 11px;
     background: #f0e6f0;
-    color: #4a0d4a;
+    color: $brand;
     padding: 3px 8px;
     border-radius: 12px;
 }
 
 .product-search {
-    padding: 10px;
+    padding: 8px 10px;
 
     input {
         font-size: 12px;
@@ -155,12 +425,12 @@
     margin-bottom: 8px;
     border: 1px solid #e5e5e5;
     border-radius: 6px;
-    background: white;
+    background: #fff;
     cursor: grab;
     user-select: none;
 
     &:hover {
-        border-color: #4a0d4a;
+        border-color: $brand;
         background: #fcf9fc;
     }
 
@@ -207,7 +477,6 @@
 
     .drag-hint {
         color: #999;
-        font-size: 10px;
     }
 }
 
@@ -220,7 +489,7 @@
     border: 0;
     border-radius: 4px;
     background: #f1e7f1;
-    color: #4a0d4a;
+    color: $brand;
     padding: 5px;
     cursor: pointer;
 }
@@ -232,6 +501,9 @@
     font-size: 12px;
 }
 
+// ==========================================
+// Workspace
+// ==========================================
 .workspace-container {
     display: flex;
     flex-direction: column;
@@ -243,13 +515,23 @@
 .workspace-header {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    padding: 8px 12px;
-    background: white;
-    border-bottom: 1px solid #ddd;
+    gap: 8px;
+    padding: 4px 10px;
+    background: #fff;
+    border-bottom: 1px solid $border;
 
-    span {
+    .selection-hint {
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        text-align: right;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-size: 12px;
+        color: #666;
+    }
+
+    .page-size-label {
         font-size: 11px;
         color: #777;
         white-space: nowrap;
@@ -257,18 +539,17 @@
 }
 
 .design-name-input {
-    width: 100%;
-    max-width: 250px;
-    min-width: 0;
+    flex: 0 1 250px;
+    min-width: 80px;
     border: 1px solid transparent;
     background: transparent;
-    padding: 5px;
+    padding: 4px 6px;
     font-size: 14px;
     font-weight: 600;
 
     &:focus {
         outline: none;
-        border-color: #ddd;
+        border-color: $border;
     }
 }
 
@@ -278,22 +559,62 @@
     min-width: 0;
     min-height: 0;
     overflow: auto;
-    padding: 30px;
+    padding: 12px;
     background: #e8ebf0;
+    outline: none;
+
+    &:focus-visible {
+        box-shadow: inset 0 0 0 2px #c4a4c4;
+    }
+}
+
+// The wrapper takes the zoomed size; the page keeps its real print size.
+.zoom-page-frame {
+    position: relative;
+    flex: 0 0 auto;
+    margin: 0 auto;
+    overflow: hidden;
+    box-shadow: 0 3px 15px rgba(0, 0, 0, .13);
 }
 
 .catalogue-page {
-    position: relative;
-    flex-shrink: 0;
+    position: absolute;
+    top: 0;
+    left: 0;
     box-sizing: border-box;
-    margin: 0 auto;
+    margin: 0;
     overflow: hidden;
     isolation: isolate;
-    box-shadow: 0 3px 15px rgba(0, 0, 0, .13);
+    transform-origin: top left;
 
     &.show-grid {
-        background-image: linear-gradient(to right, rgba(0, 0, 0, .06) 1px, transparent 1px), linear-gradient(to bottom, rgba(0, 0, 0, .06) 1px, transparent 1px);
+        background-image:
+            linear-gradient(to right, rgba(0, 0, 0, .06) 1px, transparent 1px),
+            linear-gradient(to bottom, rgba(0, 0, 0, .06) 1px, transparent 1px);
         background-size: 20px 20px;
+    }
+
+    .design-element {
+        &.element-selected {
+            outline: 1px solid $accent;
+            outline-offset: -1px;
+        }
+
+        &.element-locked {
+            cursor: not-allowed;
+
+            &.element-selected {
+                outline: 2px dashed #c17a1b;
+            }
+        }
+
+        &.element-grouped.element-selected {
+            outline-style: dashed;
+        }
+
+        &.element-editing {
+            outline: 1px solid $accent;
+        }
     }
 }
 
@@ -302,9 +623,9 @@
     top: 50%;
     left: 50%;
     transform: translate(-50%, -50%);
+    width: 80%;
     text-align: center;
     color: #a0a0a0;
-    width: 80%;
     pointer-events: none;
 
     i {
@@ -332,17 +653,12 @@
     cursor: move;
 
     &:hover {
-        outline: 1px dashed #3699ff;
-    }
-
-    &.element-selected {
-        outline: none;
+        outline: 1px dashed $accent;
     }
 
     &.element-editing {
         cursor: text;
         user-select: text;
-        outline: 1px solid #3699ff;
     }
 
     app-catalogue-product-card,
@@ -367,12 +683,13 @@
     width: 100%;
     height: 100%;
     object-fit: contain;
-    pointer-events: none;
 }
 
 .design-shape {
+    display: block;
     width: 100%;
     height: 100%;
+    overflow: hidden;
 }
 
 .inline-text-editor {
@@ -396,50 +713,119 @@
     cursor: text;
 }
 
-.text-editing-hint {
-    padding: 8px 0;
-    font-size: 11px;
-    line-height: 1.5;
-    color: #888;
+.catalogue-product-visual,
+.catalogue-image-visual {
+    width: 100%;
+    height: 100%;
+    box-sizing: border-box;
+    overflow: hidden;
+    pointer-events: none;
+}
+
+.catalogue-image-visual {
+    border: var(--catalogue-image-border, 0 solid transparent);
+    border-radius: var(--catalogue-image-radius, 0px);
+
+    .design-image {
+        object-fit: var(--catalogue-image-fit, contain);
+    }
+}
+
+// ==========================================
+// Bottom bar
+// ==========================================
+.designer-footer {
+    display: flex;
+    align-items: center;
+    flex: 0 0 auto;
+    gap: 8px;
+    padding: 6px 10px;
+    background: #fff;
+    border-top: 1px solid $border;
 }
 
 .pages-navigation {
     display: flex;
     align-items: center;
-    gap: 8px;
+    flex: 1;
+    min-width: 0;
+    gap: 6px;
     overflow-x: auto;
-    padding: 10px;
-    background: white;
-    border-top: 1px solid #ddd;
 }
 
 .page-button {
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    border: 1px solid #ddd;
+    height: 30px;
+    padding: 0 12px;
+    border: 1px solid $border;
     border-radius: 5px;
-    background: white;
-    padding: 7px 12px;
+    background: #fff;
     font-size: 12px;
     cursor: pointer;
     white-space: nowrap;
 
     &.active {
-        background: #4a0d4a;
-        border-color: #4a0d4a;
-        color: white;
+        background: $brand;
+        border-color: $brand;
+        color: #fff;
     }
 }
 
+.view-controls {
+    display: flex;
+    align-items: center;
+    flex: 0 0 auto;
+    gap: 4px;
+}
+
+// ==========================================
+// Properties panel
+// ==========================================
 .property-section {
-    padding: 12px;
+    padding: 10px 12px;
     border-bottom: 1px solid #eee;
 
     h6 {
+        margin-bottom: 8px;
         font-size: 13px;
         font-weight: 600;
-        margin-bottom: 12px;
+    }
+}
+
+.property-subheading {
+    margin: 12px 0 6px;
+}
+
+.property-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    margin-bottom: 8px;
+
+    .field {
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+        margin: 0;
+        font-size: 11px;
+        color: #555;
+
+        input,
+        select {
+            width: 100%;
+            min-width: 0;
+            height: 30px;
+            padding: 4px 7px;
+            font-size: 12px;
+            border: 1px solid $border;
+            border-radius: 4px;
+        }
+
+        select {
+            padding-right: 24px;
+        }
     }
 }
 
@@ -448,31 +834,45 @@
     align-items: center;
     justify-content: space-between;
     gap: 10px;
-    margin-bottom: 10px;
+    margin-bottom: 8px;
 
     label {
         margin: 0;
         font-size: 12px;
         color: #555;
+        overflow-wrap: anywhere;
     }
 
-    input[type='number'],
-    select {
+    input[type='number'] {
         width: 90px;
-        padding: 5px 7px;
+        height: 30px;
+        padding: 4px 7px;
         font-size: 12px;
-        border: 1px solid #ddd;
+        border: 1px solid $border;
         border-radius: 4px;
     }
 
     input[type='color'] {
         width: 42px;
         height: 28px;
-        border: 1px solid #ddd;
-        background: white;
         padding: 2px;
+        border: 1px solid $border;
+        background: #fff;
         cursor: pointer;
     }
+
+    select {
+        width: 130px;
+        max-width: 60%;
+        height: 30px;
+    }
+}
+
+// Product on/off switches in two columns.
+.toggle-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 14px;
 }
 
 .page-actions,
@@ -482,6 +882,54 @@
     gap: 5px;
 }
 
+.alignment-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 5px;
+
+    .toolbar-button {
+        padding: 0 4px;
+    }
+
+    &.distribution-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+.format-controls {
+    display: flex;
+    gap: 5px;
+    margin: 8px 0;
+
+    .toolbar-button {
+        flex: 1;
+        min-width: 0;
+        font-size: 14px;
+    }
+}
+
+.format-bold { font-weight: bold; }
+.format-italic { font-style: italic; }
+.format-underline { text-decoration: underline; }
+.format-strike { text-decoration: line-through; }
+
+.text-editing-hint {
+    padding: 6px 0;
+    font-size: 11px;
+    line-height: 1.5;
+    color: #888;
+}
+
+.locked-hint {
+    margin: 8px 0 0;
+    font-size: 11px;
+    color: #996519;
+}
+
+.element-properties:disabled {
+    opacity: .65;
+}
+
 .empty-properties {
     padding: 20px 12px;
     color: #999;
@@ -489,6 +937,9 @@
     text-align: center;
 }
 
+// ==========================================
+// Print / export tree (hidden on screen)
+// ==========================================
 .catalogue-print-root {
     position: fixed;
     top: 0;
@@ -496,23 +947,34 @@
     pointer-events: none;
 }
 
+// No editor grid, selection, handles, shadows or zoom in exports.
 .export-page {
     position: relative;
     box-sizing: border-box;
     overflow: hidden;
     isolation: isolate;
-    background: white;
+    margin: 0 !important;
+    background: #fff;
+    background-image: none !important;
+    box-shadow: none !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
 
-    .design-element {
+    .design-element,
+    .design-element:hover {
         outline: none !important;
+        box-shadow: none !important;
         cursor: default;
     }
 }
 
+// ==========================================
+// Third-party components (Moveable, Selecto, PrimeNG, product card)
+// ==========================================
 ::ng-deep .designer-workspace {
     .moveable-control-box {
         z-index: 10000 !important;
-        --moveable-color: #3699ff;
+        --moveable-color: #{$accent};
     }
 
     .moveable-control {
@@ -521,20 +983,26 @@
         margin-top: -5px !important;
         margin-left: -5px !important;
         background: #fff !important;
-        border: 1.5px solid #3699ff !important;
+        border: 1.5px solid $accent !important;
         border-radius: 2px !important;
     }
 
     .moveable-line,
     .moveable-rotation-line {
-        background: #3699ff !important;
+        background: $accent !important;
     }
 
     .moveable-rotation-control {
-        border-radius: 50% !important;
         width: 12px !important;
         height: 12px !important;
+        border-radius: 50% !important;
         cursor: grab !important;
+    }
+
+    .selecto-selection {
+        z-index: 10001 !important;
+        border-color: $accent !important;
+        background-color: rgba(54, 153, 255, .16) !important;
     }
 }
 
@@ -543,32 +1011,122 @@
     transform-origin: right center;
 }
 
-.pdf-export-progress {
-    padding: 10px 15px;
-    background: #faf7fa;
-    border-bottom: 1px solid #e5dbe5;
-}
-
-.pdf-export-progress-info {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 8px;
-    font-size: 12px;
-    color: #4a0d4a;
-}
-
-.pdf-progress-track {
-    width: 100%;
-    height: 6px;
-    background: #e8dce8;
-    border-radius: 5px;
+// The product card is another component. These selectors are scoped to our wrapper.
+::ng-deep .catalogue-product-visual .product-image {
+    box-sizing: border-box;
+    border: var(--catalogue-image-border, 0 solid transparent) !important;
+    border-radius: var(--catalogue-image-radius, 0px) !important;
     overflow: hidden;
 }
 
-.pdf-progress-value {
+::ng-deep .catalogue-product-visual .product-image img {
+    width: 100%;
     height: 100%;
-    background: #4a0d4a;
-    border-radius: 5px;
-    transition: width 0.2s ease;
+    object-fit: var(--catalogue-image-fit, contain) !important;
+}
+
+// ==========================================
+// Responsive
+// ==========================================
+@media (max-width: 1100px) {
+    .products-panel { width: 190px; min-width: 190px; }
+    .properties-panel { width: 220px; min-width: 220px; }
+    .workspace-header .selection-hint { display: none; }
+    .workspace-header .page-size-label { margin-left: auto; }
+}
+
+@media (max-width: 760px) {
+    .catalogue-designer { height: auto; }
+    .designer-body { flex-direction: column; }
+    .products-panel,
+    .properties-panel { width: 100%; min-width: 0; max-height: 260px; }
+    .workspace-container { height: 500px; min-height: 500px; }
+    .designer-footer { flex-wrap: wrap; }
+}
+
+
+// APPEND to your existing catalogue-designer.component.scss.
+// Keep existing full-screen, dropdown, workspace and print styles.
+
+// Product copy drag: drag from the image or the information area.
+// The separate + button remains clickable.
+.sidebar-product [cdkDragHandle] {
+    cursor: grab;
+
+    &:active {
+        cursor: grabbing;
+    }
+}
+
+.sidebar-product.cdk-drag-placeholder {
+    opacity: 0;
+}
+
+// A CDK placeholder can briefly enter the freeform canvas. Do not let it
+// participate in document layout or intercept clicks.
+.catalogue-page > .sidebar-product.cdk-drag-placeholder {
+    position: absolute;
+    top: 0;
+    left: 0;
+    pointer-events: none;
+}
+
+.catalogue-page.product-drop-target {
+    outline: 2px dashed #a878aa;
+    outline-offset: -2px;
+}
+
+.catalogue-page.product-drop-target.cdk-drop-list-dragging {
+    outline: 2px solid #4a0d4a;
+    outline-offset: -2px;
+}
+
+// Sort just the page buttons, not Add Page.
+.pages-navigation .page-button {
+    flex-shrink: 0;
+    white-space: nowrap;
+}
+
+.page-drag-handle {
+    cursor: grab;
+    color: inherit;
+    padding: 3px 1px;
+    touch-action: none;
+
+    &:active {
+        cursor: grabbing;
+    }
+}
+
+.pages-navigation .page-button.cdk-drag-placeholder {
+    opacity: .35;
+}
+
+.pages-navigation.cdk-drop-list-dragging .page-button.cdk-drag:not(.cdk-drag-placeholder),
+.pages-navigation .page-button.cdk-drag-animating {
+    transition: transform 180ms cubic-bezier(.2, .75, .25, 1);
+}
+
+// CDK places its preview in document.body; a host-scoped selector cannot
+// reliably reach it. These narrowly scoped rules keep it above the fullscreen
+// designer (z-index 1200 in the existing styles).
+::ng-deep .sidebar-product.cdk-drag-preview,
+::ng-deep .page-button.cdk-drag-preview {
+    box-sizing: border-box;
+    border-radius: 6px;
+    box-shadow: 0 8px 28px rgba(74, 13, 74, .2);
+    z-index: 20000 !important;
+    pointer-events: none;
+    cursor: grabbing;
+}
+
+@media print {
+    .catalogue-page.product-drop-target {
+        outline: none !important;
+    }
+
+    ::ng-deep .sidebar-product.cdk-drag-preview,
+    ::ng-deep .page-button.cdk-drag-preview {
+        display: none !important;
+    }
 }
