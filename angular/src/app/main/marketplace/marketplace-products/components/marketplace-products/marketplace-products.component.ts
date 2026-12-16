@@ -296,6 +296,32 @@ export class MarketplaceProductsComponent
     }
 
 
+    private priceFilterValue(value: any): number | null {
+        return value === null || value === undefined || value === '' ? null : Number(value);
+    }
+
+    get marketplaceCountFilters(): string {
+        return JSON.stringify({
+            contactSSIN: this.contactSSIN,
+            accountSSIN: this.fromMarketAcoount
+                ? this.accountDataForView?.ssin
+                : this.sellerSSinSetting || sessionStorage.getItem("SellerSSIN"),
+            appItemListId: this.appItemListId || null,
+            filter: this.searchInput || null,
+            minimumPrice: this.priceFilterValue(this.minimumPrice),
+            maximumPrice: this.priceFilterValue(this.maximumPrice),
+            sharingLevel: this.seletedOption?.value ?? 2,
+            onlyAvialbleStock: this.onlyAvialbleStock ?? false,
+            soldOutFromDate: this.startSoldOutData || undefined,
+            soldOutToDate: this.endSoldOutData || undefined,
+            startShipFromDate: this.startShipData || undefined,
+            startShipToDate: this.endShipData || undefined,
+            brands: this.brands || [],
+            currencyCode: this.getCurrencyCodeForRequest(),
+            categoryFilters: this.selectedCategories || []
+        });
+    }
+
     getAllProducts() {
         this.showMainSpinner();
 
@@ -313,8 +339,8 @@ export class MarketplaceProductsComponent
             searchText: this.searchInput || '',
             selectedDepartments: this.selectedDepartments || [],
             selectedCategory: this.selectedCategories || [],
-            minimumPrice: this.minimumPrice || null,
-            maximumPrice: this.maximumPrice || null,
+            minimumPrice: this.priceFilterValue(this.minimumPrice),
+            maximumPrice: this.priceFilterValue(this.maximumPrice),
             selectedOption: this.seletedOption?.value ?? 2,
             onlyAvailableStock: this.onlyAvialbleStock ?? undefined,
             startSoldOutData: this.startSoldOutData || null,
@@ -343,8 +369,8 @@ export class MarketplaceProductsComponent
                 null,
                 null,
                 requestParams.selectedDepartments || this.selectedDepartments,
-                requestParams.minimumPrice || this.minimumPrice,
-                requestParams.maximumPrice || this.maximumPrice,
+                requestParams.minimumPrice ?? undefined,
+                requestParams.maximumPrice ?? undefined,
                 this.seletedOption.value,
                 requestParams.onlyAvailableStock || this.onlyAvialbleStock,
                 requestParams.startSoldOutData || this.startSoldOutData,

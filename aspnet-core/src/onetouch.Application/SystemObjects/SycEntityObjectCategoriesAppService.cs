@@ -34,6 +34,7 @@ using Abp.EntityFrameworkCore.Uow;
 using onetouch.AppMarketplaceContacts;
 using onetouch.AppMarketplaceItems;
 using onetouch.AppMarketplaceItems.Dtos;
+using System.Text.Json;
 
 namespace onetouch.SystemObjects
 {
@@ -47,6 +48,7 @@ namespace onetouch.SystemObjects
         private readonly IRepository<SydObject, long> _lookup_sydObjectRepository;
         private readonly IRepository<SycEntityObjectCategory, long> _lookup_sycEntityObjectCategoryRepository;
         private readonly IAppEntitiesAppService _appEntitiesAppService;
+        private readonly IAppMarketplaceItemsAppService _marketplaceItems;
         private readonly Helper _helper;
         private readonly SycEntityLocalizationAppService _sycEntityLocalizeAppService;
         private IRepository<AppContact, long> _appContactRepository;
@@ -59,8 +61,9 @@ namespace onetouch.SystemObjects
             IRepository<SycEntityObjectCategory, long> lookup_sycEntityObjectCategoryRepository, Helper helper, IAppEntitiesAppService appEntitiesAppService,
             SycEntityLocalizationAppService sycEntityLocalizationAppService, IRepository<AppContact, long> appContactRepository,
             IDbContextProvider<onetouchDbContext> dbContextProvider, IRepository<ApplicationLanguageText, long> lookup_ApplicationLanguageText
-            , IApplicationLanguageManager lookup_ApplicationLanguages)
+            , IApplicationLanguageManager lookup_ApplicationLanguages, IAppMarketplaceItemsAppService marketplaceItems)
         {
+            _marketplaceItems = marketplaceItems;
             //I50
             _lookup_ApplicationLanguageText = lookup_ApplicationLanguageText;
             _lookup_ApplicationLanguages = lookup_ApplicationLanguages;
@@ -1010,13 +1013,24 @@ namespace onetouch.SystemObjects
                     && a.EntityFk.EntityObjectTypeId != personEntityObjectTypeId)
                 .Select(a => a.TenantId.Value);
 
-            // Missing prices and exchange rates do not hide cards in the marketplace.
-            var eligibleMarketplaceItemIds = _context.AppMarketplaceItems
-                .AsNoTracking()
-                .VisibleInMarketplace(input.SharingLevel ?? SharingLevels.PublicAndSharedWithMe,
-                    input.OnlyAvialbleStock == true, AbpSession.UserId, AbpSession.TenantId)
-                .Where(z => visibleSellerTenantIds.Contains(z.TenantOwner))
-                .Select(z => z.Id);
+            List<long> eligibleMarketplaceItemIds;
+            if (!string.IsNullOrWhiteSpace(input.MarketplaceProductFilters))
+            {
+                var productFilters = JsonSerializer.Deserialize<GetAllAppMarketItemsInput>(
+                    input.MarketplaceProductFilters, new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
+                    ?? throw new ArgumentException("Invalid marketplace product filters.");
+                eligibleMarketplaceItemIds = await _marketplaceItems.GetMatchingDepartmentProductIds(productFilters);
+            }
+            else
+            {
+                // Keep the default behavior for callers without marketplace filters.
+                eligibleMarketplaceItemIds = await _context.AppMarketplaceItems
+                    .AsNoTracking()
+                    .VisibleInMarketplace(input.SharingLevel ?? SharingLevels.PublicAndSharedWithMe,
+                        input.OnlyAvialbleStock == true, AbpSession.UserId, AbpSession.TenantId)
+                    .Where(z => visibleSellerTenantIds.Contains(z.TenantOwner))
+                    .Select(z => z.Id).ToListAsync();
+            }
 
             var productCategoryPairs = await _context.AppEntityCategories
                 .AsNoTracking()
