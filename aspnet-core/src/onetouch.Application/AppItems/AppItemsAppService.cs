@@ -4035,8 +4035,6 @@ namespace onetouch.AppItems
                             }
                         }
 
-                        marketplaceItem.EntitiesRelationships = MapPublishedRelationships(
-                            appItem.EntityFk.EntitiesRelationships, publishedRelatedItems, marketplaceItem.Code);
                         marketplaceItem.ParentId = marketplaceParentId;
                         marketplaceItem.ParentFk = null;
                         ResetMarketplaceCollectionOwners(marketplaceItem);
