@@ -28,14 +28,16 @@ namespace onetouch.Web.PredefinedReports.OrderConfirmation
 
             // Keep charges out of the product grouping and quantity summaries.
             var query = new CustomSqlQuery(queryName, @"
-                SELECT e.Name, d.Amount, h.CurrencyCode, SUM(d.Amount) OVER () AS TotalCharges,
-                       CAST(h.TotalAmount AS decimal(19, 3)) - SUM(d.Amount) OVER () AS OrderAmount
+                SELECT e.Name, SUM(d.Amount) AS Amount, h.CurrencyCode,
+                       SUM(SUM(d.Amount)) OVER () AS TotalCharges,
+                       CAST(h.TotalAmount AS decimal(19, 3)) - SUM(SUM(d.Amount)) OVER () AS OrderAmount
                 FROM dbo.AppTransactionDetails d
                 JOIN dbo.AppEntities e ON e.Id = d.Id AND e.IsDeleted = 0
                 JOIN dbo.SycEntityObjectTypes t ON t.Id = e.EntityObjectTypeId AND t.IsDeleted = 0
                 JOIN dbo.AppTransactionHeaders h ON h.Id = d.TransactionId
                 WHERE d.TransactionId = @TransactionId AND t.ObjectCode = 'ITEM' AND t.Code = 'CHARGES'
-                ORDER BY d.[LineNo], d.Id");
+                GROUP BY e.Name, h.CurrencyCode, h.TotalAmount
+                ORDER BY MIN(d.[LineNo]), MIN(d.Id)");
             query.Parameters.Add(new QueryParameter("TransactionId", typeof(Expression),
                 new Expression("?TransactionId", typeof(int))));
             source.Queries.Add(query);
