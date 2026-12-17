@@ -22,7 +22,7 @@
           <div class="text-blue">
 
             <a *ngIf="item?.accountId>0" href="javascript:;"
-              [routerLink]="[ '/app/main/marketplace/contacts/view',item?.accountId ]">{{item?.userName}}</a>
+              [routerLink]="[ '/app/main/account/view-marketplace-acc/',item?.accountId ]">{{item?.userName}}</a>
 
             <a *ngIf="item?.accountId==0" href="javascript:;">{{item?.userName}}</a>
 
