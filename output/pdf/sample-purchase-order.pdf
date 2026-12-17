@@ -1,0 +1,80 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 6 0 R >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>
+endobj
+6 0 obj
+<< /Length 2934 >>
+stream
+0.23 0.10 0.25 rg 0 730 612 62 re f
+BT /F2 22 Tf 1 1 1 rg 1 0 0 1 40 752 Tm (PURCHASE ORDER) Tj ET
+BT /F2 12 Tf 0.13 0.17 0.23 rg 1 0 0 1 40 695 Tm (Order number: PO-DEMO-1001) Tj ET
+BT /F1 11 Tf 0.13 0.17 0.23 rg 1 0 0 1 370 695 Tm (Order date: 2026-12-17) Tj ET
+BT /F1 11 Tf 0.13 0.17 0.23 rg 1 0 0 1 40 665 Tm (Buyer: Demo Retail Company) Tj ET
+BT /F1 11 Tf 0.13 0.17 0.23 rg 1 0 0 1 40 645 Tm (Seller: Siiwii Supplier) Tj ET
+BT /F1 11 Tf 0.13 0.17 0.23 rg 1 0 0 1 370 665 Tm (Currency: USD) Tj ET
+BT /F2 15 Tf 0.13 0.17 0.23 rg 1 0 0 1 40 610 Tm (Order lines) Tj ET
+0.91 0.88 0.93 rg 40 570 532 25 re f
+BT /F2 10 Tf 0.13 0.17 0.23 rg 1 0 0 1 48 579 Tm (Item code) Tj ET
+BT /F2 10 Tf 0.13 0.17 0.23 rg 1 0 0 1 186 579 Tm (Description) Tj ET
+BT /F2 10 Tf 0.13 0.17 0.23 rg 1 0 0 1 369 579 Tm (Qty) Tj ET
+BT /F2 10 Tf 0.13 0.17 0.23 rg 1 0 0 1 415 579 Tm (Unit price) Tj ET
+BT /F2 10 Tf 0.13 0.17 0.23 rg 1 0 0 1 504 579 Tm (Amount) Tj ET
+0.96 0.96 0.97 rg 40 537 532 33 re f
+BT /F1 10 Tf 0.13 0.17 0.23 rg 1 0 0 1 48 549 Tm (RD2-202145) Tj ET
+BT /F1 10 Tf 0.13 0.17 0.23 rg 1 0 0 1 186 549 Tm (Dress) Tj ET
+BT /F1 10 Tf 0.13 0.17 0.23 rg 1 0 0 1 372 549 Tm (2) Tj ET
+BT /F1 10 Tf 0.13 0.17 0.23 rg 1 0 0 1 415 549 Tm (352.00) Tj ET
+BT /F1 10 Tf 0.13 0.17 0.23 rg 1 0 0 1 504 549 Tm (704.00) Tj ET
+BT /F1 10 Tf 0.13 0.17 0.23 rg 1 0 0 1 48 516 Tm (RD2-28) Tj ET
+BT /F1 10 Tf 0.13 0.17 0.23 rg 1 0 0 1 186 516 Tm (Top) Tj ET
+BT /F1 10 Tf 0.13 0.17 0.23 rg 1 0 0 1 372 516 Tm (5) Tj ET
+BT /F1 10 Tf 0.13 0.17 0.23 rg 1 0 0 1 415 516 Tm (60.00) Tj ET
+BT /F1 10 Tf 0.13 0.17 0.23 rg 1 0 0 1 504 516 Tm (300.00) Tj ET
+0.96 0.96 0.97 rg 40 471 532 33 re f
+BT /F1 10 Tf 0.13 0.17 0.23 rg 1 0 0 1 48 483 Tm (TEST4) Tj ET
+BT /F1 10 Tf 0.13 0.17 0.23 rg 1 0 0 1 186 483 Tm (TEST4) Tj ET
+BT /F1 10 Tf 0.13 0.17 0.23 rg 1 0 0 1 372 483 Tm (3) Tj ET
+BT /F1 10 Tf 0.13 0.17 0.23 rg 1 0 0 1 415 483 Tm (200.00) Tj ET
+BT /F1 10 Tf 0.13 0.17 0.23 rg 1 0 0 1 504 483 Tm (600.00) Tj ET
+BT /F1 10 Tf 0.13 0.17 0.23 rg 1 0 0 1 48 450 Tm (INVALID-SKU-9001) Tj ET
+BT /F1 10 Tf 0.13 0.17 0.23 rg 1 0 0 1 186 450 Tm (Sample unknown product) Tj ET
+BT /F1 10 Tf 0.13 0.17 0.23 rg 1 0 0 1 372 450 Tm (1) Tj ET
+BT /F1 10 Tf 0.13 0.17 0.23 rg 1 0 0 1 415 450 Tm (25.00) Tj ET
+BT /F1 10 Tf 0.13 0.17 0.23 rg 1 0 0 1 504 450 Tm (25.00) Tj ET
+0.96 0.96 0.97 rg 40 405 532 33 re f
+BT /F1 10 Tf 0.13 0.17 0.23 rg 1 0 0 1 48 417 Tm (INVALID-SKU-9002) Tj ET
+BT /F1 10 Tf 0.13 0.17 0.23 rg 1 0 0 1 186 417 Tm (Sample unknown accessory) Tj ET
+BT /F1 10 Tf 0.13 0.17 0.23 rg 1 0 0 1 372 417 Tm (4) Tj ET
+BT /F1 10 Tf 0.13 0.17 0.23 rg 1 0 0 1 415 417 Tm (12.00) Tj ET
+BT /F1 10 Tf 0.13 0.17 0.23 rg 1 0 0 1 504 417 Tm (48.00) Tj ET
+BT /F2 12 Tf 0.13 0.17 0.23 rg 1 0 0 1 370 373 Tm (Order total \(USD\)) Tj ET
+BT /F2 12 Tf 0.13 0.17 0.23 rg 1 0 0 1 504 373 Tm (1677.00) Tj ET
+BT /F1 10 Tf 0.40 0.43 0.48 rg 1 0 0 1 40 65 Tm (Sample purchase order for import testing) Tj ET
+endstream
+endobj
+xref
+0 7
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000251 00000 n 
+0000000321 00000 n 
+0000000396 00000 n 
+trailer
+<< /Size 7 /Root 1 0 R >>
+startxref
+3381
+%%EOF

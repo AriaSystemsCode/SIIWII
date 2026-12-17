@@ -1,5 +1,4 @@
 import { Component, OnDestroy } from "@angular/core";
-import * as pdfjsLib from "pdfjs-dist/legacy/build/pdf";
 import { forkJoin, of } from "rxjs";
 import { catchError, finalize, map } from "rxjs/operators";
 import { OrderDocumentImportService } from "./order-document-import.service";
@@ -22,7 +21,7 @@ export class OrderDocumentImportComponent implements OnDestroy {
     processingStage = 0;
     elapsedSeconds = 0;
     processingDurationSeconds: number | null = null;
-    stepDurationsSeconds: Array<number | null> = [null, null, null];
+    stepDurationsSeconds: Array<number | null> = [null, null, null, null];
     private processingStartedAt: number | null = null;
     private currentStepStartedAt: number | null = null;
     private elapsedTimer: number | null = null;
@@ -43,12 +42,12 @@ export class OrderDocumentImportComponent implements OnDestroy {
 
     get processingSteps(): string[] {
         if (this.isExcelFile) {
-            return ["Read workbook data", "Extract with local Ollama", "Prepare draft for review"];
+            return ["Read workbook data", this.processingState === "complete" && this.draft?.provider === "Excel" ? "Use Excel fallback" : "Extract order with AI", "Validate products, stock & prices", "Prepare draft for review"];
         }
         if (this.isEmailFile) {
-            return ["Read email and attachments", "Extract with local Ollama", "Prepare draft for review"];
+            return ["Read email and attachments", "Extract with AI", "Validate products, stock & prices", "Prepare draft for review"];
         }
-        return ["Read PDF text", "Extract with local Ollama", "Prepare draft for review"];
+        return ["Prepare PDF", "Extract with AI", "Validate products, stock & prices", "Prepare draft for review"];
     }
 
     onFileSelected(event: Event): void {
@@ -90,66 +89,51 @@ export class OrderDocumentImportComponent implements OnDestroy {
         this.validationMessages = [];
         this.isExtracting = true;
         this.startProcessingTimer();
-        this.readDocumentText(this.selectedFile)
-            .then(extractedText => {
-                if (!this.isExcelFile && !this.isEmailFile) {
-                    this.stepDurationsSeconds[0] = this.getCurrentStepElapsedSeconds();
+        this.processingStage = 1;
+        this.currentStepStartedAt = Date.now();
+        this.importService.extract(this.selectedFile)
+            .pipe(finalize(() => this.isExtracting = false))
+            .subscribe({
+                next: draft => {
+                    if (draft.sourceReadDurationSeconds != null) {
+                        this.stepDurationsSeconds[0] = draft.sourceReadDurationSeconds;
+                    }
+                    this.stepDurationsSeconds[1] = draft.aiExtractionDurationSeconds ?? this.getCurrentStepElapsedSeconds();
+                    this.stepDurationsSeconds[2] = draft.catalogValidationDurationSeconds ?? null;
+                    this.processingStage = 3;
+                    this.currentStepStartedAt = Date.now();
+                    const hasOrderContent = !!(
+                        draft.orderNumber || draft.orderDate || draft.buyerCompanyName ||
+                        draft.sellerCompanyName || draft.reference || draft.items?.length
+                    );
+                    this.draft = {
+                        ...draft,
+                        uncertainFields: draft.uncertainFields || [],
+                        warnings: draft.warnings || [],
+                        items: (draft.items || []).map(item => ({
+                            ...item,
+                            amount: item.amount ?? this.calculateAmount(item)
+                        }))
+                    };
+                    if (!hasOrderContent) {
+                        this.draft.warnings.unshift("The AI provider returned no order fields. Check the source document, then try again or enter the draft manually.");
+                        this.finishProcessing("empty");
+                        return;
+                    }
+                    this.finishProcessing("complete");
+                },
+                error: error => {
+                    this.errorMessage = error?.error?.error?.message || error?.error?.message || "Could not extract the order. Check the configured AI provider.";
+                    this.finishProcessing("error");
                 }
-                this.processingStage = 1;
-                this.currentStepStartedAt = Date.now();
-                this.importService.extract(this.selectedFile!, extractedText)
-                    .pipe(finalize(() => this.isExtracting = false))
-                    .subscribe({
-                        next: draft => {
-                            if (draft.sourceReadDurationSeconds != null) {
-                                this.stepDurationsSeconds[0] = draft.sourceReadDurationSeconds;
-                            }
-                            this.stepDurationsSeconds[1] = draft.aiExtractionDurationSeconds ?? this.getCurrentStepElapsedSeconds();
-                            this.processingStage = 2;
-                            this.currentStepStartedAt = Date.now();
-                            const hasOrderContent = !!(
-                                draft.orderNumber || draft.orderDate || draft.buyerCompanyName ||
-                                draft.sellerCompanyName || draft.reference || draft.items?.length
-                            );
-                            this.draft = {
-                                ...draft,
-                                uncertainFields: draft.uncertainFields || [],
-                                warnings: draft.warnings || [],
-                                items: (draft.items || []).map(item => ({
-                                    ...item,
-                                    amount: item.amount ?? this.calculateAmount(item)
-                                }))
-                            };
-                            if (!hasOrderContent) {
-                                this.draft.warnings.unshift("The local model returned no order fields. Check that the source text is readable, then try again or enter the draft manually.");
-                                this.finishProcessing("empty");
-                                return;
-                            }
-
-                            this.finishProcessing("complete");
-                        },
-                        error: error => {
-                            this.errorMessage = error?.error?.error?.message || error?.error?.message || "Could not extract the order. Check that the configured local model is running.";
-                            this.finishProcessing("error");
-                        }
-                    });
-            })
-            .catch(error => {
-                this.errorMessage = error?.message || "Could not prepare the selected order document.";
-                this.finishProcessing("error");
             });
     }
-
-    private readDocumentText(file: File): Promise<string> {
-        return file.name.toLowerCase().endsWith(".pdf") ? this.readPdfText(file) : Promise.resolve("");
-    }
-
     private startProcessingTimer(): void {
         this.clearElapsedTimer();
         this.processingState = "processing";
         this.processingStage = 0;
         this.processingDurationSeconds = null;
-        this.stepDurationsSeconds = [null, null, null];
+        this.stepDurationsSeconds = [null, null, null, null];
         this.processingStartedAt = Date.now();
         this.currentStepStartedAt = this.processingStartedAt;
         this.elapsedSeconds = 0;
@@ -194,12 +178,14 @@ export class OrderDocumentImportComponent implements OnDestroy {
         }
         return this.processingStage === 0
             ? this.isEmailFile ? "Reading email" : this.isExcelFile ? "Reading workbook" : "Reading PDF text"
-            : "Extracting order with local Ollama";
+            : this.isExcelFile ? "Processing workbook" : "Extracting order with AI";
     }
 
     get processingStatusDetail(): string {
         if (this.processingState === "complete") {
-            return "Check the extracted order, catalog suggestions, and source document before continuing.";
+            return this.draft?.provider === "Excel"
+                ? "Gemini was unavailable. The draft was read from Excel. Review all fields and validate products."
+                : "Check the extracted order, catalog suggestions, and source document before continuing.";
         }
         if (this.processingState === "empty") {
             return "The model finished, but it could not identify order fields. You can retry or enter the draft manually.";
@@ -209,16 +195,16 @@ export class OrderDocumentImportComponent implements OnDestroy {
         }
         if (this.processingStage === 0) {
             if (this.isEmailFile) {
-                return "Preparing the email and supported attachments for local extraction.";
+                return "Preparing the email and supported attachments for extraction.";
             }
-            return this.isExcelFile ? "Preparing the workbook for local extraction." : "Reading selectable text from each PDF page in your browser.";
+            return this.isExcelFile ? "Preparing the workbook for extraction." : "Preparing the PDF on the server for the configured AI provider.";
         }
         if (this.isEmailFile) {
-            return "The backend is reading the email while Ollama extracts the order and checks products against your catalog. This can take a few minutes.";
+            return "The backend is reading the email and extracting the order with the configured AI provider. Catalog checks use your shared products.";
         }
         return this.isExcelFile
-            ? "The backend is reading workbook cells while Ollama extracts the order and checks products against your catalog. This can take a few minutes."
-            : "Ollama is extracting the order and checking products against your catalog. This can take a few minutes.";
+            ? "The backend is extracting the workbook order and will then check the shared catalog."
+            : "The backend is extracting the order and will then check the shared catalog.";
     }
 
     isStepComplete(index: number): boolean {
@@ -226,7 +212,7 @@ export class OrderDocumentImportComponent implements OnDestroy {
             return true;
         }
         if (this.processingState === "empty") {
-            return index < 2;
+            return index < 3;
         }
         if (this.processingState === "error") {
             return index < this.processingStage;
@@ -243,7 +229,7 @@ export class OrderDocumentImportComponent implements OnDestroy {
     }
 
     isStepWarning(index: number): boolean {
-        return this.processingState === "empty" && index === 2;
+        return this.processingState === "empty" && index === 3;
     }
 
     formatDuration(totalSeconds: number): string {
@@ -280,55 +266,40 @@ export class OrderDocumentImportComponent implements OnDestroy {
         return `${minutes}m ${seconds}s`;
     }
 
-    private async readPdfText(file: File): Promise<string> {
-        (pdfjsLib as any).GlobalWorkerOptions.workerSrc = "/assets/pdfjs/pdf.worker.min.mjs";
-        const loadingTask = (pdfjsLib as any).getDocument({ data: new Uint8Array(await file.arrayBuffer()) });
-        const pdf = await loadingTask.promise;
-        const pages: string[] = [];
-
-        try {
-            for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber++) {
-                const page = await pdf.getPage(pageNumber);
-                const content = await page.getTextContent();
-                const rows: Array<{ y: number; cells: Array<{ x: number; text: string }> }> = [];
-                content.items.forEach((item: any) => {
-                    const text = (item.str || "").trim();
-                    if (!text) {
-                        return;
-                    }
-
-                    const x = Number(item.transform?.[4] || 0);
-                    const y = Number(item.transform?.[5] || 0);
-                    let row = rows.find(candidate => Math.abs(candidate.y - y) <= 1.5);
-                    if (!row) {
-                        row = { y, cells: [] };
-                        rows.push(row);
-                    }
-                    row.cells.push({ x, text });
-                });
-
-                const pageText = rows
-                    .sort((left, right) => right.y - left.y)
-                    .map(row => row.cells.sort((left, right) => left.x - right.x).map(cell => cell.text).join(" | "))
-                    .join("\n");
-                pages.push(`PAGE ${pageNumber}\n${pageText}`);
-            }
-        } finally {
-            await pdf.destroy();
-        }
-
-        return pages.join("\n").trim();
-    }
-
     addLine(): void {
         if (this.draft) {
             this.draft.items.push({ itemCode: "", description: "", quantity: 1, unitPrice: 0, discount: 0, amount: 0 });
         }
     }
 
+    clearCatalogMatch(item: OrderImportLineDraft): void {
+        item.catalogItemId = null;
+        item.catalogItemCode = null;
+        item.catalogItemName = null;
+        item.catalogItemPrice = null;
+        item.catalogMatchStatus = "Not checked";
+        item.catalogDetails = null;
+        item.catalogMatches = [];
+        item.catalogValidationMessage = null;
+        item.stockStatus = null;
+        item.priceStatus = null;
+    }
+
+    clearStockStatuses(): void {
+        this.draft?.items.forEach(item => item.stockStatus = null);
+    }
+
+    clearPriceStatuses(): void {
+        this.draft?.items.forEach(item => item.priceStatus = null);
+    }
+
     useCatalogMatch(item: OrderImportDraft["items"][number]): void {
         if (item.catalogItemCode) {
             item.itemCode = item.catalogItemCode;
+            item.catalogMatchStatus = "Selected";
+            item.catalogDetails = null;
+            item.stockStatus = null;
+            item.priceStatus = null;
         }
     }
 
@@ -400,6 +371,7 @@ export class OrderDocumentImportComponent implements OnDestroy {
                 result.item.catalogValidationMessage = validation?.message || null;
                 if (validation?.valid) {
                     matched++;
+                    this.checkStockAndPrices(result.item);
                 } else {
                     unmatched++;
                 }
@@ -418,10 +390,14 @@ export class OrderDocumentImportComponent implements OnDestroy {
         item.catalogMatchStatus = "Selected";
         item.catalogDetails = null;
         item.catalogDetailsError = null;
+        item.stockStatus = null;
+        item.priceStatus = null;
     }
 
     checkStockAndPrices(item: OrderImportLineDraft): void {
-        const code = item.catalogItemCode || item.itemCode;
+        // A suggested product can have a different code. Require selection before checking it.
+        const code = ["Matched", "Selected"].includes(item.catalogMatchStatus || "")
+            ? item.catalogItemCode || item.itemCode : item.itemCode;
         if (!code || item.catalogDetailsLoading) {
             return;
         }
@@ -431,7 +407,19 @@ export class OrderDocumentImportComponent implements OnDestroy {
         this.importService.getProductDetails(code)
             .pipe(finalize(() => item.catalogDetailsLoading = false))
             .subscribe({
-                next: details => item.catalogDetails = details,
+                next: details => {
+                    item.catalogDetails = details;
+                    const required = item.catalogItemId == null ? item.quantity : (this.draft?.items || [])
+                        .filter(line => line.catalogItemId === item.catalogItemId && ["Matched", "Selected"].includes(line.catalogMatchStatus || ""))
+                        .reduce((sum, line) => sum + Math.max(0, line.quantity || 0), 0);
+                    item.stockStatus = details.stockAvailability == null || item.quantity == null
+                        ? "Unknown" : details.stockAvailability >= (required || item.quantity) ? "Available" : "Insufficient stock";
+                    const prices = (details.priceOptions || []).filter(price =>
+                        price.isDefault && price.price != null && !!price.currencyCode &&
+                        price.currencyCode.toLowerCase() === this.draft?.currencyCode?.toLowerCase());
+                    item.priceStatus = item.unitPrice == null || prices.length !== 1
+                        ? "Verify price and currency" : item.unitPrice === prices[0].price ? "Matches catalog" : "Price differs";
+                },
                 error: error => item.catalogDetailsError = this.getMcpErrorMessage(error)
             });
     }

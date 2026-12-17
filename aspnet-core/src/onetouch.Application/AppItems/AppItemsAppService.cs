@@ -392,6 +392,8 @@ namespace onetouch.AppItems
                 .WhereIf(input.FilterType == ItemsFilterTypesEnum.MyItems || input.FilterType == ItemsFilterTypesEnum.MyListing, a => a.TenantId == AbpSession.TenantId)
                 .WhereIf(input.FilterType == ItemsFilterTypesEnum.MyOwnedItems, a => a.TenantId == AbpSession.TenantId && a.TenantOwner == AbpSession.TenantId)
                 .WhereIf(input.FilterType == ItemsFilterTypesEnum.MyPatrnersItems, a => a.TenantId == AbpSession.TenantId && a.TenantOwner != AbpSession.TenantId)
+                .WhereIf(input.FilterType == ItemsFilterTypesEnum.MySharedCatalog, a => a.TenantId == AbpSession.TenantId
+                    && (a.TenantOwner != AbpSession.TenantId || a.SharingLevel != 0))
                 //T-SII-20230618.0001,1 MMT 06/20/2023 Enhance Product browse page[End]
                 //xx
                 .WhereIf(input.ScalesFilters != null && input.ScalesFilters.Count() > 0, a => a.ItemSizeScaleHeadersFkList.Any(r => allScales.Contains(r.Name.TrimEnd())))
@@ -401,7 +403,8 @@ namespace onetouch.AppItems
                 .WhereIf(input.EntityObjectTypeId > 0, e => e.EntityFk.EntityObjectTypeId == input.EntityObjectTypeId)
                 .WhereIf(input.CategoryFilters != null && input.CategoryFilters.Count() > 0, e => e.EntityFk.EntityCategories.Any(r => allCategories.Contains(r.EntityObjectCategoryId)))
                 .WhereIf(input.ClassificationFilters != null && input.ClassificationFilters.Count() > 0, e => e.EntityFk.EntityClassifications.Any(r => input.ClassificationFilters.Contains(r.EntityObjectClassificationId)))
-                .WhereIf(!string.IsNullOrWhiteSpace(input.Filter), e => false || e.Name.Contains(input.Filter) || e.Code.Contains(input.Filter) || e.Description.Contains(input.Filter))
+                .WhereIf(!string.IsNullOrWhiteSpace(input.Filter), e => false || e.Name.Contains(input.Filter) || e.Code.Contains(input.Filter) || e.Description.Contains(input.Filter)
+                    || (e.ManufacturerCode != null && e.ManufacturerCode.Contains(input.Filter)))
                     //T-SII-20230618.0001,1 MMT 06/20/2023 Enhance Product browse page[Start]
                     //D-SII-20230918.0001,1 MMT 09/19/2023 Display Items only and exclude listing[T-SII-20230829.0001][Start]
                     .Where(x => x.ParentId == null && x.TenantId == AbpSession.TenantId && x.ItemType == 0);
@@ -767,6 +770,7 @@ namespace onetouch.AppItems
 
                 appItem.ParentFkList = varAppItems;
                 var output = new GetAppItemDetailForViewDto { AppItem = ObjectMapper.Map<AppItemForViewDto>(appItem) };
+                output.AppItem.AppItemPriceInfos = ObjectMapper.Map<List<AppItemPriceInfo>>(appItem.ItemPricesFkList);
                 if (appItem.ManufacturerCode == null && (appItem.TenantOwner == AbpSession.TenantId || appItem.TenantOwner == null || appItem.TenantOwner == 0))
                 {
                     output.AppItem.ManufacturerCode = appItem.Code;

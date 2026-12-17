@@ -10,6 +10,8 @@ export interface OrderImportLineDraft {
     catalogItemName?: string | null;
     catalogItemPrice?: number | null;
     catalogMatchStatus?: string | null;
+    stockStatus?: string | null;
+    priceStatus?: string | null;
     catalogMatches?: CatalogSearchProduct[];
     catalogSearching?: boolean;
     catalogSearchError?: string | null;
@@ -53,6 +55,7 @@ export interface OrderImportDraft {
     provider: string;
     sourceReadDurationSeconds?: number | null;
     aiExtractionDurationSeconds?: number | null;
+    catalogValidationDurationSeconds?: number | null;
     orderNumber: string | null;
     orderDate: string | null;
     reference: string | null;

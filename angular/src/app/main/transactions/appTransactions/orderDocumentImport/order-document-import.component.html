@@ -6,12 +6,12 @@
             </div>
         </div>
         <div class="kt-portlet__body">
-            <p class="text-muted">Upload a PDF, Excel workbook, or EML email. PDF text is read in your browser; XLSX cells and EML email content are read by the backend. Ollama prepares an editable draft. MCP search, validation, stock, and price checks use only products shared with your tenant; this page does not create a transaction.</p>
+            <p class="text-muted">Upload a PDF, Excel workbook, or EML email. The configured AI provider reads the order and prepares an editable draft. Catalog search, validation, stock, and price checks use only products shared with your tenant. This page does not create a transaction.</p>
 
             <div class="form-group mb-2">
                     <label for="orderFile">Order document</label>
                     <input id="orderFile" type="file" class="form-control-file" accept="application/pdf,.pdf,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,.eml,message/rfc822" [disabled]="isExtracting" (change)="onFileSelected($event)" />
-                    <small class="form-text text-muted">PDF, XLSX, or EML, up to 20 MB. EML body text and XLSX attachments are supported; PDF attachments inside EML must be saved and uploaded separately. Scanned PDFs need OCR.</small>
+                    <small class="form-text text-muted">PDF, XLSX, or EML, up to 20 MB. Gemini also reads EML PDF attachments up to 12 MB combined. XLSX attachments are supported. Gemini reads standalone scanned PDFs. Other providers require selectable PDF text.</small>
             </div>
             <div class="mb-4">
                 <button type="button" class="btn btn-primary" [disabled]="!selectedFile || isExtracting" (click)="extractOrder()">
@@ -72,7 +72,7 @@
                 <div class="alert alert-info">
                     Review and correct every field.
                     <span *ngIf="orderDraft.uncertainFields.length">Check these uncertain fields: <strong>{{ orderDraft.uncertainFields.join(', ') }}</strong>.</span>
-                    <span *ngIf="!orderDraft.uncertainFields.length">The model did not flag uncertain fields; verify the values against the source file anyway.</span>
+                    <span *ngIf="!orderDraft.uncertainFields.length">Verify the values against the source file.</span>
                     This screen does not save to the transaction database.
                 </div>
                 <div *ngFor="let warning of orderDraft.warnings" class="alert alert-warning py-2">{{ warning }}</div>
@@ -82,7 +82,7 @@
                     <div class="form-group col-md-3"><label>Order number</label><input class="form-control" [(ngModel)]="orderDraft.orderNumber" name="orderNumber"></div>
                     <div class="form-group col-md-3"><label>Order date</label><input class="form-control" [(ngModel)]="orderDraft.orderDate" name="orderDate" placeholder="YYYY-MM-DD"></div>
                     <div class="form-group col-md-3"><label>Reference</label><input class="form-control" [(ngModel)]="orderDraft.reference" name="reference"></div>
-                    <div class="form-group col-md-3"><label>Currency</label><input class="form-control" [(ngModel)]="orderDraft.currencyCode" name="currencyCode"></div>
+                    <div class="form-group col-md-3"><label>Currency</label><input class="form-control" [(ngModel)]="orderDraft.currencyCode" (ngModelChange)="clearPriceStatuses()" name="currencyCode"></div>
                 </div>
 
                 <div class="form-row">
@@ -108,7 +108,7 @@
                         <tbody>
                             <tr *ngFor="let item of orderDraft.items; let i = index">
                                 <td>
-                                    <input class="form-control form-control-sm" [(ngModel)]="item.itemCode" [name]="'itemCode' + i">
+                                    <input class="form-control form-control-sm" [(ngModel)]="item.itemCode" (ngModelChange)="clearCatalogMatch(item)" [name]="'itemCode' + i">
                                     <div *ngIf="item.catalogMatchStatus === 'Suggested'" class="small text-success mt-1">
                                         Suggested catalog product: <strong>{{ item.catalogItemCode }}</strong> — {{ item.catalogItemName }}
                                         <span *ngIf="item.catalogItemPrice != null">(catalog price {{ item.catalogItemPrice }})</span>
@@ -136,7 +136,8 @@
                                     <div *ngIf="item.catalogDetails as details" class="small border rounded p-2 mt-2">
                                         <div><strong>Catalog stock:</strong> {{ formatCatalogStock(details) }}</div>
                                         <div><strong>Catalog price:</strong> {{ details.price != null ? details.price : 'Not provided' }}</div>
-                                        <div *ngIf="catalogPriceDiffers(item)" class="text-warning">Order unit price differs from the catalog price. Check currency and pricing terms; the order value was not changed.</div>
+                                        <div *ngIf="item.stockStatus"><strong>Stock check:</strong> {{ item.stockStatus }}</div>
+                                        <div *ngIf="item.priceStatus" [ngClass]="item.priceStatus === 'Matches catalog' ? 'text-success' : 'text-warning'"><strong>Price check:</strong> {{ item.priceStatus }}</div>
                                         <div *ngIf="details.priceOptions?.length" class="mt-1">
                                             <strong>Price options:</strong>
                                             <div *ngFor="let option of details.priceOptions">
@@ -150,14 +151,14 @@
                                     </button>
                                 </td>
                                 <td><input class="form-control form-control-sm" [(ngModel)]="item.description" [name]="'description' + i"></td>
-                                <td><input class="form-control form-control-sm" type="number" min="0" step="any" [(ngModel)]="item.quantity" [name]="'quantity' + i"></td>
-                                <td><input class="form-control form-control-sm" type="number" min="0" step="any" [(ngModel)]="item.unitPrice" [name]="'unitPrice' + i"></td>
+                                <td><input class="form-control form-control-sm" type="number" min="0" step="any" [(ngModel)]="item.quantity" (ngModelChange)="clearStockStatuses()" [name]="'quantity' + i"></td>
+                                <td><input class="form-control form-control-sm" type="number" min="0" step="any" [(ngModel)]="item.unitPrice" (ngModelChange)="item.priceStatus = null" [name]="'unitPrice' + i"></td>
                                 <td><input class="form-control form-control-sm" type="number" min="0" step="any" [(ngModel)]="item.discount" [name]="'discount' + i"></td>
-                                <td>{{ calculateAmount(item) ?? '—' }}</td>
+                                <td>{{ calculateAmount(item) == null ? '—' : (calculateAmount(item) | number:'1.2-4') }}</td>
                                 <td><button type="button" class="btn btn-sm btn-link text-danger" (click)="removeLine(i)">Remove</button></td>
                             </tr>
                         </tbody>
-                        <tfoot><tr><th colspan="5" class="text-right">Draft total</th><th>{{ totalAmount }}</th><th></th></tr></tfoot>
+                        <tfoot><tr><th colspan="5" class="text-right">Draft total</th><th>{{ totalAmount | number:'1.2-4' }}</th><th></th></tr></tfoot>
                     </table>
                 </div>
 

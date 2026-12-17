@@ -116,7 +116,8 @@ namespace onetouch.AppItems.Dtos
         Public,
         SharedWithMeAndPublic,
         MyOwnedItems,
-        MyPatrnersItems
+        MyPatrnersItems,
+        MySharedCatalog
            
     }
 

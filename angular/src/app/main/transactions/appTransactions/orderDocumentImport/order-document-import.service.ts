@@ -12,10 +12,9 @@ export class OrderDocumentImportService {
 
     constructor(private readonly http: HttpClient) {}
 
-    extract(file: File, extractedText: string): Observable<OrderImportDraft> {
+    extract(file: File): Observable<OrderImportDraft> {
         const formData = new FormData();
         formData.append("file", file, file.name);
-        formData.append("extractedText", extractedText);
         return this.http.post<any>(this.extractUrl, formData).pipe(
             map(response => response?.result ?? response?.Result ?? response as OrderImportDraft)
         );

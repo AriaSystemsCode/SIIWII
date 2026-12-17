@@ -26,7 +26,7 @@ namespace onetouch.AppItems
                 {
                     Name = "search_products",
                     Title = "Search SIIWII products",
-                    Description = "Search partner-shared products available to the authenticated user's current SIIWII tenant by item code, manufacturer code, name, or description.",
+                    Description = "Search shared products available to the authenticated user's current SIIWII tenant by item code, manufacturer code, name, or description.",
                     InputSchema = new JObject
                     {
                         ["type"] = "object",
@@ -43,7 +43,7 @@ namespace onetouch.AppItems
                 {
                     Name = "get_product_details",
                     Title = "Get SIIWII product details",
-                    Description = "Get a partner-shared product's current catalog data, including stock, price options, and structured attributes. Requires the product code returned by search_products.",
+                    Description = "Get a shared catalog product's current catalog data, including stock, price options, and structured attributes. Requires the product code returned by search_products.",
                     InputSchema = new JObject
                     {
                         ["type"] = "object",
@@ -102,7 +102,7 @@ namespace onetouch.AppItems
             var page = await _appItemsAppService.GetAll(new GetAllAppItemsInput
             {
                 Filter = query,
-                FilterType = ItemsFilterTypesEnum.MyPatrnersItems,
+                FilterType = ItemsFilterTypesEnum.MySharedCatalog,
                 MaxResultCount = limit,
                 SkipCount = 0,
                 Sorting = "id asc"
@@ -136,17 +136,19 @@ namespace onetouch.AppItems
             var page = await _appItemsAppService.GetAll(new GetAllAppItemsInput
             {
                 Filter = code,
-                FilterType = ItemsFilterTypesEnum.MyPatrnersItems,
+                FilterType = ItemsFilterTypesEnum.MySharedCatalog,
                 MaxResultCount = 20,
                 SkipCount = 0,
                 Sorting = "id asc"
             });
-            var match = page.Items.FirstOrDefault(x => string.Equals(x.AppItem.Code, code, StringComparison.OrdinalIgnoreCase)
-                || string.Equals(x.AppItem.ManufacturerCode, code, StringComparison.OrdinalIgnoreCase));
-            if (match == null)
+            var matches = page.Items.Where(x => string.Equals(x.AppItem.Code, code, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(x.AppItem.ManufacturerCode, code, StringComparison.OrdinalIgnoreCase)).ToList();
+            if (matches.Count != 1)
             {
-                return Error("No matching product was found in the authenticated user's catalog.");
+                return Error(matches.Count == 0 ? "No matching product was found in the authenticated user's catalog."
+                    : "Multiple shared products have this code. Review the catalog before checking prices.");
             }
+            var match = matches[0];
 
             var detail = await _appItemsAppService.GetAppItemForView(new GetAppItemWithPagedAttributesForViewInput
             {
@@ -171,14 +173,25 @@ namespace onetouch.AppItems
                 ["name"] = item.Name,
                 ["manufacturerCode"] = item.ManufacturerCode,
                 ["description"] = item.Description,
-                ["price"] = item.Price,
+                // The scoped list applies the catalog's MSRP/RRP and variation price rules.
+                ["price"] = match.AppItem.Price,
                 ["minPrice"] = item.MinPrice,
                 ["maxPrice"] = item.MaxPrice,
                 ["taxRate"] = item.TaxRate,
                 ["stockAvailability"] = item.StockAvailability,
                 ["entityType"] = item.EntityObjectTypeName,
                 ["extraData"] = JToken.FromObject(item.EntityExtraData ?? new List<AppEntityExtraDataDto>()),
-                ["priceOptions"] = JToken.FromObject(item.AppItemPriceInfos ?? new List<AppItemPriceInfo>())
+                ["priceOptions"] = new JArray((item.AppItemPriceInfos ?? new List<AppItemPriceInfo>()).Select(price => new JObject
+                {
+                    ["code"] = price.Code,
+                    ["price"] = price.Price,
+                    ["currencyCode"] = price.CurrencyCode,
+                    ["currencySymbol"] = price.CurrencySymbol,
+                    ["currencyName"] = price.CurrencyName,
+                    ["isDefault"] = price.IsDefault,
+                    ["buyerSSIN"] = price.BuyerSSIN,
+                    ["sellerSSIN"] = price.SellerSSIN
+                }))
             });
         }
 
@@ -195,16 +208,17 @@ namespace onetouch.AppItems
             var page = await _appItemsAppService.GetAll(new GetAllAppItemsInput
             {
                 Filter = query,
-                FilterType = ItemsFilterTypesEnum.MyPatrnersItems,
+                FilterType = ItemsFilterTypesEnum.MySharedCatalog,
                 MaxResultCount = 10,
                 SkipCount = 0,
                 Sorting = "id asc"
             });
 
-            var exactMatch = string.IsNullOrWhiteSpace(code)
-                ? null
-                : page.Items.FirstOrDefault(item => string.Equals(item.AppItem.Code, code, StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(item.AppItem.ManufacturerCode, code, StringComparison.OrdinalIgnoreCase));
+            var exactMatches = string.IsNullOrWhiteSpace(code)
+                ? new List<GetAppItemForViewDto>()
+                : page.Items.Where(item => string.Equals(item.AppItem.Code, code, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(item.AppItem.ManufacturerCode, code, StringComparison.OrdinalIgnoreCase)).ToList();
+            var exactMatch = exactMatches.Count == 1 ? exactMatches[0] : null;
 
             // If the code was mistyped, use the description to return reviewable candidates.
             if (exactMatch == null && !string.IsNullOrWhiteSpace(code) && !string.IsNullOrWhiteSpace(description))
@@ -212,7 +226,7 @@ namespace onetouch.AppItems
                 page = await _appItemsAppService.GetAll(new GetAllAppItemsInput
                 {
                     Filter = description,
-                    FilterType = ItemsFilterTypesEnum.MyPatrnersItems,
+                    FilterType = ItemsFilterTypesEnum.MySharedCatalog,
                     MaxResultCount = 10,
                     SkipCount = 0,
                     Sorting = "id asc"
@@ -244,7 +258,8 @@ namespace onetouch.AppItems
                 ["valid"] = exactMatch != null,
                 ["exactMatch"] = exactMatch != null,
                 ["requiresReview"] = exactMatch == null,
-                ["message"] = exactMatch != null
+                ["message"] = exactMatches.Count > 1 ? "Multiple shared products have this code. Review the candidates."
+                    : exactMatch != null
                     ? "Exact item or manufacturer code found in the catalog."
                     : products.Length > 0
                         ? "No exact code match. Review the catalog suggestions before selecting a product."

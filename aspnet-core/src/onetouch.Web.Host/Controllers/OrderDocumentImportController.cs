@@ -22,7 +22,7 @@ namespace onetouch.Web.Controllers
         [HttpPost("extract")]
         [RequestSizeLimit(MaxUploadSizeBytes)]
         [Consumes("multipart/form-data")]
-        public async Task<OrderImportDraftDto> Extract([FromForm] IFormFile file, [FromForm] string extractedText)
+        public async Task<OrderImportDraftDto> Extract([FromForm] IFormFile file)
         {
             if (file == null)
             {
@@ -36,8 +36,7 @@ namespace onetouch.Web.Controllers
             {
                 FileName = Path.GetFileName(file.FileName),
                 ContentType = file.ContentType,
-                Content = memoryStream.ToArray(),
-                ExtractedText = extractedText
+                Content = memoryStream.ToArray()
             });
         }
     }
