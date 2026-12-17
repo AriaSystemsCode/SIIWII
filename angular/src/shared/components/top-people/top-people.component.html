@@ -10,7 +10,7 @@
         <!-- display top people image  with link to the contact page -->
         <div class="col">
           <img class="small-image"  *ngIf="item?.accountId>0" [src]="attachmentBaseUrl + '/'  + item?.userImage" alt=""
-          [routerLink]="[ '/app/main/marketplace/contacts/view',item?.accountId ]"
+          [routerLink]="[ '/app/main/account/view-marketplace-acc/',item?.accountId ]"
           onerror="this.src='../../../../../assets/placeholders/ranking-placeholder.png'" />
  
           <img class="small-image" *ngIf="item?.accountId==0" [src]="item?.userImage" alt=""
@@ -45,7 +45,7 @@
                   <!-- display top people image  with link to the contact page -->
                   
                     <img [ngClass]="items.length >1 ? 'slide-medium-image' : 'slide-small-image'" *ngIf="item?.accountId>0" [src]="attachmentBaseUrl + '/'  + item?.userImage" alt=""
-                    [routerLink]="[ '/app/main/marketplace/contacts/view',item?.accountId ]"
+                    [routerLink]="[ '/app/main/account/view-marketplace-acc/',item?.accountId ]"
                     onerror="this.src='../../../../../assets/placeholders/TopIndividualContributers.png'" />
            
                     <img [ngClass]="items.length >1 ? 'slide-medium-image' : 'slide-small-image'" *ngIf="item?.accountId==0" [src]="item?.userImage" alt=""
@@ -55,7 +55,7 @@
                   <div class="slide-single-item-body pt-3">
                     <h5>
                         <a class="text-white" *ngIf="item?.accountId>0" href="javascript:;"
-                          [routerLink]="[ '/app/main/marketplace/contacts/view',item?.accountId ]">{{item?.userName}}</a>
+                          [routerLink]="[ '/app/main/account/view-marketplace-acc/',item?.accountId ]">{{item?.userName}}</a>
             
                         <a class="text-white" *ngIf="item?.accountId==0" href="javascript:;">{{item?.userName}}</a>
                     </h5>
