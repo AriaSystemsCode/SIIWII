@@ -103,7 +103,7 @@ namespace onetouch.AppSiiwiiTransaction
                         contents,
                         tools = new[] { new { functionDeclarations = declarations } },
                         generationConfig = new { temperature = 0 }
-                    }, requestToken);
+                    }, requestToken, file.Progress);
                     var content = GetCandidateContent(response);
                     var calls = content.GetProperty("parts").EnumerateArray()
                         .Where(part => part.TryGetProperty("functionCall", out _))
@@ -160,7 +160,7 @@ namespace onetouch.AppSiiwiiTransaction
                     systemInstruction = new { parts = new[] { new { text = Instructions } } },
                     contents = new[] { OrderContent("Return the complete order draft as JSON. Read any attached PDFs together with the email. Catalog results are suggestions. Set catalogItemId only for a clear match from these results, otherwise null.\n\nSOURCE DOCUMENT:\n" + source + "\n\nCATALOG RESULTS:\n" + string.Join("\n", lookupResults), pdfs) },
                     generationConfig = new { temperature = 0, thinkingConfig = new { thinkingLevel = "low" }, responseMimeType = "application/json", responseJsonSchema = CreateSchema() }
-                }, requestToken);
+                }, requestToken, file.Progress);
                 var finalContent = GetCandidateContent(finalResponse);
                 var output = string.Concat(finalContent.GetProperty("parts").EnumerateArray()
                     .Where(part => !part.TryGetProperty("thought", out var thought) || thought.ValueKind != JsonValueKind.True)
@@ -207,7 +207,8 @@ namespace onetouch.AppSiiwiiTransaction
             }
         }
 
-        private async Task<JsonElement> GenerateAsync(HttpClient client, object body, CancellationToken cancellationToken)
+        private async Task<JsonElement> GenerateAsync(HttpClient client, object body, CancellationToken cancellationToken,
+            Action<string, string> progress)
         {
             var json = JsonSerializer.Serialize(body);
             for (var attempt = 0; ; attempt++)
@@ -216,7 +217,25 @@ namespace onetouch.AppSiiwiiTransaction
                     "https://generativelanguage.googleapis.com/v1beta/models/" + Uri.EscapeDataString(_model) + ":generateContent");
                 request.Headers.Add("x-goog-api-key", _apiKey);
                 request.Content = new StringContent(json, Encoding.UTF8, "application/json");
-                using var response = await client.SendAsync(request, cancellationToken);
+                var timer = System.Diagnostics.Stopwatch.StartNew();
+                progress?.Invoke("ai", $"Sending Gemini request, attempt {attempt + 1}. Waiting for response.");
+                HttpResponseMessage response;
+                try
+                {
+                    response = await client.SendAsync(request, cancellationToken);
+                }
+                catch (OperationCanceledException)
+                {
+                    progress?.Invoke("retry", $"Gemini request stopped after {timer.Elapsed.TotalSeconds:F1}s because its deadline or cancellation was reached.");
+                    throw;
+                }
+                catch (HttpRequestException)
+                {
+                    progress?.Invoke("error", $"Connection to Gemini failed after {timer.Elapsed.TotalSeconds:F1}s.");
+                    throw;
+                }
+                using var responseScope = response;
+                progress?.Invoke("ai", $"Gemini returned HTTP {(int)response.StatusCode} after {timer.Elapsed.TotalSeconds:F1}s.");
                 var transient = response.StatusCode == HttpStatusCode.ServiceUnavailable ||
                     response.StatusCode == HttpStatusCode.BadGateway ||
                     response.StatusCode == HttpStatusCode.GatewayTimeout ||
@@ -226,6 +245,7 @@ namespace onetouch.AppSiiwiiTransaction
                     var retryAfter = response.Headers.RetryAfter?.Delta ??
                         (response.Headers.RetryAfter?.Date - DateTimeOffset.UtcNow) ?? TimeSpan.FromSeconds(2);
                     var delay = TimeSpan.FromSeconds(Math.Clamp(retryAfter.TotalSeconds, 1, 5));
+                    progress?.Invoke("retry", $"Gemini is temporarily unavailable. Retrying in {delay.TotalSeconds:F0}s.");
                     await Task.Delay(delay, cancellationToken);
                     continue;
                 }
@@ -238,6 +258,7 @@ namespace onetouch.AppSiiwiiTransaction
                     throw new UserFriendlyException($"Gemini returned HTTP {(int)response.StatusCode}. Check the backend API key and model access.");
                 }
                 using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+                progress?.Invoke("ai", "Gemini response received and parsed.");
                 return document.RootElement.Clone();
             }
         }

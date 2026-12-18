@@ -11,7 +11,8 @@ namespace onetouch.AppSiiwiiTransaction
     /// <summary>Runs the same read-only catalog tools as MCP after document extraction.</summary>
     internal static class OrderImportCatalogValidator
     {
-        public static async Task ValidateAsync(OrderImportDraftDto draft, ICatalogMcpToolExecutor tools)
+        public static async Task ValidateAsync(OrderImportDraftDto draft, ICatalogMcpToolExecutor tools,
+            Action<string, string> progress = null)
         {
             draft.Warnings ??= new List<string>();
             if (string.IsNullOrWhiteSpace(draft.BuyerCompanyName)) draft.Warnings.Add("Buyer company name is missing.");
@@ -25,8 +26,13 @@ namespace onetouch.AppSiiwiiTransaction
             }
             var validations = new Dictionary<string, CatalogMcpToolExecutionDto>(StringComparer.OrdinalIgnoreCase);
             var details = new Dictionary<string, CatalogMcpToolExecutionDto>(StringComparer.OrdinalIgnoreCase);
+            var lineNumber = 0;
+            var totalLines = draft.Items?.Count ?? 0;
             foreach (var line in draft.Items ?? new List<OrderImportLineDraftDto>())
             {
+                lineNumber++;
+                if (totalLines <= 20 || lineNumber == 1 || lineNumber % 10 == 0)
+                    progress?.Invoke("catalog", $"Checking catalog, stock and price for line {lineNumber} of {totalLines}.");
                 // Catalog fields from an AI response are never authoritative.
                 line.CatalogItemId = null;
                 line.CatalogItemCode = null;
@@ -95,6 +101,7 @@ namespace onetouch.AppSiiwiiTransaction
                 }
                 catch (Exception)
                 {
+                    progress?.Invoke("catalog", $"Catalog check failed for line {lineNumber}. Review this line.");
                     line.CatalogValidationMessage = "Catalog validation failed. Retry the catalog check.";
                     if (line.CatalogMatchStatus != "Matched") line.CatalogMatchStatus = "Search failed";
                     line.StockStatus = "Not checked";

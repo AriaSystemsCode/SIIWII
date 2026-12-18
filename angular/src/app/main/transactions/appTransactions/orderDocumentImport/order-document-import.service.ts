@@ -3,7 +3,7 @@ import { HttpClient, HttpHeaders } from "@angular/common/http";
 import { Observable } from "rxjs";
 import { map } from "rxjs/operators";
 import { AppConsts } from "@shared/AppConsts";
-import { CatalogProductDetails, CatalogSearchProduct, OrderImportDraft } from "./order-document-import.models";
+import { CatalogProductDetails, CatalogSearchProduct, OrderImportDraft, OrderImportProgress } from "./order-document-import.models";
 
 @Injectable({ providedIn: "root" })
 export class OrderDocumentImportService {
@@ -12,11 +12,19 @@ export class OrderDocumentImportService {
 
     constructor(private readonly http: HttpClient) {}
 
-    extract(file: File): Observable<OrderImportDraft> {
+    extract(file: File, progressId: string): Observable<OrderImportDraft> {
         const formData = new FormData();
         formData.append("file", file, file.name);
+        formData.append("progressId", progressId);
         return this.http.post<any>(this.extractUrl, formData).pipe(
             map(response => response?.result ?? response?.Result ?? response as OrderImportDraft)
+        );
+    }
+
+    progress(id: string): Observable<OrderImportProgress | null> {
+        return this.http.get<any>(`${this.extractUrl.replace(/\/extract$/, "")}/progress/${id}`).pipe(
+            map(response => response && Object.prototype.hasOwnProperty.call(response, "result") ? response.result :
+                response && Object.prototype.hasOwnProperty.call(response, "Result") ? response.Result : response ?? null)
         );
     }
 

@@ -72,3 +72,15 @@ export interface OrderImportDraft {
     warnings: string[];
     items: OrderImportLineDraft[];
 }
+export interface OrderImportProgressEvent {
+    stage: string;
+    message: string;
+    elapsedSeconds: number;
+}
+
+export interface OrderImportProgress {
+    events: OrderImportProgressEvent[];
+    elapsedSeconds: number;
+    secondsSinceLastEvent: number;
+    completed: boolean;
+}

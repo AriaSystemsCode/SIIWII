@@ -64,6 +64,22 @@
                 <div *ngIf="processingState === 'processing'" class="order-import-progress" aria-label="Order processing in progress">
                     <span></span>
                 </div>
+
+                <details class="order-import-log" *ngIf="progress?.events?.length" open>
+                    <summary>Processing log</summary>
+                    <p *ngIf="processingState === 'processing' && waitingSeconds >= 15" class="text-warning">
+                        No new server event for {{ formatDuration(waitingSeconds) }}. The current request may still be running.
+                    </p>
+                    <ol>
+                        <li *ngFor="let entry of progress.events" [ngClass]="{'text-danger': entry.stage === 'error', 'text-warning': entry.stage === 'retry'}">
+                            <time>+{{ formatStepDuration(entry.elapsedSeconds) }}</time>
+                            <span>{{ entry.message }}</span>
+                        </li>
+                    </ol>
+                </details>
+                <p *ngIf="processingState === 'processing' && !progress && elapsedSeconds >= 10" class="text-muted mt-2">
+                    Waiting for server progress. The upload or connection may still be in progress.
+                </p>
             </section>
 
             <div *ngIf="errorMessage" class="alert alert-danger">{{ errorMessage }}</div>

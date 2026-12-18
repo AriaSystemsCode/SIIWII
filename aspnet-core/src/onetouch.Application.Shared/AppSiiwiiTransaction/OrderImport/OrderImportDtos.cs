@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 
 namespace onetouch.AppSiiwiiTransaction.OrderImport
@@ -9,7 +10,25 @@ namespace onetouch.AppSiiwiiTransaction.OrderImport
         public byte[] Content { get; set; }
         public string ExtractedText { get; set; }
         public bool ExtractWithoutCatalogTools { get; set; }
+        [System.Text.Json.Serialization.JsonIgnore]
+        [Newtonsoft.Json.JsonIgnore]
+        public Action<string, string> Progress { get; set; }
         public List<OrderImportPdfAttachment> PdfAttachments { get; set; } = new List<OrderImportPdfAttachment>();
+    }
+
+    public class OrderImportProgressEventDto
+    {
+        public string Stage { get; set; }
+        public string Message { get; set; }
+        public double ElapsedSeconds { get; set; }
+    }
+
+    public class OrderImportProgressDto
+    {
+        public List<OrderImportProgressEventDto> Events { get; set; } = new List<OrderImportProgressEventDto>();
+        public double ElapsedSeconds { get; set; }
+        public double SecondsSinceLastEvent { get; set; }
+        public bool Completed { get; set; }
     }
 
     public class OrderImportPdfAttachment

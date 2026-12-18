@@ -56,6 +56,7 @@ namespace onetouch.AppSiiwiiTransaction
             var providerKey = configuration["OrderImport:Provider"];
             if (string.IsNullOrWhiteSpace(providerKey)) providerKey = "OpenAI";
             var useGemini = string.Equals(providerKey, "Gemini", StringComparison.OrdinalIgnoreCase);
+            file.Progress?.Invoke("source", "Reading the order document on the server.");
             // Only attachments decoded by the backend are accepted.
             file.PdfAttachments = new List<OrderImportPdfAttachment>();
             // Extract the order first. Catalog checks are available during review.
@@ -122,8 +123,10 @@ namespace onetouch.AppSiiwiiTransaction
                 throw new UserFriendlyException("Choose a PDF, XLSX, or EML order document.");
             }
             sourceReadTimer.Stop();
+            file.Progress?.Invoke("source", $"Document preparation completed in {sourceReadTimer.Elapsed.TotalSeconds:F1}s.");
 
             var aiExtractionTimer = Stopwatch.StartNew();
+            file.Progress?.Invoke("ai", "Starting order extraction with the configured AI provider.");
             OrderImportDraftDto draft;
             try
             {
@@ -139,11 +142,13 @@ namespace onetouch.AppSiiwiiTransaction
                     }
                     catch (OperationCanceledException) when (nativeDeadline.IsCancellationRequested)
                     {
+                        file.Progress?.Invoke("retry", $"The original PDF request reached its {seconds}s deadline. Switching to selectable PDF text.");
                         retryAsText = true;
                         draft = null;
                     }
                     catch (GeminiUnavailableException)
                     {
+                        file.Progress?.Invoke("retry", "The original PDF request was unavailable. Switching to selectable PDF text.");
                         retryAsText = true;
                         draft = null;
                     }
@@ -167,9 +172,11 @@ namespace onetouch.AppSiiwiiTransaction
                 draft = string.Equals(extension, ".xlsx", StringComparison.OrdinalIgnoreCase)
                     ? TurkishOrderWorkbookReader.TryReadDraft(file.Content) : null;
                 if (draft == null) throw new UserFriendlyException(exception.Message + " Please retry later.");
+                file.Progress?.Invoke("retry", "AI was unavailable. Using the recognized Excel layout as a fallback.");
                 draft.Warnings.Add(exception.Message + " This draft was read directly from Excel. Review all fields and validate products before continuing.");
             }
             aiExtractionTimer.Stop();
+            file.Progress?.Invoke("ai", $"Order extraction finished in {aiExtractionTimer.Elapsed.TotalSeconds:F1}s.");
             if (workbookLines?.Count > 0)
             {
                 // Keep spreadsheet values intact even if the model reformats or omits them.
@@ -204,8 +211,10 @@ namespace onetouch.AppSiiwiiTransaction
             draft.Warnings ??= new System.Collections.Generic.List<string>();
             draft.Warnings.AddRange(emailWarnings);
             var catalogTimer = Stopwatch.StartNew();
-            await OrderImportCatalogValidator.ValidateAsync(draft, _catalogTools);
+            file.Progress?.Invoke("catalog", "Checking shared products, stock and prices.");
+            await OrderImportCatalogValidator.ValidateAsync(draft, _catalogTools, file.Progress);
             catalogTimer.Stop();
+            file.Progress?.Invoke("catalog", $"Catalog checks finished in {catalogTimer.Elapsed.TotalSeconds:F1}s.");
             draft.CatalogValidationDurationSeconds = catalogTimer.Elapsed.TotalSeconds;
             return draft;
         }

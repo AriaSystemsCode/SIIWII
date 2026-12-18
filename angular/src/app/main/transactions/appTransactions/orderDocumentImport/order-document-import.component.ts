@@ -1,8 +1,8 @@
 import { Component, OnDestroy } from "@angular/core";
-import { forkJoin, of } from "rxjs";
-import { catchError, finalize, map } from "rxjs/operators";
+import { forkJoin, of, Subscription, timer } from "rxjs";
+import { catchError, exhaustMap, finalize, map } from "rxjs/operators";
 import { OrderDocumentImportService } from "./order-document-import.service";
-import { CatalogProductDetails, CatalogSearchProduct, OrderImportDraft, OrderImportLineDraft } from "./order-document-import.models";
+import { CatalogProductDetails, CatalogSearchProduct, OrderImportDraft, OrderImportLineDraft, OrderImportProgress } from "./order-document-import.models";
 
 @Component({
     selector: "app-order-document-import",
@@ -22,6 +22,10 @@ export class OrderDocumentImportComponent implements OnDestroy {
     elapsedSeconds = 0;
     processingDurationSeconds: number | null = null;
     stepDurationsSeconds: Array<number | null> = [null, null, null, null];
+    progress: OrderImportProgress | null = null;
+    private progressSubscription: Subscription | null = null;
+    private extractionSubscription: Subscription | null = null;
+    private lastProgressAt: number | null = null;
     private processingStartedAt: number | null = null;
     private currentStepStartedAt: number | null = null;
     private elapsedTimer: number | null = null;
@@ -30,6 +34,8 @@ export class OrderDocumentImportComponent implements OnDestroy {
 
     ngOnDestroy(): void {
         this.clearElapsedTimer();
+        this.progressSubscription?.unsubscribe();
+        this.extractionSubscription?.unsubscribe();
     }
 
     get isExcelFile(): boolean {
@@ -89,12 +95,34 @@ export class OrderDocumentImportComponent implements OnDestroy {
         this.validationMessages = [];
         this.isExtracting = true;
         this.startProcessingTimer();
-        this.processingStage = 1;
-        this.currentStepStartedAt = Date.now();
-        this.importService.extract(this.selectedFile)
-            .pipe(finalize(() => this.isExtracting = false))
+        const progressId = this.createProgressId();
+        this.progress = null;
+        this.lastProgressAt = null;
+        this.progressSubscription = timer(0, 1500).pipe(
+            exhaustMap(() => this.importService.progress(progressId).pipe(catchError(() => of(null))))
+        ).subscribe(snapshot => {
+            if (!snapshot?.events) return;
+            this.progress = snapshot;
+            this.lastProgressAt = Date.now();
+            const event = snapshot.events[snapshot.events.length - 1];
+            const stage = event?.stage;
+            const index = stage === "source" ? 0 : stage === "catalog" ? 2 :
+                stage === "complete" ? 3 : stage === "ai" || stage === "retry" ? 1 : this.processingStage;
+            if (index !== this.processingStage) {
+                this.stepDurationsSeconds[this.processingStage] = this.getCurrentStepElapsedSeconds();
+                this.processingStage = index;
+                this.currentStepStartedAt = Date.now();
+            }
+        });
+        this.extractionSubscription = this.importService.extract(this.selectedFile, progressId)
+            .pipe(finalize(() => {
+                this.isExtracting = false;
+                this.progressSubscription?.unsubscribe();
+                this.progressSubscription = null;
+            }))
             .subscribe({
                 next: draft => {
+                    this.refreshFinalProgress(progressId);
                     if (draft.sourceReadDurationSeconds != null) {
                         this.stepDurationsSeconds[0] = draft.sourceReadDurationSeconds;
                     }
@@ -123,10 +151,34 @@ export class OrderDocumentImportComponent implements OnDestroy {
                     this.finishProcessing("complete");
                 },
                 error: error => {
+                    this.refreshFinalProgress(progressId);
                     this.errorMessage = error?.error?.error?.message || error?.error?.message || "Could not extract the order. Check the configured AI provider.";
                     this.finishProcessing("error");
                 }
             });
+    }
+
+    private createProgressId(): string {
+        const bytes = new Uint8Array(16);
+        crypto.getRandomValues(bytes);
+        bytes[6] = (bytes[6] & 15) | 64;
+        bytes[8] = (bytes[8] & 63) | 128;
+        const hex = Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
+        return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+    }
+
+    private refreshFinalProgress(id: string): void {
+        this.importService.progress(id).pipe(catchError(() => of(null))).subscribe(snapshot => {
+            if (snapshot?.events && !this.isExtracting) {
+                this.progress = snapshot;
+                this.lastProgressAt = Date.now();
+            }
+        });
+    }
+
+    get waitingSeconds(): number {
+        if (!this.progress || this.lastProgressAt == null) return 0;
+        return Math.floor(this.progress.secondsSinceLastEvent + (Date.now() - this.lastProgressAt) / 1000);
     }
     private startProcessingTimer(): void {
         this.clearElapsedTimer();
@@ -177,7 +229,7 @@ export class OrderDocumentImportComponent implements OnDestroy {
             return "Processing failed";
         }
         return this.processingStage === 0
-            ? this.isEmailFile ? "Reading email" : this.isExcelFile ? "Reading workbook" : "Reading PDF text"
+            ? this.isEmailFile ? "Reading email" : this.isExcelFile ? "Reading workbook" : "Preparing PDF"
             : this.isExcelFile ? "Processing workbook" : "Extracting order with AI";
     }
 
@@ -257,7 +309,7 @@ export class OrderDocumentImportComponent implements OnDestroy {
         return this.currentStepStartedAt == null ? 0 : Math.max(0, (Date.now() - this.currentStepStartedAt) / 1000);
     }
 
-    private formatStepDuration(totalSeconds: number): string {
+    formatStepDuration(totalSeconds: number): string {
         if (totalSeconds < 60) {
             return `${totalSeconds.toFixed(1)}s`;
         }
