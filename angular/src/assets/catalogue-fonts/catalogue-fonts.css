@@ -1,0 +1,15 @@
+/* Self-hosted SIL OFL fonts; see LICENSE.txt. */
+@font-face {
+    font-family: "Catalogue Noto Sans Arabic";
+    src: url("./NotoSansArabic-Regular.ttf") format("truetype");
+    font-style: normal;
+    font-weight: 400;
+    font-display: swap;
+}
+@font-face {
+    font-family: "Catalogue Noto Sans Arabic";
+    src: url("./NotoSansArabic-Bold.ttf") format("truetype");
+    font-style: normal;
+    font-weight: 700;
+    font-display: swap;
+}

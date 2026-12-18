@@ -1,650 +1,920 @@
-<div class="catalogue-designer" *ngIf="design" dir="ltr">
+<div #designerRoot class="catalogue-designer" *ngIf="design" dir="ltr">
 
-    <!-- ========================= -->
-    <!-- Top bar: one compact row  -->
-    <!-- ========================= -->
-    <fieldset class="designer-toolbar m-2" [disabled]="isExporting">
+<!-- ========================= -->
+<!-- Top bar: one compact row  -->
+<!-- ========================= -->
+<fieldset class="designer-toolbar m-2" [disabled]="isExporting">
 
-        <!-- Add -->
-        <div class="tool-group">
-            <button type="button" class="toolbar-button" (click)="addText()">
-                <i class="pi pi-pencil"></i> Text
-            </button>
-            <button type="button" class="toolbar-button" (click)="imageInput.click()">
-                <i class="pi pi-image"></i> Image
-            </button>
-            <input #imageInput type="file" accept="image/png,image/jpeg,image/webp,image/gif"
-                hidden (change)="onImageSelected($event)" />
-            <select class="toolbar-select" aria-label="Add shape"
-                (change)="addShape($any($event.target).value); $any($event.target).value = ''">
-                <option value="" disabled selected>＋ Shape</option>
-                <option *ngFor="let shape of shapes" [value]="shape.value">{{ shape.glyph }} {{ shape.label }}</option>
-            </select>
-        </div>
-
-        <div class="toolbar-divider"></div>
-
-        <!-- History -->
-        <div class="tool-group">
-            <button type="button" class="toolbar-button icon-only" [disabled]="!canUndo"
-                title="Undo (Ctrl+Z)" aria-label="Undo" (click)="undo()"><i class="pi pi-undo"></i></button>
-            <button type="button" class="toolbar-button icon-only" [disabled]="!canRedo"
-                title="Redo (Ctrl+Shift+Z or Ctrl+Y)" aria-label="Redo" (click)="redo()"><i class="fas fa-redo"></i></button>
-        </div>
-
-        <div class="toolbar-divider"></div>
-
-        <!-- Clipboard -->
-        <div class="tool-group">
-            <button type="button" class="toolbar-button icon-only" [disabled]="!selectedIds.length"
-                title="Copy (Ctrl+C)" aria-label="Copy" (click)="copySelection()"><i class="pi pi-copy"></i></button>
-            <button type="button" class="toolbar-button icon-only" [disabled]="!canPaste"
-                title="Paste (Ctrl+V)" aria-label="Paste" (click)="pasteSelection()"><i class="pi pi-clipboard"></i></button>
-            <button type="button" class="toolbar-button" [disabled]="!editableSelection"
-                title="Duplicate (Ctrl+D)" (click)="duplicateSelectedElement()">Duplicate</button>
-            <button type="button" class="toolbar-button icon-only" [disabled]="!editableSelection"
-                title="Delete selected elements" aria-label="Delete" (click)="deleteSelectedElement()"><i class="pi pi-trash"></i></button>
-        </div>
-
-        <div class="toolbar-divider"></div>
-
-        <!-- Arrange -->
-        <div class="tool-group">
-            <button type="button" class="toolbar-button" [disabled]="!canGroup"
-                title="Group (Ctrl+G)" (click)="groupSelected()">Group</button>
-            <button type="button" class="toolbar-button" [disabled]="!canUngroup"
-                title="Ungroup (Ctrl+Shift+G)" (click)="ungroupSelected()">Ungroup</button>
-            <button type="button" class="toolbar-button" [disabled]="!selectedIds.length"
-                [class.active]="hasLockedSelection" (click)="toggleLock()">
-                <i class="pi" [ngClass]="hasLockedSelection ? 'pi-lock-open' : 'pi-lock'"></i>
-                {{ hasLockedSelection ? 'Unlock' : 'Lock' }}
-            </button>
-        </div>
-
-        <!-- Export menu (all four export actions) -->
-        <div class="export-menu" (click)="$event.stopPropagation()">
-            <button type="button" class="primary-button" [disabled]="isExporting"
-                aria-haspopup="menu" [attr.aria-expanded]="exportMenuOpen"
-                (click)="exportMenuOpen = !exportMenuOpen">
-                <i class="pi" [ngClass]="isExporting ? 'pi-spin pi-spinner' : 'pi-file-pdf'"></i>
-                {{ isExporting ? 'Exporting...' : 'Export' }}
-                <i class="pi pi-chevron-down export-caret"></i>
-            </button>
-
-            <div class="export-dropdown" role="menu" *ngIf="exportMenuOpen && !isExporting">
-                <button type="button" role="menuitem" (click)="exportMenuOpen = false; exportModernPdf()">
-                    <i class="pi pi-file-pdf"></i>
-                    <span><strong>Modern PDF</strong><small>Renders each page as an image</small></span>
-                </button>
-                <button type="button" role="menuitem" (click)="exportMenuOpen = false; print()">
-                    <i class="pi pi-print"></i>
-                    <span><strong>Print / Save PDF</strong><small>Uses the browser print dialog</small></span>
-                </button>
-                <button type="button" role="menuitem" (click)="exportMenuOpen = false; downloadPdf()">
-                    <i class="pi pi-download"></i>
-                    <span><strong>Download PDF</strong><small>Direct PDF for basic designs</small></span>
-                </button>
-                <button type="button" role="menuitem" (click)="exportMenuOpen = false; exportCataloguePdf()">
-                    <i class="pi pi-file-pdf"></i>
-                    <span><strong>Export PDF</strong><small>SVG page renderer</small></span>
-                </button>
-            </div>
-        </div>
-
-    </fieldset>
-
-    <!-- Error toast: floats over the workspace so it never pushes the layout -->
-    <div class="export-error" role="alert" *ngIf="exportError">
-        <i class="pi pi-exclamation-triangle"></i>
-        <span>{{ exportError }}</span>
-        <button type="button" aria-label="Dismiss" (click)="exportError = ''"><i class="pi pi-times"></i></button>
+    <!-- Add -->
+    <div class="tool-group">
+        <button type="button" class="toolbar-button" (click)="addText()">
+            <i class="pi pi-pencil"></i> Text
+        </button>
+        <button type="button" class="toolbar-button" (click)="imageInput.click()">
+            <i class="pi pi-image"></i> Image
+        </button>
+        <input #imageInput type="file" accept="image/png,image/jpeg,image/webp,image/gif"
+            hidden (change)="onImageSelected($event)" />
+        <select class="toolbar-select" aria-label="Add shape"
+            (change)="addShape($any($event.target).value); $any($event.target).value = ''">
+            <option value="" disabled selected>＋ Shape</option>
+            <option *ngFor="let shape of shapes" [value]="shape.value">{{ shape.glyph }} {{ shape.label }}</option>
+        </select>
     </div>
 
-    <fieldset class="designer-body" [disabled]="isExporting" [class.busy]="isExporting">
+    <div class="toolbar-divider"></div>
 
-        <!-- Products sidebar -->
-        <aside class="products-panel" *ngIf="showProducts">
+    <!-- History -->
+    <div class="tool-group">
+        <button type="button" class="toolbar-button icon-only" [disabled]="!canUndo"
+            title="Undo (Ctrl+Z)" aria-label="Undo" (click)="undo()"><i class="pi pi-undo"></i></button>
+        <button type="button" class="toolbar-button icon-only" [disabled]="!canRedo"
+            title="Redo (Ctrl+Shift+Z or Ctrl+Y)" aria-label="Redo" (click)="redo()"><i class="fas fa-redo"></i></button>
+    </div>
 
-            <div class="panel-heading">
-                Selected Products
-                <span class="product-count">{{ products.length }}</span>
+    <div class="toolbar-divider"></div>
+
+    <!-- Clipboard -->
+    <div class="tool-group">
+        <button type="button" class="toolbar-button icon-only" [disabled]="!selectedIds.length"
+            title="Copy (Ctrl+C)" aria-label="Copy" (click)="copySelection()"><i class="pi pi-copy"></i></button>
+        <button type="button" class="toolbar-button icon-only" [disabled]="!canPaste"
+            title="Paste (Ctrl+V)" aria-label="Paste" (click)="pasteSelection()"><i class="pi pi-clipboard"></i></button>
+        <button type="button" class="toolbar-button" [disabled]="!editableSelection"
+            title="Duplicate (Ctrl+D)" (click)="duplicateSelectedElement()">Duplicate</button>
+        <button type="button" class="toolbar-button icon-only" [disabled]="!editableSelection"
+            title="Delete selected elements" aria-label="Delete" (click)="deleteSelectedElement()"><i class="pi pi-trash"></i></button>
+    </div>
+
+    <div class="toolbar-divider"></div>
+
+    <!-- Arrange -->
+    <div class="tool-group">
+        <button type="button" class="toolbar-button" [disabled]="!canGroup"
+            title="Group (Ctrl+G)" (click)="groupSelected()">Group</button>
+        <button type="button" class="toolbar-button" [disabled]="!canUngroup"
+            title="Ungroup (Ctrl+Shift+G)" (click)="ungroupSelected()">Ungroup</button>
+        <button type="button" class="toolbar-button" [disabled]="!selectedIds.length"
+            [class.active]="hasLockedSelection" (click)="toggleLock()">
+            <i class="pi" [ngClass]="hasLockedSelection ? 'pi-lock-open' : 'pi-lock'"></i>
+            {{ hasLockedSelection ? 'Unlock' : 'Lock' }}
+        </button>
+    </div>
+
+    <!-- Export menu (all four export actions) -->
+    <div class="export-menu" (click)="$event.stopPropagation()">
+        <button type="button" class="primary-button" [disabled]="isExporting"
+            aria-haspopup="true" [attr.aria-expanded]="exportMenuOpen"
+            (click)="exportMenuOpen = !exportMenuOpen">
+            <i class="pi" [ngClass]="isExporting ? 'pi-spin pi-spinner' : 'pi-file-pdf'"></i>
+            {{ isExporting ? 'Exporting...' : 'Export' }}
+            <i class="pi pi-chevron-down export-caret"></i>
+        </button>
+
+        <div class="export-dropdown" *ngIf="exportMenuOpen && !isExporting">
+            <div class="export-scope">
+                <label>Pages to export</label>
+                <select [ngModel]="exportScope" (ngModelChange)="changeExportScope($event)" aria-label="Pages to export">
+                    <option value="all">All pages ({{ design.pages.length }})</option>
+                    <option value="current">Current page ({{ activePageIndex + 1 }})</option>
+                    <option value="selected">Selected pages ({{ selectedPageCount }})</option>
+                    <option value="range">Custom range</option>
+                </select>
+                <input *ngIf="exportScope === 'range'" type="text" [(ngModel)]="exportRange"
+                    placeholder="e.g. 1-3, 5" aria-label="Page number range" />
+                <div *ngIf="exportScope === 'selected'" class="export-page-picker">
+                    <div class="export-page-picker-heading">
+                        <span>{{ selectedPageCount }} of {{ design.pages.length }} selected</span>
+                        <button type="button" (click)="selectAllExportPages()">All</button>
+                        <button type="button" (click)="clearExportPageSelection()">Clear</button>
+                    </div>
+                    <div class="export-page-options">
+                        <label *ngFor="let page of design.pages; let i = index; trackBy: trackById">
+                            <input type="checkbox" [checked]="isExportPageSelected(page)"
+                                (change)="setExportPageSelected(page, $any($event.target).checked)" />
+                            <span>Page {{ i + 1 }}</span>
+                        </label>
+                    </div>
+                    <small *ngIf="!selectedPageCount" class="export-selection-warning">Select at least one page.</small>
+                </div>
+            </div>
+            <button type="button" [disabled]="!canExportPages" (click)="exportMenuOpen = false; exportModernPdf()">
+                <i class="pi pi-file-pdf"></i>
+                <span><strong>Modern PDF</strong><small>Renders each page as an image</small></span>
+            </button>
+        
+            <button type="button" [disabled]="!canExportPages" (click)="exportPageImages('png')">
+                <i class="pi pi-image"></i><span><strong>PNG pages</strong><small>One image or ZIP of selected pages</small></span>
+            </button>
+            <button type="button" [disabled]="!canExportPages" (click)="exportPageImages('jpg')">
+                <i class="pi pi-image"></i><span><strong>JPG pages</strong><small>One image or ZIP of selected pages</small></span>
+            </button>
+        </div>
+    </div>
+
+</fieldset>
+
+<!-- Error toast: floats over the workspace so it never pushes the layout -->
+<div class="export-error" role="alert" *ngIf="exportError">
+    <i class="pi pi-exclamation-triangle"></i>
+    <span>{{ exportError }}</span>
+    <button type="button" aria-label="Dismiss" (click)="exportError = ''"><i class="pi pi-times"></i></button>
+</div>
+
+<fieldset class="designer-body" [disabled]="isExporting" [class.busy]="isExporting">
+
+    <!-- Products sidebar -->
+    <aside class="products-panel" *ngIf="showProducts">
+
+        <div class="panel-heading">
+            Selected Products
+            <span class="product-count">{{ products.length }}</span>
+        </div>
+
+        <div class="product-search">
+            <input
+                type="text"
+                class="form-control"
+                placeholder="Search products..."
+                [(ngModel)]="searchText" />
+        </div>
+
+        <div class="sidebar-products"
+            cdkDropList
+            [cdkDropListData]="filteredProducts"
+            [cdkDropListConnectedTo]="[pageDropList]"
+            [cdkDropListSortingDisabled]="true"
+            [cdkDropListDisabled]="isExporting">
+
+            <div
+                *ngFor="let product of filteredProducts; trackBy: trackById"
+                class="sidebar-product"
+                cdkDrag
+                [cdkDragData]="product"
+                [cdkDragDisabled]="isExporting"
+                [cdkDragStartDelay]="{ mouse: 0, touch: 150 }"
+                (cdkDragStarted)="onProductDragStarted()"
+                (cdkDragEnded)="onProductDragEnded()"
+                (dblclick)="addProduct(product)">
+
+                <div class="sidebar-product-image" cdkDragHandle>
+                    <img
+                        *ngIf="product.imageUrl"
+                        [src]="product.imageUrl"
+                        [alt]="product.name"
+                        draggable="false" />
+                    <i *ngIf="!product.imageUrl" class="pi pi-image"></i>
+                </div>
+
+                <div class="sidebar-product-info" cdkDragHandle>
+                    <strong>{{ product.name }}</strong>
+                    <small>{{ product.code }}</small>
+                    <span class="sidebar-product-price" *ngIf="product.price != null">
+                        {{ product.price | number:'1.2-2' }}
+                    </span>
+                    <small class="drag-hint">Drag to page</small>
+                </div>
+
+                <button
+                    type="button"
+                    class="add-product-button"
+                    title="Add product to page"
+                    (click)="addProduct(product)">
+                    <i class="pi pi-plus"></i>
+                </button>
+
             </div>
 
-            <div class="product-search">
-                <input
-                    type="text"
-                    class="form-control"
-                    placeholder="Search products..."
-                    [(ngModel)]="searchText" />
+            <div class="empty-products" *ngIf="!filteredProducts.length">
+                No products found.
             </div>
 
-            <div class="sidebar-products"
-                cdkDropList
-                [cdkDropListData]="filteredProducts"
-                [cdkDropListConnectedTo]="[pageDropList]"
-                [cdkDropListSortingDisabled]="true"
-                [cdkDropListDisabled]="isExporting">
+        </div>
 
+    </aside>
+
+    <!-- Workspace -->
+    <main class="workspace-container">
+
+        <div class="workspace-header">
+            <button type="button" class="toolbar-button icon-only" [class.active]="showProducts"
+                title="Show / hide products panel" aria-label="Toggle products panel"
+                (click)="showProducts = !showProducts"><i class="pi pi-bars"></i></button>
+
+            <input
+                class="design-name-input"
+                [(ngModel)]="design.name"
+                (change)="emitDesign()"
+                placeholder="Catalogue name" />
+
+            <span class="selection-hint" aria-live="polite"
+                title="Ctrl / Shift + click or drag a selection box on blank page">
+                <ng-container *ngIf="selectedIds.length; else selectionHelp">
+                    {{ selectedIds.length }} selected
+                    <ng-container *ngIf="hasLockedSelection"> · Locked</ng-container>
+                </ng-container>
+                <ng-template #selectionHelp>Ctrl / Shift + click to multi-select</ng-template>
+            </span>
+
+            <span class="page-size-label">{{ pageSizeLabel }}</span>
+
+            <button type="button" class="toolbar-button icon-only" [class.active]="showProperties"
+                title="Show / hide properties panel" aria-label="Toggle properties panel"
+                (click)="showProperties = !showProperties"><i class="pi pi-sliders-h"></i></button>
+        </div>
+
+        <div #workspace cdkScrollable class="designer-workspace" tabindex="0"
+            aria-label="Catalogue page workspace" (scroll)="onWorkspaceScroll()">
+
+            <div class="page-stage" [class.has-rulers]="showRulers"
+                [style.width.px]="activePage.width * zoom + (showRulers ? 24 : 0)"
+                [style.height.px]="activePage.height * zoom + (showRulers ? 24 : 0)"
+                (pointermove)="moveGuide($event)" (pointerup)="finishGuide($event)"
+                (pointercancel)="cancelGuide()" (lostpointercapture)="cancelGuide()">
+                <ng-container *ngIf="showRulers">
+                    <div class="ruler-corner" title="Print pixels">px</div>
+                    <div class="designer-ruler ruler-top" [style.width.px]="activePage.width * zoom"
+                        title="Drag down to create a horizontal guide" (pointerdown)="startGuide($event, 'y')">
+                        <span *ngFor="let tick of rulerTicks(activePage.width)" class="ruler-tick"
+                            [style.left.px]="tick * zoom">{{ tick }}</span>
+                    </div>
+                    <div class="designer-ruler ruler-left" [style.height.px]="activePage.height * zoom"
+                        title="Drag right to create a vertical guide" (pointerdown)="startGuide($event, 'x')">
+                        <span *ngFor="let tick of rulerTicks(activePage.height)" class="ruler-tick"
+                            [style.top.px]="tick * zoom">{{ tick }}</span>
+                    </div>
+                </ng-container>
+            <div class="zoom-page-frame"
+                [style.width.px]="activePage.width * zoom"
+                [style.height.px]="activePage.height * zoom">
                 <div
-                    *ngFor="let product of filteredProducts; trackBy: trackById"
-                    class="sidebar-product"
-                    cdkDrag
-                    [cdkDragData]="product"
-                    [cdkDragDisabled]="isExporting"
-                    [cdkDragStartDelay]="{ mouse: 0, touch: 150 }"
-                    (cdkDragStarted)="onProductDragStarted()"
-                    (cdkDragEnded)="onProductDragEnded()"
-                    (dblclick)="addProduct(product)">
+                    #pageCanvas
+                    class="catalogue-page"
+                    [class.show-grid]="showGrid"
+                    [style.width.px]="activePage.width"
+                    [style.height.px]="activePage.height"
+                    [style.backgroundColor]="activePage.background"
+                    [style.transform]="'scale(' + zoom + ')'"
+                    cdkDropList
+                    #pageDropList="cdkDropList"
+                    [cdkDropListData]="activePage.elements"
+                    [cdkDropListSortingDisabled]="true"
+                    [cdkDropListDisabled]="isExporting"
+                    [class.product-drop-target]="productDragActive"
+                    (cdkDropListDropped)="onPageProductDrop($event)"
+                    (mousedown)="onCanvasMouseDown($event)"
+                    (contextmenu)="openContextMenu($event)">
 
-                    <div class="sidebar-product-image" cdkDragHandle>
-                        <img
-                            *ngIf="product.imageUrl"
-                            [src]="product.imageUrl"
-                            [alt]="product.name"
-                            draggable="false" />
-                        <i *ngIf="!product.imageUrl" class="pi pi-image"></i>
+                    <div class="empty-page" *ngIf="!visibleElements(activePage).length">
+                        <i class="pi pi-image"></i>
+                        <h5>Start designing your page</h5>
+                        <p>Drag products here or add text, images and shapes.</p>
                     </div>
 
-                    <div class="sidebar-product-info" cdkDragHandle>
-                        <strong>{{ product.name }}</strong>
-                        <small>{{ product.code }}</small>
-                        <span class="sidebar-product-price" *ngIf="product.price != null">
-                            {{ product.price | number:'1.2-2' }}
-                        </span>
-                        <small class="drag-hint">Drag to page</small>
-                    </div>
-
-                    <button
-                        type="button"
-                        class="add-product-button"
-                        title="Add product to page"
-                        (click)="addProduct(product)">
-                        <i class="pi pi-plus"></i>
-                    </button>
-
-                </div>
-
-                <div class="empty-products" *ngIf="!filteredProducts.length">
-                    No products found.
-                </div>
-
-            </div>
-
-        </aside>
-
-        <!-- Workspace -->
-        <main class="workspace-container">
-
-            <div class="workspace-header">
-                <button type="button" class="toolbar-button icon-only" [class.active]="showProducts"
-                    title="Show / hide products panel" aria-label="Toggle products panel"
-                    (click)="showProducts = !showProducts"><i class="pi pi-bars"></i></button>
-
-                <input
-                    class="design-name-input"
-                    [(ngModel)]="design.name"
-                    (change)="emitDesign()"
-                    placeholder="Catalogue name" />
-
-                <span class="selection-hint" aria-live="polite"
-                    title="Ctrl / Shift + click or drag a selection box on blank page">
-                    <ng-container *ngIf="selectedIds.length; else selectionHelp">
-                        {{ selectedIds.length }} selected
-                        <ng-container *ngIf="hasLockedSelection"> · Locked</ng-container>
-                    </ng-container>
-                    <ng-template #selectionHelp>Ctrl / Shift + click to multi-select</ng-template>
-                </span>
-
-                <span class="page-size-label">{{ pageSizeLabel }}</span>
-
-                <button type="button" class="toolbar-button icon-only" [class.active]="showProperties"
-                    title="Show / hide properties panel" aria-label="Toggle properties panel"
-                    (click)="showProperties = !showProperties"><i class="pi pi-sliders-h"></i></button>
-            </div>
-
-            <div #workspace cdkScrollable class="designer-workspace" tabindex="0"
-                aria-label="Catalogue page workspace" (scroll)="onWorkspaceScroll()">
-
-                <div class="zoom-page-frame"
-                    [style.width.px]="activePage.width * zoom"
-                    [style.height.px]="activePage.height * zoom">
                     <div
-                        #pageCanvas
-                        class="catalogue-page"
-                        [class.show-grid]="showGrid"
-                        [style.width.px]="activePage.width"
-                        [style.height.px]="activePage.height"
-                        [style.backgroundColor]="activePage.background"
-                        [style.transform]="'scale(' + zoom + ')'"
-                        cdkDropList
-                        #pageDropList="cdkDropList"
-                        [cdkDropListData]="activePage.elements"
-                        [cdkDropListSortingDisabled]="true"
-                        [cdkDropListDisabled]="isExporting"
-                        [class.product-drop-target]="productDragActive"
-                        (cdkDropListDropped)="onPageProductDrop($event)"
-                        (mousedown)="onCanvasMouseDown($event)">
+                        *ngFor="let element of visibleElements(activePage); trackBy: trackById"
+                        class="design-element"
+                        [attr.data-element-id]="element.id"
+                        [style.width.px]="element.width"
+                        [style.height.px]="element.height"
+                        [style.zIndex]="element.zIndex"
+                        [style.transform]="getTransform(element)"
+                        [class.element-selected]="isSelected(element.id)"
+                        [class.element-locked]="element.locked"
+                        [class.element-grouped]="!!element.groupId"
+                        [class.element-editing]="editingTextId === element.id"
+                        (contextmenu)="openContextMenu($event, element)"
+                        (mousedown)="selectElement($event, element)"
+                        (dblclick)="startTextEditing($event, element)">
 
-                        <div class="empty-page" *ngIf="!activePage.elements.length">
-                            <i class="pi pi-image"></i>
-                            <h5>Start designing your page</h5>
-                            <p>Drag products here or add text, images and shapes.</p>
-                        </div>
+                        <textarea
+                            *ngIf="element.type === 'text' && editingTextId === element.id; else normalElement"
+                            class="inline-text-editor"
+                            [attr.data-text-editor-id]="element.id"
+                            [(ngModel)]="element.text"
+                            [ngStyle]="textStyles(element)"
+                            [attr.dir]="element.textDirection || 'auto'"
+                            (mousedown)="$event.stopPropagation()"
+                            (keydown)="onTextEditorKeyDown($event, element)"
+                            (blur)="finishTextEditing(element)"></textarea>
 
-                        <div
-                            *ngFor="let element of activePage.elements; trackBy: trackById"
-                            class="design-element"
-                            [attr.data-element-id]="element.id"
-                            [style.width.px]="element.width"
-                            [style.height.px]="element.height"
-                            [style.zIndex]="element.zIndex"
-                            [style.transform]="getTransform(element)"
-                            [class.element-selected]="isSelected(element.id)"
-                            [class.element-locked]="element.locked"
-                            [class.element-grouped]="!!element.groupId"
-                            [class.element-editing]="editingTextId === element.id"
-                            (mousedown)="selectElement($event, element)"
-                            (dblclick)="startTextEditing($event, element)">
-
-                            <textarea
-                                *ngIf="element.type === 'text' && editingTextId === element.id; else normalElement"
-                                class="inline-text-editor"
-                                [attr.data-text-editor-id]="element.id"
-                                [(ngModel)]="element.text"
-                                [ngStyle]="textStyles(element)"
-                                (mousedown)="$event.stopPropagation()"
-                                (keydown)="onTextEditorKeyDown($event, element)"
-                                (blur)="finishTextEditing(element)"></textarea>
-
-                            <ng-template #normalElement>
-                                <ng-container
-                                    *ngTemplateOutlet="elementContent; context: { $implicit: element }">
-                                </ng-container>
-                            </ng-template>
-
-                        </div>
+                        <ng-template #normalElement>
+                            <ng-container
+                                *ngTemplateOutlet="elementContent; context: { $implicit: element }">
+                            </ng-container>
+                        </ng-template>
 
                     </div>
-                </div>
 
+                    <ng-container *ngTemplateOutlet="pageNumberContent; context: { $implicit: activePageIndex }"></ng-container>
+
+                    <div class="editor-guides" aria-hidden="true">
+                        <div *ngIf="showSafeArea" class="safe-area" [style.top.px]="safeMargin"
+                            [style.left.px]="safeMargin" [style.right.px]="safeMargin"
+                            [style.bottom.px]="safeMargin"></div>
+                        <ng-container *ngIf="showGuides">
+                            <div *ngFor="let guide of displayGuides; trackBy: trackById"
+                                class="designer-guide" [class.vertical]="guide.axis === 'x'"
+                                [class.horizontal]="guide.axis === 'y'"
+                                [style.left.px]="guide.axis === 'x' ? guide.position : 0"
+                                [style.top.px]="guide.axis === 'y' ? guide.position : 0"
+                                (pointerdown)="startGuide($event, guide.axis, guide)"
+                                (dblclick)="removeGuide(guide); $event.stopPropagation()"
+                                title="Drag to move, double-click or drag outside to remove"></div>
+                        </ng-container>
+                    </div>
+                </div>
+            </div>
             </div>
 
-        </main>
+        </div>
 
-        <!-- Properties panel -->
-        <aside class="properties-panel" *ngIf="showProperties">
+    </main>
 
-            <div class="panel-heading">Properties</div>
+    <!-- Properties panel -->
+    <aside class="properties-panel" *ngIf="showProperties">
+
+        <div class="panel-heading">Properties</div>
+        <div class="property-section layers-section">
+            <button type="button" class="layer-heading" (click)="showLayers = !showLayers" [attr.aria-expanded]="showLayers">
+                <span>Layers <small>{{ layerElements.length }}</small></span>
+                <i class="pi" [ngClass]="showLayers ? 'pi-chevron-up' : 'pi-chevron-down'"></i>
+            </button>
+            <div *ngIf="showLayers" class="layers-list" cdkDropList
+                [cdkDropListData]="layerElements" [cdkDropListDisabled]="isExporting"
+                (cdkDropListDropped)="reorderLayers($event)">
+                <div class="layer-row" *ngFor="let layer of layerElements; trackBy: trackById"
+                    cdkDrag [cdkDragData]="layer" [cdkDragDisabled]="isExporting || !!layer.locked"
+                    [class.layer-selected]="isSelected(layer.id)" [class.layer-hidden]="layer.hidden"
+                    (click)="selectLayer($event, layer)" (contextmenu)="openContextMenu($event, layer)">
+                    <span class="pi pi-bars layer-grip" cdkDragHandle title="Drag to reorder"></span>
+                    <button type="button" class="layer-icon" [title]="'Select ' + layerName(layer)"
+                        (click)="selectLayer($event, layer); $event.stopPropagation()"
+                        [attr.aria-pressed]="isSelected(layer.id)">
+                        <i class="pi" [ngClass]="layer.type === 'text' ? 'pi-pencil' : layer.type === 'shape' ? 'pi-stop' : 'pi-image'"></i>
+                    </button>
+                    <input class="layer-name" type="text" [ngModel]="layerName(layer)" aria-label="Layer name"
+                        (focus)="selectLayerOnFocus(layer)" (click)="$event.stopPropagation()"
+                        (change)="renameLayer(layer, $any($event.target).value)" />
+                    <button type="button" class="layer-icon" [title]="layer.hidden ? 'Show layer' : 'Hide layer'"
+                        (click)="toggleLayerVisibility(layer); $event.stopPropagation()">
+                        <i class="pi" [ngClass]="layer.hidden ? 'pi-eye-slash' : 'pi-eye'"></i>
+                    </button>
+                    <button type="button" class="layer-icon" [title]="layer.locked ? 'Unlock layer' : 'Lock layer'"
+                        (click)="toggleLayerLock(layer); $event.stopPropagation()">
+                        <i class="pi" [ngClass]="layer.locked ? 'pi-lock' : 'pi-lock-open'"></i>
+                    </button>
+                </div>
+                <p *ngIf="!layerElements.length" class="text-editing-hint">No layers on this page.</p>
+            </div>
+        </div>
+
+        <div class="property-section">
+
+            <h6>Page</h6>
+
+            <div class="property-grid">
+                <label class="field">
+                    <span>Paper size</span>
+                    <select [ngModel]="pagePaperSize" [disabled]="isExporting"
+                        (ngModelChange)="changePaperSize($event)">
+                        <option *ngIf="pagePaperSize === 'custom'" value="custom" disabled>Custom</option>
+                        <option *ngFor="let size of paperSizes" [value]="size.value">{{ size.label }}</option>
+                    </select>
+                </label>
+
+                <label class="field">
+                    <span>Orientation</span>
+                    <select [ngModel]="pageOrientation" [disabled]="isExporting"
+                        (ngModelChange)="changePageOrientation($event)">
+                        <option value="portrait">Portrait</option>
+                        <option value="landscape">Landscape</option>
+                    </select>
+                </label>
+            </div>
+
+            <div class="property-row">
+                <label>Dimensions</label>
+                <small>{{ activePage.width }} × {{ activePage.height }} px</small>
+            </div>
+
+            <div class="property-row">
+                <label>Background</label>
+                <input type="color" [(ngModel)]="activePage.background" (change)="emitDesign()" />
+            </div>
+
+            <div class="page-number-settings">
+                <label class="page-number-toggle">
+                    <input type="checkbox" [ngModel]="pageNumbering.enabled"
+                        (ngModelChange)="updatePageNumbering({ enabled: $event })" />
+                    <span>Show page numbers</span>
+                </label>
+                <ng-container *ngIf="pageNumbering.enabled">
+                    <label class="page-number-toggle cover-option">
+                        <input type="checkbox" [ngModel]="pageNumbering.skipCover"
+                            (ngModelChange)="updatePageNumbering({ skipCover: $event })" />
+                        <span>Skip cover page</span>
+                    </label>
+                    <div class="property-grid">
+                        <label class="field">
+                            <span>Position</span>
+                            <select [ngModel]="pageNumbering.position"
+                                (ngModelChange)="updatePageNumbering({ position: $event })">
+                                <option value="left">Bottom left</option>
+                                <option value="center">Bottom center</option>
+                                <option value="right">Bottom right</option>
+                            </select>
+                        </label>
+                        <label class="field">
+                            <span>Format</span>
+                            <select [ngModel]="pageNumbering.format"
+                                (ngModelChange)="updatePageNumbering({ format: $event })">
+                                <option value="number">1, 2, 3</option>
+                                <option value="total">Page 1 of 3</option>
+                            </select>
+                        </label>
+                    </div>
+                    <div class="property-row">
+                        <label>Number color</label>
+                        <input type="color" [ngModel]="pageNumbering.color"
+                            (change)="updatePageNumbering({ color: $any($event.target).value })" />
+                    </div>
+                </ng-container>
+            </div>
+
+            <div class="guide-options">
+                <label><input type="checkbox" [ngModel]="showRulers" (ngModelChange)="toggleRulers()" /> Rulers</label>
+                <label><input type="checkbox" [(ngModel)]="showGuides" /> Guides</label>
+                <label><input type="checkbox" [(ngModel)]="showSafeArea" /> Safe area</label>
+                <label><input type="checkbox" [(ngModel)]="snapToPageGuides" /> Snap to guides</label>
+            </div>
+            <div class="property-row">
+                <label>Margin (px)</label>
+                <input type="number" min="0" [ngModel]="safeMargin" (change)="setSafeMargin($any($event.target).value)" />
+            </div>
+            <button class="toolbar-button mb-2" type="button" (click)="clearGuides()" [disabled]="!activePage.guides?.length">Clear guides</button>
+            <div class="page-actions">
+                <button type="button" class="toolbar-button" (click)="duplicatePage()">
+                    <i class="pi pi-copy"></i> Duplicate
+                </button>
+                <button type="button" class="toolbar-button"
+                    [disabled]="design.pages.length <= 1" (click)="deletePage()">
+                    <i class="pi pi-trash"></i> Delete
+                </button>
+            </div>
+
+        </div>
+
+        <!-- Selection-wide actions (including groups) -->
+        <section class="property-section" *ngIf="selectedIds.length">
+            <h6>Selection ({{ selectedIds.length }})</h6>
+            <div class="layer-actions">
+                <button type="button" class="toolbar-button" [disabled]="!editableSelection"
+                    (click)="bringToFront()">Bring to Front</button>
+                <button type="button" class="toolbar-button" [disabled]="!editableSelection"
+                    (click)="sendToBack()">Send to Back</button>
+            </div>
+            <p class="locked-hint" *ngIf="hasLockedSelection">
+                Locked elements cannot be moved, resized, rotated or changed. Select Unlock to edit.
+            </p>
+
+            <h6 class="property-subheading">Align to page</h6>
+            <label class="align-margin"><input type="checkbox" [(ngModel)]="alignToMargins" /> Use safe margins</label>
+            <div class="alignment-grid">
+                <button *ngFor="let alignment of pageAlignments" type="button" class="toolbar-button"
+                    [disabled]="!editableSelection" (click)="alignToPage(alignment.value, alignToMargins)">{{ alignment.label }}</button>
+            </div>
+            <p class="text-editing-hint">Arrow keys: 1 px. Shift + arrow: 10 px.</p>
+
+            <ng-container *ngIf="selectedIds.length > 1">
+                <h6 class="property-subheading">Align objects</h6>
+                <div class="alignment-grid">
+                    <button type="button" class="toolbar-button" [disabled]="!canAlign" (click)="alignSelected('left')">Left</button>
+                    <button type="button" class="toolbar-button" [disabled]="!canAlign" (click)="alignSelected('center')">Center</button>
+                    <button type="button" class="toolbar-button" [disabled]="!canAlign" (click)="alignSelected('right')">Right</button>
+                    <button type="button" class="toolbar-button" [disabled]="!canAlign" (click)="alignSelected('top')">Top</button>
+                    <button type="button" class="toolbar-button" [disabled]="!canAlign" (click)="alignSelected('middle')">Middle</button>
+                    <button type="button" class="toolbar-button" [disabled]="!canAlign" (click)="alignSelected('bottom')">Bottom</button>
+                </div>
+                <h6 class="property-subheading">Equal spacing</h6>
+                <div class="alignment-grid distribution-grid">
+                    <button type="button" class="toolbar-button" [disabled]="!canDistribute" (click)="distributeSelected('horizontal')">Horizontal</button>
+                    <button type="button" class="toolbar-button" [disabled]="!canDistribute" (click)="distributeSelected('vertical')">Vertical</button>
+                </div>
+                <p class="text-editing-hint">Align at least two objects or groups; distribute at least three. Ungroup to style an individual grouped item.</p>
+            </ng-container>
+        </section>
+
+        <!-- Individual properties. Disabled for locked items. -->
+        <fieldset class="element-properties" *ngIf="selectedElement as element" [disabled]="!!element.locked">
 
             <div class="property-section">
+                <h6 class="text-capitalize">{{ element.type }} Properties</h6>
+                <div class="property-grid">
+                    <label class="field">
+                        <span>X</span>
+                        <input type="number" [(ngModel)]="element.x" (change)="updateSelectedElement()" />
+                    </label>
+                    <label class="field">
+                        <span>Y</span>
+                        <input type="number" [(ngModel)]="element.y" (change)="updateSelectedElement()" />
+                    </label>
+                    <label class="field">
+                        <span>Width</span>
+                        <input type="number" min="20" [ngModel]="element.width" (change)="changeElementDimension(element, 'width', $any($event.target).value)" />
+                    </label>
+                    <label class="field">
+                        <span>Height</span>
+                        <input type="number" min="20" [ngModel]="element.height" (change)="changeElementDimension(element, 'height', $any($event.target).value)" />
+                    </label>
+                    <label class="field">
+                        <span>Rotation</span>
+                        <input type="number" [(ngModel)]="element.rotation" (change)="updateSelectedElement()" />
+                    </label>
+                </div>
+            </div>
 
-                <h6>Page</h6>
+            <div class="property-section">
+                <h6>Appearance</h6>
+                <label class="slider-field">Opacity <small>{{ (element.opacity ?? 1) * 100 | number:'1.0-0' }}%</small>
+                    <input type="range" min="0" max="1" step="0.01" [ngModel]="element.opacity ?? 1"
+                        (ngModelChange)="element.opacity = $event" (change)="emitDesign()" />
+                </label>
+                <label class="align-margin"><input type="checkbox" [(ngModel)]="element.shadowEnabled" (change)="emitDesign()" /> Drop shadow</label>
+                <ng-container *ngIf="element.shadowEnabled">
+                    <div class="property-grid">
+                        <label class="field"><span>Offset X</span><input type="number" min="-60" max="60" [ngModel]="element.shadowX ?? 3" (ngModelChange)="element.shadowX = $event" (change)="updateSelectedElement()" /></label>
+                        <label class="field"><span>Offset Y</span><input type="number" min="-60" max="60" [ngModel]="element.shadowY ?? 3" (ngModelChange)="element.shadowY = $event" (change)="updateSelectedElement()" /></label>
+                        <label class="field"><span>Blur</span><input type="number" min="0" max="60" [ngModel]="element.shadowBlur ?? 8" (ngModelChange)="element.shadowBlur = $event" (change)="updateSelectedElement()" /></label>
+                        <label class="field"><span>Color</span><input type="color" [ngModel]="element.shadowColor || '#555555'" (ngModelChange)="element.shadowColor = $event" (change)="emitDesign()" /></label>
+                    </div>
+                </ng-container>
+                <ng-container *ngIf="element.type === 'shape' || element.type === 'text'">
+                    <div class="property-row"><label>Stroke width</label><input type="number" min="0" max="30" [ngModel]="element.strokeWidth ?? 0" (ngModelChange)="element.strokeWidth = $event" (change)="updateSelectedElement()" /></div>
+                    <div class="property-row"><label>Stroke color</label><input type="color" [ngModel]="element.strokeColor || '#333333'" (ngModelChange)="element.strokeColor = $event" (change)="emitDesign()" /></div>
+                </ng-container>
+                <label class="align-margin"><input type="checkbox" [(ngModel)]="element.lockAspectRatio" (change)="updateSelectedElement()" /> Lock aspect ratio</label>
+            </div>
+
+            <div class="property-section" *ngIf="element.type === 'product' && element.settings">
+                <h6>Product Information</h6>
+                <div class="toggle-grid">
+                    <div class="property-row" *ngFor="let toggle of productToggles">
+                        <label>{{ toggle.label }}</label>
+                        <p-inputSwitch [(ngModel)]="element.settings[toggle.key]"
+                            [disabled]="!!element.locked" (onChange)="emitDesign()"></p-inputSwitch>
+                    </div>
+                </div>
+            </div>
+
+            <div class="property-section" *ngIf="element.type === 'text'">
+                <h6>Text Settings</h6>
+                <p class="text-editing-hint">Double-click text on the page to edit it directly.</p>
+                <textarea rows="3" class="form-control" [(ngModel)]="element.text"
+                    (change)="emitDesign()" [attr.dir]="element.textDirection || 'auto'" aria-label="Text content"></textarea>
+
+                <div class="property-row">
+                    <label>Text direction</label>
+                    <select [ngModel]="element.textDirection || 'auto'"
+                        (ngModelChange)="element.textDirection = $event; emitDesign()">
+                        <option value="auto">Automatic</option><option value="ltr">Left to right</option><option value="rtl">Right to left</option>
+                    </select>
+                </div>
+                <div class="property-row">
+                    <label>Font</label>
+                    <select [ngModel]="element.fontFamily || 'inherit'"
+                        (ngModelChange)="element.fontFamily = $event; emitDesign()">
+                        <option *ngFor="let font of fontFamilies" [value]="font.value">{{ font.label }}</option>
+                    </select>
+                </div>
+
+                <div class="property-row">
+                    <label>Font size</label>
+                    <input type="number" min="8" max="200" [(ngModel)]="element.fontSize"
+                        (change)="updateSelectedElement()" />
+                </div>
+
+                <div class="property-row">
+                    <label>Color</label>
+                    <input type="color" [(ngModel)]="element.color" (change)="emitDesign()" />
+                </div>
+
+                <div class="format-controls">
+                    <button type="button" class="toolbar-button format-bold"
+                        title="Bold" [class.active]="element.fontWeight === 'bold'"
+                        [attr.aria-pressed]="element.fontWeight === 'bold'"
+                        (click)="element.fontWeight = element.fontWeight === 'bold' ? 'normal' : 'bold'; emitDesign()">B</button>
+                    <button type="button" class="toolbar-button format-italic"
+                        title="Italic" [class.active]="element.fontStyle === 'italic'"
+                        [attr.aria-pressed]="element.fontStyle === 'italic'"
+                        (click)="element.fontStyle = element.fontStyle === 'italic' ? 'normal' : 'italic'; emitDesign()">I</button>
+                    <button type="button" class="toolbar-button format-underline"
+                        title="Underline" [class.active]="element.textDecoration === 'underline'"
+                        [attr.aria-pressed]="element.textDecoration === 'underline'"
+                        (click)="element.textDecoration = element.textDecoration === 'underline' ? 'none' : 'underline'; emitDesign()">U</button>
+                    <button type="button" class="toolbar-button format-strike"
+                        title="Strikethrough" [class.active]="element.textDecoration === 'line-through'"
+                        [attr.aria-pressed]="element.textDecoration === 'line-through'"
+                        (click)="element.textDecoration = element.textDecoration === 'line-through' ? 'none' : 'line-through'; emitDesign()">S</button>
+                </div>
+
+                <div class="property-row">
+                    <label>Alignment</label>
+                    <select [(ngModel)]="element.textAlign" (ngModelChange)="emitDesign()">
+                        <option value="left">Left</option>
+                        <option value="center">Center</option>
+                        <option value="right">Right</option>
+                    </select>
+                </div>
 
                 <div class="property-grid">
                     <label class="field">
-                        <span>Paper size</span>
-                        <select [ngModel]="pagePaperSize" [disabled]="isExporting"
-                            (ngModelChange)="changePaperSize($event)">
-                            <option *ngIf="pagePaperSize === 'custom'" value="custom" disabled>Custom</option>
-                            <option *ngFor="let size of paperSizes" [value]="size.value">{{ size.label }}</option>
-                        </select>
+                        <span>Line height</span>
+                        <input type="number" step="0.1" min="0.8" max="3" [ngModel]="element.lineHeight ?? 1.3"
+                            (ngModelChange)="element.lineHeight = $event" (change)="updateSelectedElement()" />
                     </label>
-
                     <label class="field">
-                        <span>Orientation</span>
-                        <select [ngModel]="pageOrientation" [disabled]="isExporting"
-                            (ngModelChange)="changePageOrientation($event)">
-                            <option value="portrait">Portrait</option>
-                            <option value="landscape">Landscape</option>
-                        </select>
+                        <span>Letter spacing</span>
+                        <input type="number" step="0.5" min="-5" max="30" [ngModel]="element.letterSpacing ?? 0"
+                            (ngModelChange)="element.letterSpacing = $event" (change)="updateSelectedElement()" />
                     </label>
                 </div>
-
-                <div class="property-row">
-                    <label>Dimensions</label>
-                    <small>{{ activePage.width }} × {{ activePage.height }} px</small>
-                </div>
-
-                <div class="property-row">
-                    <label>Background</label>
-                    <input type="color" [(ngModel)]="activePage.background" (change)="emitDesign()" />
-                </div>
-
-                <div class="page-actions">
-                    <button type="button" class="toolbar-button" (click)="duplicatePage()">
-                        <i class="pi pi-copy"></i> Duplicate
-                    </button>
-                    <button type="button" class="toolbar-button"
-                        [disabled]="design.pages.length <= 1" (click)="deletePage()">
-                        <i class="pi pi-trash"></i> Delete
-                    </button>
-                </div>
-
             </div>
 
-            <!-- Selection-wide actions (including groups) -->
-            <section class="property-section" *ngIf="selectedIds.length">
-                <h6>Selection ({{ selectedIds.length }})</h6>
-                <div class="layer-actions">
-                    <button type="button" class="toolbar-button" [disabled]="!editableSelection"
-                        (click)="bringToFront()">Bring to Front</button>
-                    <button type="button" class="toolbar-button" [disabled]="!editableSelection"
-                        (click)="sendToBack()">Send to Back</button>
+            <div class="property-section" *ngIf="element.type === 'shape'">
+                <h6>Shape Settings</h6>
+                <div class="property-row">
+                    <label>Shape</label>
+                    <select [ngModel]="element.shapeType || 'rectangle'"
+                        (ngModelChange)="element.shapeType = $event; updateSelectedElement()">
+                        <option *ngFor="let shape of shapes" [value]="shape.value">{{ shape.glyph }} {{ shape.label }}</option>
+                    </select>
                 </div>
-                <p class="locked-hint" *ngIf="hasLockedSelection">
-                    Locked elements cannot be moved, resized, rotated or changed. Select Unlock to edit.
-                </p>
-
-                <ng-container *ngIf="selectedIds.length > 1">
-                    <h6 class="property-subheading">Align objects</h6>
-                    <div class="alignment-grid">
-                        <button type="button" class="toolbar-button" [disabled]="!canAlign" (click)="alignSelected('left')">Left</button>
-                        <button type="button" class="toolbar-button" [disabled]="!canAlign" (click)="alignSelected('center')">Center</button>
-                        <button type="button" class="toolbar-button" [disabled]="!canAlign" (click)="alignSelected('right')">Right</button>
-                        <button type="button" class="toolbar-button" [disabled]="!canAlign" (click)="alignSelected('top')">Top</button>
-                        <button type="button" class="toolbar-button" [disabled]="!canAlign" (click)="alignSelected('middle')">Middle</button>
-                        <button type="button" class="toolbar-button" [disabled]="!canAlign" (click)="alignSelected('bottom')">Bottom</button>
-                    </div>
-                    <h6 class="property-subheading">Equal spacing</h6>
-                    <div class="alignment-grid distribution-grid">
-                        <button type="button" class="toolbar-button" [disabled]="!canDistribute" (click)="distributeSelected('horizontal')">Horizontal</button>
-                        <button type="button" class="toolbar-button" [disabled]="!canDistribute" (click)="distributeSelected('vertical')">Vertical</button>
-                    </div>
-                    <p class="text-editing-hint">Align at least two objects or groups; distribute at least three. Ungroup to style an individual grouped item.</p>
-                </ng-container>
-            </section>
-
-            <!-- Individual properties. Disabled for locked items. -->
-            <fieldset class="element-properties" *ngIf="selectedElement as element" [disabled]="!!element.locked">
-
-                <div class="property-section">
-                    <h6 class="text-capitalize">{{ element.type }} Properties</h6>
-                    <div class="property-grid">
-                        <label class="field">
-                            <span>X</span>
-                            <input type="number" [(ngModel)]="element.x" (change)="updateSelectedElement()" />
-                        </label>
-                        <label class="field">
-                            <span>Y</span>
-                            <input type="number" [(ngModel)]="element.y" (change)="updateSelectedElement()" />
-                        </label>
-                        <label class="field">
-                            <span>Width</span>
-                            <input type="number" min="20" [(ngModel)]="element.width" (change)="updateSelectedElement()" />
-                        </label>
-                        <label class="field">
-                            <span>Height</span>
-                            <input type="number" min="20" [(ngModel)]="element.height" (change)="updateSelectedElement()" />
-                        </label>
-                        <label class="field">
-                            <span>Rotation</span>
-                            <input type="number" [(ngModel)]="element.rotation" (change)="updateSelectedElement()" />
-                        </label>
-                    </div>
+                <div class="property-row">
+                    <label>Fill color</label>
+                    <input type="color" [(ngModel)]="element.background" (change)="emitDesign()" />
                 </div>
+            </div>
 
-                <div class="property-section" *ngIf="element.type === 'product' && element.settings">
-                    <h6>Product Information</h6>
-                    <div class="toggle-grid">
-                        <div class="property-row" *ngFor="let toggle of productToggles">
-                            <label>{{ toggle.label }}</label>
-                            <p-inputSwitch [(ngModel)]="element.settings[toggle.key]"
-                                [disabled]="!!element.locked" (onChange)="emitDesign()"></p-inputSwitch>
+            <div class="property-section" *ngIf="element.type === 'image' || element.type === 'product'">
+                <h6>{{ element.type === 'product' ? 'Product Image' : 'Image Settings' }}</h6>
+                <div class="image-tool-row">
+                    <input #replacementImage type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden
+                        (change)="replaceImage($event, element)" />
+                    <button type="button" class="toolbar-button" (click)="replacementImage.click()">Replace image</button>
+                    <button *ngIf="element.type === 'product' && element.imageOverrideUrl" class="toolbar-button" type="button" (click)="resetProductImage(element)">Original</button>
+                    <button type="button" class="toolbar-button" [class.active]="element.flipX" (click)="element.flipX = !element.flipX; emitDesign()">Flip H</button>
+                    <button type="button" class="toolbar-button" [class.active]="element.flipY" (click)="element.flipY = !element.flipY; emitDesign()">Flip V</button>
+                </div>
+                <div *ngIf="element.type === 'product'" class="property-row">
+                    <label>Text direction</label>
+                    <select [ngModel]="element.textDirection || 'auto'" (ngModelChange)="element.textDirection = $event; emitDesign()">
+                        <option value="ltr">Left to right</option><option value="rtl">Right to left</option><option value="auto">Automatic</option>
+                    </select>
+                </div>
+                <div class="property-row">
+                    <label>Image fit</label>
+                    <select [ngModel]="element.imageFit || 'contain'"
+                        (ngModelChange)="element.imageFit = $event; emitDesign()">
+                        <option value="contain">Contain</option>
+                        <option value="cover">Cover (crop)</option>
+                        <option value="fill">Stretch</option>
+                    </select>
+                </div>
+                <label class="slider-field">Crop horizontal <small>{{ element.cropX ?? 50 }}%</small>
+                    <input type="range" min="0" max="100" [ngModel]="element.cropX ?? 50" (ngModelChange)="setCrop(element, 'cropX', $event)" (change)="emitDesign()" />
+                </label>
+                <label class="slider-field">Crop vertical <small>{{ element.cropY ?? 50 }}%</small>
+                    <input type="range" min="0" max="100" [ngModel]="element.cropY ?? 50" (ngModelChange)="setCrop(element, 'cropY', $event)" (change)="emitDesign()" />
+                </label>
+                <label class="slider-field">Crop zoom <small>{{ element.cropZoom ?? 1 }}×</small>
+                    <input type="range" min="1" max="3" step="0.1" [ngModel]="element.cropZoom ?? 1" (ngModelChange)="setCrop(element, 'cropZoom', $event)" (change)="emitDesign()" />
+                </label>
+                <button type="button" class="toolbar-button mb-2" (click)="resetCrop(element)">Reset crop</button>
+                <div class="property-grid">
+                    <label class="field">
+                        <span>Border width</span>
+                        <input type="number" min="0" max="30" [ngModel]="element.imageBorderWidth ?? 0"
+                            (ngModelChange)="element.imageBorderWidth = $event" (change)="updateSelectedElement()" />
+                    </label>
+                    <label class="field">
+                        <span>Border radius</span>
+                        <input type="number" min="0" max="200" [ngModel]="element.imageRadius ?? 0"
+                            (ngModelChange)="element.imageRadius = $event" (change)="updateSelectedElement()" />
+                    </label>
+                </div>
+                <div class="property-row">
+                    <label>Border color</label>
+                    <input type="color" [ngModel]="element.imageBorderColor || '#333333'"
+                        (ngModelChange)="element.imageBorderColor = $event" (change)="emitDesign()" />
+                </div>
+            </div>
+
+        </fieldset>
+
+        <div class="empty-properties" *ngIf="!selectedIds.length">
+            Select an element to edit its properties.
+        </div>
+    </aside>
+
+</fieldset>
+
+<!-- ========================= -->
+<!-- Bottom bar                -->
+<!-- ========================= -->
+<fieldset class="designer-footer m-2" [disabled]="isExporting">
+
+ 
+
+    <div class="page-nav-controls">
+        <div class="page-nav-label"><strong>Pages</strong><span>{{ activePageIndex + 1 }} of {{ design.pages.length }}</span></div>
+        <div class="page-nav-jump">
+            <button type="button" class="toolbar-button icon-only" title="Previous page" aria-label="Previous page"
+                [disabled]="activePageIndex === 0" (click)="selectPage(activePageIndex - 1)">
+                <i class="pi pi-chevron-left"></i>
+            </button>
+            <select class="page-jump-select" [ngModel]="activePageIndex" (ngModelChange)="selectPage($event)" aria-label="Go to page">
+                <option *ngFor="let page of design.pages; let i = index; trackBy: trackById" [ngValue]="i">Page {{ i + 1 }}</option>
+            </select>
+            <button type="button" class="toolbar-button icon-only" title="Next page" aria-label="Next page"
+                [disabled]="activePageIndex === design.pages.length - 1" (click)="selectPage(activePageIndex + 1)">
+                <i class="pi pi-chevron-right"></i>
+            </button>
+        </div>
+        <button type="button" class="toolbar-button page-select-toggle" [class.active]="exportScope === 'selected'"
+            [attr.aria-pressed]="exportScope === 'selected'" (click)="togglePageSelectionMode()">
+            <i class="pi pi-check-square"></i>
+            {{ exportScope === 'selected' ? (selectedPageCount + ' selected') : 'Select pages' }}
+        </button>
+        <div *ngIf="exportScope === 'selected'" class="rail-selection-actions">
+            <button type="button" (click)="selectAllExportPages()">All</button>
+            <button type="button" (click)="clearExportPageSelection()">Clear</button>
+        </div>
+    </div>
+
+    <div class="page-strip-container">
+        <div #pageStrip class="pages-navigation" cdkScrollable
+            cdkDropList cdkDropListOrientation="horizontal"
+            [cdkDropListData]="design.pages" [cdkDropListDisabled]="isExporting"
+            aria-label="Catalogue page previews" (cdkDropListDropped)="onPageReorder($event)">
+            <div *ngFor="let page of design.pages; let i = index; trackBy: trackById"
+                class="page-button page-thumbnail" cdkDrag cdkDragLockAxis="x" [cdkDragData]="page"
+                [cdkDragDisabled]="isExporting" [class.active]="activePageIndex === i"
+                [class.export-selected]="exportScope === 'selected' && isExportPageSelected(page)">
+                <div class="thumbnail-preview-area" aria-hidden="true">
+                    <div class="page-thumbnail-frame"
+                        [style.width.px]="page.width * thumbnailScale(page)" [style.height.px]="page.height * thumbnailScale(page)">
+                        <div class="page-thumbnail-art" [style.width.px]="page.width" [style.height.px]="page.height"
+                            [style.transform]="'scale(' + thumbnailScale(page) + ')'" [style.backgroundColor]="page.background">
+                            <div *ngFor="let element of visibleElements(page); trackBy: trackById" class="design-element"
+                                [style.width.px]="element.width" [style.height.px]="element.height"
+                                [style.zIndex]="element.zIndex" [style.transform]="getTransform(element)">
+                                <ng-container *ngTemplateOutlet="elementContent; context: { $implicit: element }"></ng-container>
+                            </div>
+                            <ng-container *ngTemplateOutlet="pageNumberContent; context: { $implicit: i }"></ng-container>
                         </div>
                     </div>
                 </div>
-
-                <div class="property-section" *ngIf="element.type === 'text'">
-                    <h6>Text Settings</h6>
-                    <p class="text-editing-hint">Double-click text on the page to edit it directly.</p>
-                    <textarea rows="3" class="form-control" [(ngModel)]="element.text"
-                        (change)="emitDesign()" aria-label="Text content"></textarea>
-
-                    <div class="property-row">
-                        <label>Font</label>
-                        <select [ngModel]="element.fontFamily || 'inherit'"
-                            (ngModelChange)="element.fontFamily = $event; emitDesign()">
-                            <option *ngFor="let font of fontFamilies" [value]="font.value">{{ font.label }}</option>
-                        </select>
-                    </div>
-
-                    <div class="property-row">
-                        <label>Font size</label>
-                        <input type="number" min="8" max="200" [(ngModel)]="element.fontSize"
-                            (change)="updateSelectedElement()" />
-                    </div>
-
-                    <div class="property-row">
-                        <label>Color</label>
-                        <input type="color" [(ngModel)]="element.color" (change)="emitDesign()" />
-                    </div>
-
-                    <div class="format-controls">
-                        <button type="button" class="toolbar-button format-bold"
-                            title="Bold" [class.active]="element.fontWeight === 'bold'"
-                            [attr.aria-pressed]="element.fontWeight === 'bold'"
-                            (click)="element.fontWeight = element.fontWeight === 'bold' ? 'normal' : 'bold'; emitDesign()">B</button>
-                        <button type="button" class="toolbar-button format-italic"
-                            title="Italic" [class.active]="element.fontStyle === 'italic'"
-                            [attr.aria-pressed]="element.fontStyle === 'italic'"
-                            (click)="element.fontStyle = element.fontStyle === 'italic' ? 'normal' : 'italic'; emitDesign()">I</button>
-                        <button type="button" class="toolbar-button format-underline"
-                            title="Underline" [class.active]="element.textDecoration === 'underline'"
-                            [attr.aria-pressed]="element.textDecoration === 'underline'"
-                            (click)="element.textDecoration = element.textDecoration === 'underline' ? 'none' : 'underline'; emitDesign()">U</button>
-                        <button type="button" class="toolbar-button format-strike"
-                            title="Strikethrough" [class.active]="element.textDecoration === 'line-through'"
-                            [attr.aria-pressed]="element.textDecoration === 'line-through'"
-                            (click)="element.textDecoration = element.textDecoration === 'line-through' ? 'none' : 'line-through'; emitDesign()">S</button>
-                    </div>
-
-                    <div class="property-row">
-                        <label>Alignment</label>
-                        <select [(ngModel)]="element.textAlign" (ngModelChange)="emitDesign()">
-                            <option value="left">Left</option>
-                            <option value="center">Center</option>
-                            <option value="right">Right</option>
-                        </select>
-                    </div>
-
-                    <div class="property-grid">
-                        <label class="field">
-                            <span>Line height</span>
-                            <input type="number" step="0.1" min="0.8" max="3" [ngModel]="element.lineHeight ?? 1.3"
-                                (ngModelChange)="element.lineHeight = $event" (change)="updateSelectedElement()" />
-                        </label>
-                        <label class="field">
-                            <span>Letter spacing</span>
-                            <input type="number" step="0.5" min="-5" max="30" [ngModel]="element.letterSpacing ?? 0"
-                                (ngModelChange)="element.letterSpacing = $event" (change)="updateSelectedElement()" />
-                        </label>
-                    </div>
-                </div>
-
-                <div class="property-section" *ngIf="element.type === 'shape'">
-                    <h6>Shape Settings</h6>
-                    <div class="property-row">
-                        <label>Shape</label>
-                        <select [ngModel]="element.shapeType || 'rectangle'"
-                            (ngModelChange)="element.shapeType = $event; updateSelectedElement()">
-                            <option *ngFor="let shape of shapes" [value]="shape.value">{{ shape.glyph }} {{ shape.label }}</option>
-                        </select>
-                    </div>
-                    <div class="property-row">
-                        <label>Fill color</label>
-                        <input type="color" [(ngModel)]="element.background" (change)="emitDesign()" />
-                    </div>
-                </div>
-
-                <div class="property-section" *ngIf="element.type === 'image' || element.type === 'product'">
-                    <h6>{{ element.type === 'product' ? 'Product Image' : 'Image Settings' }}</h6>
-                    <div class="property-row">
-                        <label>Image fit</label>
-                        <select [ngModel]="element.imageFit || 'contain'"
-                            (ngModelChange)="element.imageFit = $event; emitDesign()">
-                            <option value="contain">Contain</option>
-                            <option value="cover">Cover (crop)</option>
-                            <option value="fill">Stretch</option>
-                        </select>
-                    </div>
-                    <div class="property-grid">
-                        <label class="field">
-                            <span>Border width</span>
-                            <input type="number" min="0" max="30" [ngModel]="element.imageBorderWidth ?? 0"
-                                (ngModelChange)="element.imageBorderWidth = $event" (change)="updateSelectedElement()" />
-                        </label>
-                        <label class="field">
-                            <span>Border radius</span>
-                            <input type="number" min="0" max="200" [ngModel]="element.imageRadius ?? 0"
-                                (ngModelChange)="element.imageRadius = $event" (change)="updateSelectedElement()" />
-                        </label>
-                    </div>
-                    <div class="property-row">
-                        <label>Border color</label>
-                        <input type="color" [ngModel]="element.imageBorderColor || '#333333'"
-                            (ngModelChange)="element.imageBorderColor = $event" (change)="emitDesign()" />
-                    </div>
-                </div>
-
-            </fieldset>
-
-            <div class="empty-properties" *ngIf="!selectedIds.length">
-                Select an element to edit its properties.
+                <span class="thumbnail-label" aria-hidden="true">Page {{ i + 1 }}</span>
+                <button type="button" class="page-preview-button" [attr.aria-current]="activePageIndex === i ? 'page' : null"
+                    [attr.aria-label]="'Open page ' + (i + 1)" title="Open page (Left/Right to navigate)"
+                    (keydown)="onPagePreviewKeyDown($event, i)" (click)="selectPage(i)"></button>
+                <label *ngIf="exportScope === 'selected'" class="thumbnail-export-checkbox"
+                    [title]="'Select page ' + (i + 1) + ' for export'">
+                    <input type="checkbox" [checked]="isExportPageSelected(page)"
+                        [attr.aria-label]="'Include page ' + (i + 1) + ' in export'"
+                        (change)="setExportPageSelected(page, $any($event.target).checked)" />
+                </label>
+                <button type="button" class="page-drag-handle" cdkDragHandle
+                    [attr.aria-label]="'Reorder page ' + (i + 1)"
+                    title="Drag to reorder (Ctrl + Shift + Left/Right)"
+                    (keydown)="onPageReorderKeyDown($event, i)">
+                    <i class="pi pi-bars"></i>
+                </button>
             </div>
-        </aside>
+        </div>
+        <button type="button" class="add-page-tile" (click)="addPage()" title="Add a new page">
+            <i class="pi pi-plus"></i><span>Add page</span>
+        </button>
+    </div>
 
-    </fieldset>
-
-    <!-- ========================= -->
-    <!-- Bottom bar                -->
-    <!-- ========================= -->
-    <fieldset class="designer-footer m-2" [disabled]="isExporting">
-
-     
+    <div class="view-controls">
+        <button type="button" class="toolbar-button" [class.active]="showGrid" [attr.aria-pressed]="showGrid"
+            (click)="showGrid = !showGrid" title="Show or hide editor grid (never printed)">
+            <i class="pi pi-th-large"></i> Grid
+        </button>
 
         <div class="toolbar-divider"></div>
 
-        <div class="pages-navigation"
-            cdkDropList
-            cdkDropListOrientation="horizontal"
-            [cdkDropListData]="design.pages"
-            [cdkDropListDisabled]="isExporting"
-            (cdkDropListDropped)="onPageReorder($event)">
-            <button
-                *ngFor="let page of design.pages; let i = index; trackBy: trackById"
-                type="button"
-                class="page-button"
-                cdkDrag
-                cdkDragLockAxis="x"
-                [cdkDragData]="page"
-                [cdkDragDisabled]="isExporting"
-                [class.active]="activePageIndex === i"
-                [attr.aria-current]="activePageIndex === i ? 'page' : null"
-                title="Select page. Drag grip to reorder, or press Ctrl+Shift+Left/Right."
-                (keydown)="onPageReorderKeyDown($event, i)"
-                (click)="selectPage(i)">
-                <i class="pi pi-bars page-drag-handle" cdkDragHandle
-                    (click)="$event.stopPropagation()" aria-hidden="true"></i>
-                <i class="pi pi-file"></i> Page {{ i + 1 }}
-            </button>
+        <button type="button" class="toolbar-button icon-only" title="Zoom out" aria-label="Zoom out"
+            [disabled]="zoomPercent <= 25" (click)="zoomBy(-25)"><i class="pi pi-minus"></i></button>
+        <select class="toolbar-select zoom-select" aria-label="Zoom" [ngModel]="zoomPercent"
+            (ngModelChange)="setZoom($event)">
+            <option *ngIf="![25, 50, 75, 100, 125, 150, 175, 200].includes(zoomPercent)"
+                [ngValue]="zoomPercent">{{ zoomPercent }}%</option>
+            <option *ngFor="let value of [25, 50, 75, 100, 125, 150, 175, 200]"
+                [ngValue]="value">{{ value }}%</option>
+        </select>
+        <button type="button" class="toolbar-button icon-only" title="Zoom in" aria-label="Zoom in"
+            [disabled]="zoomPercent >= 200" (click)="zoomBy(25)"><i class="pi pi-plus"></i></button>
+        <button type="button" class="toolbar-button" title="Fit entire page" (click)="fitPage()">Fit page</button>
+    </div>
 
-            <button type="button" class="page-button" (click)="addPage()">
-                <i class="pi pi-plus"></i> Add Page
-            </button>
+</fieldset>
+
+<!-- Reusable element content -->
+<ng-template #elementContent let-element>
+    <div class="element-appearance" [ngStyle]="appearanceStyles(element)">
+    <ng-container [ngSwitch]="element.type">
+
+        <div *ngSwitchCase="'product'" class="catalogue-product-visual"
+            [ngStyle]="imageStyles(element)" [attr.dir]="productDirection(element)"
+            [class.product-rtl]="productDirection(element) === 'rtl'"
+            [attr.data-expected-image]="element.settings?.showImage && productForElement(element)?.imageUrl ? 'true' : null">
+            <app-catalogue-product-card
+                [product]="productForElement(element)" [settings]="element.settings">
+            </app-catalogue-product-card>
         </div>
 
-        <div class="view-controls">
-            <button type="button" class="toolbar-button" [class.active]="showGrid" [attr.aria-pressed]="showGrid"
-                (click)="showGrid = !showGrid" title="Show or hide editor grid (never printed)">
-                <i class="pi pi-th-large"></i> Grid
-            </button>
+        <div *ngSwitchCase="'text'" class="design-text" [attr.dir]="element.textDirection || 'auto'" [ngStyle]="textStyles(element)">{{ element.text }}</div>
 
-            <div class="toolbar-divider"></div>
-
-            <button type="button" class="toolbar-button icon-only" title="Zoom out" aria-label="Zoom out"
-                [disabled]="zoomPercent <= 25" (click)="zoomBy(-25)"><i class="pi pi-minus"></i></button>
-            <select class="toolbar-select zoom-select" aria-label="Zoom" [ngModel]="zoomPercent"
-                (ngModelChange)="setZoom($event)">
-                <option *ngIf="![25, 50, 75, 100, 125, 150, 175, 200].includes(zoomPercent)"
-                    [ngValue]="zoomPercent">{{ zoomPercent }}%</option>
-                <option *ngFor="let value of [25, 50, 75, 100, 125, 150, 175, 200]"
-                    [ngValue]="value">{{ value }}%</option>
-            </select>
-            <button type="button" class="toolbar-button icon-only" title="Zoom in" aria-label="Zoom in"
-                [disabled]="zoomPercent >= 200" (click)="zoomBy(25)"><i class="pi pi-plus"></i></button>
-            <button type="button" class="toolbar-button" title="Fit entire page" (click)="fitPage()">Fit page</button>
+        <div *ngSwitchCase="'image'" class="catalogue-image-visual" [ngStyle]="imageStyles(element)">
+            <img class="design-image" [src]="element.imageUrl" draggable="false" alt="" />
         </div>
 
-    </fieldset>
+        <svg *ngSwitchCase="'shape'" class="design-shape"
+            [attr.viewBox]="shapeViewBox(element)" xmlns="http://www.w3.org/2000/svg"
+            [attr.preserveAspectRatio]="element.shapeType === 'circle' ? 'xMidYMid meet' : 'none'"
+            [attr.fill]="element.background || '#4a0d4a'"
+            [attr.stroke]="element.strokeWidth ? (element.strokeColor || '#333333') : 'none'"
+            [attr.stroke-width]="element.strokeWidth || 0" stroke-linejoin="round" aria-hidden="true">
+            <svg:g [ngSwitch]="element.shapeType || 'rectangle'">
+                <svg:rect vector-effect="non-scaling-stroke" *ngSwitchCase="'rectangle'" x="0" y="0" width="100" height="100"></svg:rect>
+                <svg:rect vector-effect="non-scaling-stroke" *ngSwitchCase="'roundedRectangle'" x="0" y="0" width="100" height="100" rx="12" ry="12"></svg:rect>
+                <svg:circle vector-effect="non-scaling-stroke" *ngSwitchCase="'circle'" cx="50" cy="50" r="50"></svg:circle>
+                <svg:ellipse vector-effect="non-scaling-stroke" *ngSwitchCase="'ellipse'" cx="50" cy="50" rx="50" ry="50"></svg:ellipse>
+                <svg:rect vector-effect="non-scaling-stroke" *ngSwitchCase="'line'" x="0" y="45" width="100" height="10"></svg:rect>
+                <svg:polygon vector-effect="non-scaling-stroke" *ngSwitchDefault [attr.points]="shapePoints(element.shapeType)"></svg:polygon>
+            </svg:g>
+        </svg>
 
-    <!-- Reusable element content -->
-    <ng-template #elementContent let-element>
+    </ng-container>
+    </div>
+</ng-template>
 
-        <ng-container [ngSwitch]="element.type">
+<div *ngIf="contextMenu && !isExporting" class="designer-context-menu"
+    [style.left.px]="contextMenu.x" [style.top.px]="contextMenu.y"
+    (mousedown)="$event.stopPropagation()" (click)="$event.stopPropagation()" (contextmenu)="$event.preventDefault()"
+    aria-label="Element actions">
+    <button type="button" [disabled]="!selectedIds.length" (click)="runContextAction('copy')"><i class="pi pi-copy"></i> Copy</button>
+    <button type="button" [disabled]="!canPaste" (click)="runContextAction('paste')"><i class="pi pi-clipboard"></i> Paste</button>
+    <button type="button" [disabled]="!editableSelection" (click)="runContextAction('duplicate')"><i class="pi pi-clone"></i> Duplicate</button>
+    <button type="button" [disabled]="!editableSelection" (click)="runContextAction('front')"><i class="pi pi-angle-double-up"></i> Bring to front</button>
+    <button type="button" [disabled]="!editableSelection" (click)="runContextAction('back')"><i class="pi pi-angle-double-down"></i> Send to back</button>
+    <button type="button" [disabled]="!selectedIds.length" (click)="runContextAction('lock')"><i class="pi" [ngClass]="hasLockedSelection ? 'pi-lock-open' : 'pi-lock'"></i> {{ hasLockedSelection ? 'Unlock' : 'Lock' }}</button>
+    <button type="button" [disabled]="!editableSelection" class="danger" (click)="runContextAction('delete')"><i class="pi pi-trash"></i> Delete</button>
+</div>
 
-            <div *ngSwitchCase="'product'" class="catalogue-product-visual"
-                [ngStyle]="imageStyles(element)"
-                [attr.data-expected-image]="element.settings?.showImage && productsById[element.productId]?.imageUrl ? 'true' : null">
-                <app-catalogue-product-card
-                    [product]="productsById[element.productId]" [settings]="element.settings">
-                </app-catalogue-product-card>
-            </div>
+<!-- Shared printable footer: the same page number is shown on the canvas,
+     thumbnails and export pages. Its value follows the original catalogue order. -->
+<ng-template #pageNumberContent let-index>
+    <div *ngIf="pageNumberText(index) as number" class="catalogue-page-number"
+        [style.textAlign]="pageNumbering.position" [style.color]="pageNumbering.color">{{ number }}</div>
+</ng-template>
 
-            <div *ngSwitchCase="'text'" class="design-text" [ngStyle]="textStyles(element)">{{ element.text }}</div>
+<!-- Hidden pages used for browser printing -->
+<div #printRoot class="catalogue-print-root" aria-hidden="true">
 
-            <div *ngSwitchCase="'image'" class="catalogue-image-visual" [ngStyle]="imageStyles(element)">
-                <img class="design-image" [src]="element.imageUrl" draggable="false" alt="" />
-            </div>
-
-            <svg *ngSwitchCase="'shape'" class="design-shape"
-                viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"
-                [attr.preserveAspectRatio]="element.shapeType === 'circle' ? 'xMidYMid meet' : 'none'"
-                [attr.fill]="element.background || '#4a0d4a'" aria-hidden="true">
-                <svg:g [ngSwitch]="element.shapeType || 'rectangle'">
-                    <svg:rect *ngSwitchCase="'rectangle'" x="0" y="0" width="100" height="100"></svg:rect>
-                    <svg:rect *ngSwitchCase="'roundedRectangle'" x="0" y="0" width="100" height="100" rx="12" ry="12"></svg:rect>
-                    <svg:circle *ngSwitchCase="'circle'" cx="50" cy="50" r="50"></svg:circle>
-                    <svg:ellipse *ngSwitchCase="'ellipse'" cx="50" cy="50" rx="50" ry="50"></svg:ellipse>
-                    <svg:rect *ngSwitchCase="'line'" x="0" y="45" width="100" height="10"></svg:rect>
-                    <svg:polygon *ngSwitchDefault [attr.points]="shapePoints(element.shapeType)"></svg:polygon>
-                </svg:g>
-            </svg>
-
-        </ng-container>
-
-    </ng-template>
-
-    <!-- Hidden pages used for browser printing -->
-    <div #printRoot class="catalogue-print-root" aria-hidden="true">
+    <div
+        *ngFor="let page of design.pages; let i = index; trackBy: trackById"
+        class="export-page"
+        [style.width.px]="page.width"
+        [style.height.px]="page.height"
+        [style.backgroundColor]="page.background"
+        [style.backgroundImage]="'none'">
 
         <div
-            *ngFor="let page of design.pages; trackBy: trackById"
-            class="export-page"
-            [style.width.px]="page.width"
-            [style.height.px]="page.height"
-            [style.backgroundColor]="page.background"
-            [style.backgroundImage]="'none'">
+            *ngFor="let element of visibleElements(page); trackBy: trackById"
+            class="design-element"
+            [style.width.px]="element.width"
+            [style.height.px]="element.height"
+            [style.zIndex]="element.zIndex"
+            [style.transform]="getTransform(element)">
 
-            <div
-                *ngFor="let element of page.elements; trackBy: trackById"
-                class="design-element"
-                [style.width.px]="element.width"
-                [style.height.px]="element.height"
-                [style.zIndex]="element.zIndex"
-                [style.transform]="getTransform(element)">
-
-                <ng-container
-                    *ngTemplateOutlet="elementContent; context: { $implicit: element }">
-                </ng-container>
-
-            </div>
+            <ng-container
+                *ngTemplateOutlet="elementContent; context: { $implicit: element }">
+            </ng-container>
 
         </div>
+
+        <ng-container *ngTemplateOutlet="pageNumberContent; context: { $implicit: i }"></ng-container>
 
     </div>
 
 </div>
 
-   <button type="button" class="toolbar-button mt-2" (click)="previousStep()">
-            <i class="pi pi-arrow-left"></i> Previous
-        </button>
+</div>
+
+<button type="button" class="toolbar-button mt-2" (click)="previousStep()">
+<i class="pi pi-arrow-left"></i> Previous
+</button>

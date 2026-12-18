@@ -58,9 +58,45 @@ type DesignerElement = CatalogueElement & {
     imageRadius?: number;
     groupId?: string;
     locked?: boolean;
+    layerName?: string;
+    hidden?: boolean;
+    opacity?: number;
+    shadowEnabled?: boolean;
+    shadowColor?: string;
+    shadowX?: number;
+    shadowY?: number;
+    shadowBlur?: number;
+    strokeColor?: string;
+    strokeWidth?: number;
+    flipX?: boolean;
+    flipY?: boolean;
+    cropX?: number;
+    cropY?: number;
+    cropZoom?: number;
+    lockAspectRatio?: boolean;
+    imageOverrideUrl?: string;
+    textDirection?: 'auto' | 'ltr' | 'rtl';
 };
-type DesignerPage = Omit<CataloguePage, 'elements'> & { elements: DesignerElement[] };
-type DesignerDesign = Omit<CatalogueDesign, 'pages'> & { pages: DesignerPage[] };
+type GuideAxis = 'x' | 'y';
+type DesignerGuide = { id: string; axis: GuideAxis; position: number };
+type GuideDrag = DesignerGuide & { pageId: string; pointerId: number; inside: boolean };
+type DesignerPage = Omit<CataloguePage, 'elements'> & {
+    elements: DesignerElement[];
+    guides?: DesignerGuide[];
+    safeMargin?: number;
+};
+type PageNumberSettings = {
+    enabled: boolean;
+    skipCover: boolean;
+    position: 'left' | 'center' | 'right';
+    format: 'number' | 'total';
+    color: string;
+};
+type ExportScope = 'all' | 'current' | 'selected' | 'range';
+type DesignerDesign = Omit<CatalogueDesign, 'pages'> & {
+    pages: DesignerPage[];
+    pageNumbering?: PageNumberSettings;
+};
 type HistoryEntry = { json: string; pageIndex: number };
 type Bounds = { left: number; right: number; top: number; bottom: number; width: number; height: number };
 
@@ -79,8 +115,10 @@ export class CatalogueDesignerComponent
     @Output() previous = new EventEmitter<void>();
     @Output() designChanged = new EventEmitter<CatalogueDesign>();
 
+    @ViewChild('designerRoot') designerRoot: ElementRef<HTMLDivElement>;
     @ViewChild('workspace') workspace: ElementRef<HTMLDivElement>;
     @ViewChild('pageCanvas') pageCanvas: ElementRef<HTMLDivElement>;
+    @ViewChild('pageStrip') pageStrip: ElementRef<HTMLDivElement>;
     @ViewChild('printRoot') printRoot: ElementRef<HTMLDivElement>;
 
     design: DesignerDesign;
@@ -92,6 +130,26 @@ export class CatalogueDesignerComponent
 
     searchText = '';
     showGrid = false;
+    showLayers = true;
+    showRulers = true;
+    showGuides = true;
+    showSafeArea = true;
+    snapToPageGuides = true;
+    alignToMargins = false;
+    guideDrag: GuideDrag = null;
+    contextMenu: { x: number; y: number } = null;
+    exportScope: ExportScope = 'all';
+    exportRange = '';
+    selectedExportPageIds = new Set<DesignerPage['id']>();
+    private pageScrollFrame = 0;
+    private productImageCache = new WeakMap<DesignerElement, {
+        source: CatalogueProduct; url: string; product: CatalogueProduct
+    }>();
+    readonly pageAlignments: { value: Alignment; label: string }[] = [
+        { value: 'left', label: 'Left' }, { value: 'center', label: 'Center' },
+        { value: 'right', label: 'Right' }, { value: 'top', label: 'Top' },
+        { value: 'middle', label: 'Middle' }, { value: 'bottom', label: 'Bottom' }
+    ];
     zoom = 1;
     private fitPageEnabled = false;
     readonly shapes: { value: ShapeType; label: string; glyph: string }[] = [
@@ -113,7 +171,8 @@ export class CatalogueDesignerComponent
         { label: 'Georgia', value: 'Georgia, serif' },
         { label: 'Times New Roman', value: '"Times New Roman", serif' },
         { label: 'Courier New', value: '"Courier New", monospace' },
-        { label: 'Tahoma (Arabic)', value: 'Tahoma, Arial, sans-serif' }
+        { label: 'Tahoma (Arabic)', value: 'Tahoma, Arial, sans-serif' },
+        { label: 'Noto Sans Arabic (included)', value: '"Catalogue Noto Sans Arabic", Tahoma, Arial, sans-serif' }
     ];
     private undoStack: HistoryEntry[] = [];
     private redoStack: HistoryEntry[] = [];
@@ -136,6 +195,7 @@ exportMenuOpen = false;
 @HostListener('document:click')
 closeExportMenu(): void {
     this.exportMenuOpen = false;
+    this.contextMenu = null;
 }
 
     readonly paperSizes: { value: CataloguePaperSize; label: string; width: number; height: number }[] = [
@@ -181,6 +241,7 @@ closeExportMenu(): void {
                 name: this.printInfoParam?.reportTitle || 'My Catalogue',
                 pages: [this.createPage()]
             };
+        this.restorePageNumberDefaults();
         this.lastHistory = this.snapshot();
     }
 
@@ -210,8 +271,10 @@ closeExportMenu(): void {
     ngOnDestroy(): void {
 
         this.destroyed = true;
+        this.cancelGuide();
         this.selectionVersion++;
         cancelAnimationFrame(this.rectFrame);
+        cancelAnimationFrame(this.pageScrollFrame);
         this.resizeObserver?.disconnect();
         this.selecto?.destroy();
         this.moveable?.destroy();
@@ -265,6 +328,8 @@ closeExportMenu(): void {
         const page = this.activePage;
         page.width = width;
         page.height = height;
+        page.guides = (page.guides || []).filter(guide => guide.position <= (guide.axis === 'x' ? width : height));
+        page.safeMargin = this.safeMargin;
 
         // Preserve element sizes and rotation. Move elements into the new page
         // where possible; oversized or rotated elements may still be clipped.
@@ -321,6 +386,12 @@ closeExportMenu(): void {
     }
 
     selectPage(index: number): void {
+        if (this.isExporting || !Number.isInteger(index) || index < 0 ||
+            index >= this.design.pages.length) { return; }
+        if (index === this.activePageIndex) {
+            this.revealActivePage();
+            return;
+        }
         this.clearSelection();
         this.activePageIndex = index;
         if (this.lastHistory) { this.lastHistory.pageIndex = index; }
@@ -705,7 +776,11 @@ closeExportMenu(): void {
             dragStart(event);
         });
         this.moveable.on('drag', drag);
-        this.moveable.on('dragEnd', finish);
+        const finishDrag = (event: any) => {
+            if (event.isDrag) { this.snapSelectionToGuides(); }
+            finish();
+        };
+        this.moveable.on('dragEnd', finishDrag);
 
         this.moveable.on('resizeStart', event => {
             if (blocked(event)) { event.stopDrag(); return; }
@@ -726,7 +801,7 @@ closeExportMenu(): void {
             event.events.forEach(dragStart);
         });
         this.moveable.on('dragGroup', event => event.events.forEach(drag));
-        this.moveable.on('dragGroupEnd', finish);
+        this.moveable.on('dragGroupEnd', finishDrag);
 
         this.moveable.on('resizeGroupStart', event => {
             if (blocked(event)) { event.stopDrag(); return; }
@@ -764,7 +839,7 @@ closeExportMenu(): void {
         // Marquee selection begins on empty canvas only; Moveable owns element gestures.
         this.selecto.on('dragStart', event => {
             const target = event.inputEvent?.target as HTMLElement;
-            if (this.isExporting || this.editingTextId || target?.closest('.design-element') ||
+            if (this.isExporting || this.editingTextId || this.guideDrag || this.productDragActive || target?.closest('.design-element, .designer-guide, .designer-ruler') ||
                 this.moveable?.isMoveableElement(target)) {
                 event.stop();
             }
@@ -801,8 +876,9 @@ closeExportMenu(): void {
     }
 
     onCanvasMouseDown(event: MouseEvent): void {
-        if (event.button !== 0 || this.isExporting) { return; }
+        if (event.button !== 0 || this.isExporting || this.guideDrag) { return; }
         const target = event.target as HTMLElement;
+        if (target.closest('.designer-guide')) { return; }
         if (!target.closest('.design-element') && !this.moveable?.isMoveableElement(target)) {
             this.workspace.nativeElement.focus({ preventScroll: true });
             if (!(event.ctrlKey || event.metaKey || event.shiftKey)) { this.clearSelection(); }
@@ -839,9 +915,9 @@ closeExportMenu(): void {
             this.selecto.setSelectedTargets(selected);
         }
         if (!this.moveable) { return; }
-        const targets = this.editableSelection && !this.editingTextId ? selected : [];
+        const targets = this.editableSelection && !this.editingTextId && !this.selectedElements.some(e => e.hidden) ? selected : [];
         this.moveable.target = targets.length === 1 ? targets[0] : targets.length ? targets : null;
-        this.moveable.keepRatio = targets.length > 1 || this.selectedElement?.shapeType === 'circle';
+        this.moveable.keepRatio = targets.length > 1 || this.selectedElement?.shapeType === 'circle' || !!this.selectedElement?.lockAspectRatio;
         this.moveable.elementGuidelines = all.filter(node => !selected.includes(node));
         this.scheduleRect();
     }
@@ -913,9 +989,10 @@ closeExportMenu(): void {
         const workspace = this.workspace.nativeElement;
         if (!workspace.clientWidth || !workspace.clientHeight) { return; }
         this.fitPageEnabled = true;
+        const rulerSpace = this.showRulers ? 24 : 0;
         const next = Math.max(0.1, Math.min(2,
-            (workspace.clientWidth - 32) / this.activePage.width,
-            (workspace.clientHeight - 32) / this.activePage.height));
+            (workspace.clientWidth - 32 - rulerSpace) / this.activePage.width,
+            (workspace.clientHeight - 32 - rulerSpace) / this.activePage.height));
         if (Math.abs(this.zoom - next) > 0.001) {
             this.zoom = next;
             this.cdr.detectChanges();
@@ -924,6 +1001,10 @@ closeExportMenu(): void {
     }
 
     private pageChanged(): void {
+        this.pruneExportSelection();
+        this.revealActivePage();
+        this.cancelGuide();
+        this.contextMenu = null;
         this.refreshTargets();
         if (this.fitPageEnabled) { this.fitPage(); }
     }
@@ -935,13 +1016,15 @@ closeExportMenu(): void {
         return {
             'font-size.px': element.fontSize || 16,
             'font-weight': element.fontWeight || 'normal',
-            'font-family': element.fontFamily || 'inherit',
+            'font-family': this.effectiveFont(element),
             'font-style': element.fontStyle || 'normal',
             'text-decoration': element.textDecoration || 'none',
             'color': element.color || '#222222',
             'text-align': element.textAlign || 'left',
             'line-height': String(element.lineHeight ?? 1.3),
-            'letter-spacing.px': element.letterSpacing ?? 0
+            'letter-spacing.px': element.letterSpacing ?? 0,
+            'box-sizing': 'border-box',
+            'border': `${Math.max(0, Number(element.strokeWidth || 0))}px solid ${element.strokeColor || '#333333'}`
         };
     }
 
@@ -949,7 +1032,9 @@ closeExportMenu(): void {
         return {
             '--catalogue-image-fit': element.imageFit || 'contain',
             '--catalogue-image-border': `${element.imageBorderWidth || 0}px solid ${element.imageBorderColor || '#333333'}`,
-            '--catalogue-image-radius': `${element.imageRadius || 0}px`
+            '--catalogue-image-radius': `${element.imageRadius || 0}px`,
+            '--catalogue-image-position': `${element.cropX ?? 50}% ${element.cropY ?? 50}%`,
+            '--catalogue-image-transform': `scale(${(element.flipX ? -1 : 1) * (element.cropZoom || 1)}, ${(element.flipY ? -1 : 1) * (element.cropZoom || 1)})`
         };
     }
 
@@ -976,6 +1061,11 @@ closeExportMenu(): void {
         element.width = Math.max(20, number(element.width, 20));
         element.height = Math.max(20, number(element.height, 20));
         element.rotation = number(element.rotation, 0);
+        if (element.opacity != null) { element.opacity = clamp(element.opacity, 1, 0, 1); }
+        if (element.strokeWidth != null) { element.strokeWidth = clamp(element.strokeWidth, 0, 0, 30); }
+        if (element.shadowBlur != null) { element.shadowBlur = clamp(element.shadowBlur, 8, 0, 60); }
+        if (element.shadowX != null) { element.shadowX = clamp(element.shadowX, 3, -60, 60); }
+        if (element.shadowY != null) { element.shadowY = clamp(element.shadowY, 3, -60, 60); }
         if (element.type === 'text') {
             element.fontSize = clamp(element.fontSize, 16, 8, 200);
             element.lineHeight = clamp(element.lineHeight, 1.3, 0.8, 3);
@@ -1207,10 +1297,687 @@ closeExportMenu(): void {
         if (!entry) { return; }
         this.clearSelection();
         this.design = JSON.parse(entry.json);
+        this.restorePageNumberDefaults();
         this.activePageIndex = Math.max(0, Math.min(entry.pageIndex, this.design.pages.length - 1));
         this.lastHistory = this.snapshot();
         this.designChanged.emit(JSON.parse(entry.json));
         this.pageChanged();
+    }
+
+    // ==========================================
+    // Layers, context menu and keyboard precision
+    // ==========================================
+    visibleElements(page: DesignerPage): DesignerElement[] {
+        return (page?.elements || []).filter(element => !element.hidden);
+    }
+
+    get layerElements(): DesignerElement[] {
+        return [...(this.activePage?.elements || [])].sort((a, b) => b.zIndex - a.zIndex);
+    }
+
+    layerName(element: DesignerElement): string {
+        if (element.layerName) { return element.layerName; }
+        if (element.type === 'product') { return this.productsById[element.productId]?.name || 'Product'; }
+        if (element.type === 'text') { return (element.text || 'Text').slice(0, 32); }
+        if (element.type === 'shape') { return element.shapeType || 'Rectangle'; }
+        return 'Image';
+    }
+
+    selectLayer(event: MouseEvent, element: DesignerElement): void {
+        if (this.isExporting) { return; }
+        const ids = this.elementsInUnit(element).map(item => item.id);
+        if (event.ctrlKey || event.metaKey || event.shiftKey) {
+            this.setSelection(ids.every(id => this.isSelected(id))
+                ? this.selectedIds.filter(id => !ids.includes(id))
+                : [...this.selectedIds, ...ids]);
+        } else {
+            this.setSelection(ids);
+        }
+    }
+
+    selectLayerOnFocus(element: DesignerElement): void {
+        if (!this.isExporting && !this.isSelected(element.id)) { this.setSelection([element.id]); }
+    }
+
+    renameLayer(element: DesignerElement, value: string): void {
+        if (this.isExporting) { return; }
+        element.layerName = value.trim().slice(0, 120) || undefined;
+        this.emitDesign();
+    }
+
+    toggleLayerVisibility(element: DesignerElement): void {
+        if (this.isExporting) { return; }
+        element.hidden = !element.hidden;
+        if (this.editingTextId === element.id) { this.editingTextId = null; }
+        this.emitDesign();
+        this.refreshTargets();
+    }
+
+    toggleLayerLock(element: DesignerElement): void {
+        if (this.isExporting) { return; }
+        const lock = !element.locked;
+        this.elementsInUnit(element).forEach(item => item.locked = lock);
+        if (lock && this.editingTextId === element.id) { this.editingTextId = null; }
+        this.emitDesign();
+        this.refreshTargets();
+    }
+
+    reorderLayers(event: CdkDragDrop<DesignerElement[]>): void {
+        if (this.isExporting || !event.isPointerOverContainer ||
+            event.previousContainer.id !== event.container.id ||
+            event.previousIndex === event.currentIndex) { return; }
+        const ordered = this.layerElements;
+        if (event.previousIndex < 0 || event.currentIndex < 0 ||
+            event.previousIndex >= ordered.length || event.currentIndex >= ordered.length) { return; }
+        const dragged = event.item.data as DesignerElement;
+        if (!dragged || dragged.locked || ordered[event.previousIndex]?.id !== dragged.id) { return; }
+        moveItemInArray(ordered, event.previousIndex, event.currentIndex);
+        ordered.forEach((element, index) => element.zIndex = ordered.length - index);
+        this.emitDesign();
+        this.refreshTargets();
+    }
+
+    openContextMenu(event: MouseEvent, element?: DesignerElement): void {
+        if (this.isExporting || (event.target as HTMLElement)?.closest('input, textarea, select, [contenteditable]')) { return; }
+        event.preventDefault();
+        event.stopPropagation();
+        this.exportMenuOpen = false;
+        if (element && !this.isSelected(element.id)) {
+            this.setSelection([element.id]);
+        } else if (!element) {
+            this.clearSelection();
+        }
+        const rect = this.designerRoot.nativeElement.getBoundingClientRect();
+        this.contextMenu = {
+            x: Math.max(4, Math.min(event.clientX - rect.left, rect.width - 210)),
+            y: Math.max(4, Math.min(event.clientY - rect.top, rect.height - 280))
+        };
+    }
+
+    runContextAction(action: string): void {
+        this.contextMenu = null;
+        switch (action) {
+            case 'copy': this.copySelection(); break;
+            case 'paste': this.pasteSelection(); break;
+            case 'duplicate': this.duplicateSelectedElement(); break;
+            case 'delete': this.deleteSelectedElement(); break;
+            case 'front': this.bringToFront(); break;
+            case 'back': this.sendToBack(); break;
+            case 'lock': this.toggleLock(); break;
+        }
+        this.workspace?.nativeElement.focus({ preventScroll: true });
+    }
+
+    private nudge(dx: number, dy: number): void {
+        if (!this.editableSelection) { return; }
+        this.translateUnit(this.selectedElements, dx, dy);
+        this.emitDesign();
+        this.refreshTargets();
+    }
+
+    // Align the complete selection as one unit, preserving relative positions.
+    alignToPage(alignment: Alignment, toMargin: boolean): void {
+        if (!this.editableSelection) { return; }
+        const b = this.bounds(this.selectedElements);
+        const margin = toMargin ? this.safeMargin : 0;
+        const w = this.activePage.width, h = this.activePage.height;
+        let dx = 0, dy = 0;
+        switch (alignment) {
+            case 'left': dx = margin - b.left; break;
+            case 'center': dx = (w - b.left - b.right) / 2; break;
+            case 'right': dx = w - margin - b.right; break;
+            case 'top': dy = margin - b.top; break;
+            case 'middle': dy = (h - b.top - b.bottom) / 2; break;
+            case 'bottom': dy = h - margin - b.bottom; break;
+        }
+        this.translateUnit(this.selectedElements, dx, dy);
+        this.emitDesign();
+        this.refreshTargets();
+    }
+
+    // ==========================================
+    // Editor-only rulers, margins and guides
+    // ==========================================
+    get safeMargin(): number {
+        const value = this.activePage?.safeMargin ?? 40;
+        const max = Math.max(0, Math.min(this.activePage.width, this.activePage.height) / 2 - 1);
+        return Math.max(0, Math.min(max, Number.isFinite(Number(value)) ? Number(value) : 40));
+    }
+
+    setSafeMargin(value: number): void {
+        if (this.isExporting || !this.activePage) { return; }
+        this.activePage.safeMargin = Number(value);
+        this.activePage.safeMargin = this.safeMargin;
+        this.emitDesign();
+    }
+
+    toggleRulers(): void {
+        this.showRulers = !this.showRulers;
+        if (this.fitPageEnabled) {
+            this.cdr.detectChanges();
+            this.fitPage();
+        } else { this.scheduleRect(); }
+    }
+
+    rulerTicks(length: number): number[] {
+        const step = this.zoom < .35 ? 250 : this.zoom < .75 ? 100 : 50;
+        return Array.from({ length: Math.floor(length / step) + 1 }, (_, i) => i * step);
+    }
+
+    get displayGuides(): DesignerGuide[] {
+        const saved = this.activePage?.guides || [];
+        const drag = this.guideDrag;
+        if (!drag || drag.pageId !== this.activePage.id) { return saved; }
+        const live = { id: drag.id, axis: drag.axis, position: drag.position };
+        // Preserve the captured guide's DOM position while moving it.
+        return saved.some(guide => guide.id === drag.id)
+            ? saved.map(guide => guide.id === drag.id ? live : guide)
+            : [...saved, live];
+    }
+
+    startGuide(event: PointerEvent, axis: GuideAxis, guide?: DesignerGuide): void {
+        if (event.button !== 0 || this.isExporting || this.productDragActive || this.guideDrag) { return; }
+        event.preventDefault();
+        event.stopPropagation();
+        this.showGuides = true;
+        this.guideDrag = { id: guide?.id || createCatalogueId(), axis,
+            pageId: this.activePage.id, pointerId: event.pointerId,
+            position: guide?.position ?? 0, inside: false };
+        (event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId);
+        this.moveGuide(event);
+    }
+
+    moveGuide(event: PointerEvent): void {
+        const drag = this.guideDrag;
+        if (!drag || drag.pointerId !== event.pointerId || drag.pageId !== this.activePage.id) { return; }
+        const rect = this.pageCanvas.nativeElement.getBoundingClientRect();
+        if (!rect.width || !rect.height) { return; }
+        const x = (event.clientX - rect.left) * this.activePage.width / rect.width;
+        const y = (event.clientY - rect.top) * this.activePage.height / rect.height;
+        drag.inside = x >= 0 && x <= this.activePage.width && y >= 0 && y <= this.activePage.height;
+        const end = drag.axis === 'x' ? this.activePage.width : this.activePage.height;
+        drag.position = Math.round(Math.max(0, Math.min(end, drag.axis === 'x' ? x : y)));
+    }
+
+    finishGuide(event: PointerEvent): void {
+        if (!this.guideDrag || this.guideDrag.pointerId !== event.pointerId) { return; }
+        this.moveGuide(event);
+        const drag = this.guideDrag;
+        this.guideDrag = null;
+        if (this.isExporting || this.activePage.id !== drag.pageId) { return; }
+        const guides = (this.activePage.guides || []).filter(guide => guide.id !== drag.id);
+        // Releasing an existing guide outside the page removes it.
+        if (drag.inside) { guides.push({ id: drag.id, axis: drag.axis, position: drag.position }); }
+        this.activePage.guides = guides;
+        this.emitDesign();
+    }
+
+    cancelGuide(): void { this.guideDrag = null; }
+
+    clearGuides(): void {
+        if (this.isExporting) { return; }
+        this.cancelGuide();
+        this.activePage.guides = [];
+        this.emitDesign();
+    }
+
+    removeGuide(guide: DesignerGuide): void {
+        if (this.isExporting) { return; }
+        this.activePage.guides = (this.activePage.guides || []).filter(item => item.id !== guide.id);
+        this.emitDesign();
+    }
+
+    // Moveable already snaps to other element bounds. This additional snap
+    // works in print-pixel coordinates at drag end, regardless of editor zoom.
+    private snapSelectionToGuides(): void {
+        if (!this.snapToPageGuides || !this.editableSelection) { return; }
+        const b = this.bounds(this.selectedElements);
+        const w = this.activePage.width, h = this.activePage.height;
+        const xs = [0, w / 2, w], ys = [0, h / 2, h];
+        if (this.showSafeArea) {
+            xs.push(this.safeMargin, w - this.safeMargin);
+            ys.push(this.safeMargin, h - this.safeMargin);
+        }
+        if (this.showGuides) {
+            (this.activePage.guides || []).forEach(g => (g.axis === 'x' ? xs : ys).push(g.position));
+        }
+        const threshold = 6 / Math.max(.1, this.zoom);
+        const nearest = (lines: number[], edges: number[]) => {
+            let best = Infinity;
+            lines.forEach(line => edges.forEach(edge => {
+                const delta = line - edge;
+                if (Math.abs(delta) < Math.abs(best)) { best = delta; }
+            }));
+            return Math.abs(best) <= threshold ? best : 0;
+        };
+        this.translateUnit(this.selectedElements,
+            nearest(xs, [b.left, (b.left + b.right) / 2, b.right]),
+            nearest(ys, [b.top, (b.top + b.bottom) / 2, b.bottom]));
+        this.pageTargets().forEach(target => {
+            const element = this.targetElement(target);
+            if (element && this.isSelected(element.id)) { this.applyLiveTransform(target, element); }
+        });
+    }
+
+    // ==========================================
+    // Thumbnails, appearance, images and Arabic
+    // ==========================================
+    thumbnailScale(page: DesignerPage): number {
+        return Math.min(88 / Math.max(1, page.width), 74 / Math.max(1, page.height));
+    }
+
+    private revealActivePage(): void {
+        cancelAnimationFrame(this.pageScrollFrame);
+        this.pageScrollFrame = requestAnimationFrame(() => {
+            const rail = this.pageStrip?.nativeElement;
+            const item = rail?.querySelector<HTMLElement>('.page-thumbnail.active');
+            if (!rail || !item || this.destroyed) { return; }
+            // Scroll only the thumbnail strip, not the whole wizard.
+            const viewport = rail.getBoundingClientRect();
+            const card = item.getBoundingClientRect();
+            if (card.left < viewport.left + 6) {
+                rail.scrollLeft += card.left - viewport.left - 6;
+            } else if (card.right > viewport.right - 6) {
+                rail.scrollLeft += card.right - viewport.right + 6;
+            }
+        });
+    }
+
+    onPagePreviewKeyDown(event: KeyboardEvent, index: number): void {
+        if (event.ctrlKey || event.metaKey) {
+            this.onPageReorderKeyDown(event, index);
+            return;
+        }
+        if (event.shiftKey || event.altKey ||
+            (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight')) { return; }
+        event.preventDefault();
+        event.stopPropagation();
+        const next = index + (event.key === 'ArrowLeft' ? -1 : 1);
+        if (next < 0 || next >= this.design.pages.length) { return; }
+        this.selectPage(next);
+        requestAnimationFrame(() => {
+            const buttons = this.pageStrip?.nativeElement.querySelectorAll<HTMLButtonElement>('.page-preview-button');
+            buttons?.[next]?.focus({ preventScroll: true });
+        });
+    }
+
+    // Export selection is independent of the currently edited page.
+    // IDs are stable when the user reorders pages.
+    changeExportScope(scope: ExportScope): void {
+        if (this.isExporting || scope === this.exportScope) { return; }
+        this.exportScope = scope;
+        if (scope === 'selected' && !this.selectedPageCount && this.activePage) {
+            this.selectedExportPageIds.add(this.activePage.id);
+        }
+    }
+
+    togglePageSelectionMode(): void {
+        this.changeExportScope(this.exportScope === 'selected' ? 'all' : 'selected');
+    }
+
+    isExportPageSelected(page: DesignerPage): boolean {
+        return this.selectedExportPageIds.has(page.id);
+    }
+
+    setExportPageSelected(page: DesignerPage, checked: boolean): void {
+        if (this.isExporting || !this.design.pages.some(p => p.id === page.id)) { return; }
+        this.exportScope = 'selected';
+        if (checked) { this.selectedExportPageIds.add(page.id); }
+        else { this.selectedExportPageIds.delete(page.id); }
+    }
+
+    selectAllExportPages(): void {
+        if (this.isExporting) { return; }
+        this.exportScope = 'selected';
+        this.selectedExportPageIds = new Set(this.design.pages.map(page => page.id));
+    }
+
+    clearExportPageSelection(): void {
+        if (this.isExporting) { return; }
+        this.exportScope = 'selected';
+        this.selectedExportPageIds.clear();
+    }
+
+    private pruneExportSelection(): void {
+        const validIds = new Set(this.design.pages.map(page => page.id));
+        this.selectedExportPageIds.forEach(id => {
+            if (!validIds.has(id)) { this.selectedExportPageIds.delete(id); }
+        });
+    }
+
+    get selectedPageCount(): number {
+        return this.design?.pages.filter(page => this.isExportPageSelected(page)).length || 0;
+    }
+
+    get canExportPages(): boolean {
+        return !this.isExporting &&
+            (this.exportScope !== 'selected' || this.selectedPageCount > 0);
+    }
+
+    // Page numbering is a design-level setting and participates in undo/redo.
+    private restorePageNumberDefaults(): void {
+        this.design.pageNumbering = {
+            enabled: false,
+            skipCover: false,
+            position: 'center',
+            format: 'number',
+            color: '#333333',
+            ...this.design.pageNumbering
+        };
+    }
+
+    get pageNumbering(): PageNumberSettings {
+        return this.design.pageNumbering;
+    }
+
+    updatePageNumbering(changes: Partial<PageNumberSettings>): void {
+        if (this.isExporting) { return; }
+        this.design.pageNumbering = { ...this.pageNumbering, ...changes };
+        this.emitDesign();
+    }
+
+    pageNumberText(index: number): string {
+        const settings = this.pageNumbering;
+        const offset = settings?.skipCover ? 1 : 0;
+        if (!settings?.enabled || index < offset || index >= this.design.pages.length) { return ''; }
+        const number = index + 1 - offset;
+        const total = this.design.pages.length - offset;
+        return settings.format === 'total' ? `Page ${number} of ${total}` : String(number);
+    }
+
+    appearanceStyles(element: DesignerElement): { [key: string]: string } {
+        const opacity = Math.min(1, Math.max(0, Number(element.opacity ?? 1)));
+        const blur = Math.max(0, Number(element.shadowBlur ?? 8));
+        const shadow = element.shadowEnabled
+            ? `drop-shadow(${Number(element.shadowX ?? 3)}px ${Number(element.shadowY ?? 3)}px ${blur}px ${element.shadowColor || '#555555'})`
+            : 'none';
+        return { opacity: String(opacity), filter: shadow };
+    }
+
+    shapeViewBox(element: DesignerElement): string {
+        // Leave room for the stroke to remain inside the SVG viewport.
+        const padding = Math.max(0, Number(element.strokeWidth || 0)) * 55 /
+            Math.max(20, Math.min(element.width, element.height));
+        return `${-padding} ${-padding} ${100 + 2 * padding} ${100 + 2 * padding}`;
+    }
+
+    effectiveFont(element: DesignerElement): string {
+        if (element.fontFamily && element.fontFamily !== 'inherit') { return element.fontFamily; }
+        if (element.textDirection === 'rtl' || /[\u0600-\u06ff\u0750-\u077f\u08a0-\u08ff]/.test(element.text || '')) {
+            return '"Catalogue Noto Sans Arabic", Tahoma, Arial, sans-serif';
+        }
+        return 'inherit';
+    }
+
+    changeElementDimension(element: DesignerElement, axis: 'width' | 'height', raw: string): void {
+        if (element.locked || this.isExporting || !Number.isFinite(Number(raw)) || raw === '') { return; }
+        const value = Math.max(20, Number(raw));
+        if (element.lockAspectRatio || element.shapeType === 'circle') {
+            const factor = Math.max(value / Math.max(20, element[axis]), 20 / element.width, 20 / element.height);
+            element.width = Math.max(20, element.width * factor);
+            element.height = Math.max(20, element.height * factor);
+        } else { element[axis] = value; }
+        this.updateSelectedElement();
+    }
+
+    setCrop(element: DesignerElement, key: 'cropX' | 'cropY' | 'cropZoom', value: number): void {
+        if (element.locked || this.isExporting) { return; }
+        element.imageFit = 'cover';
+        const n = Number(value);
+        element[key] = key === 'cropZoom' ? Math.max(1, Math.min(3, n || 1)) : Math.max(0, Math.min(100, n || 0));
+    }
+
+    resetCrop(element: DesignerElement): void {
+        if (element.locked || this.isExporting) { return; }
+        element.cropX = 50; element.cropY = 50; element.cropZoom = 1; element.imageFit = 'contain';
+        this.emitDesign();
+    }
+
+    productDirection(element: DesignerElement): 'ltr' | 'rtl' | 'auto' {
+        if (element.textDirection === 'ltr' || element.textDirection === 'rtl') { return element.textDirection; }
+        return this.productHasArabic(element) ? 'rtl' : 'ltr';
+    }
+
+    private productHasArabic(element: DesignerElement): boolean {
+        const product = this.productsById[element.productId];
+        return element.type === 'product' && !!product &&
+            /[\u0600-\u06ff\u0750-\u077f\u08a0-\u08ff]/.test([product.name, product.code, (product as any).description].join(' '));
+    }
+
+    productForElement(element: DesignerElement): CatalogueProduct {
+        const source = this.productsById[element.productId];
+        if (!source || !element.imageOverrideUrl) { return source; }
+        const cached = this.productImageCache.get(element);
+        if (cached?.source === source && cached.url === element.imageOverrideUrl) { return cached.product; }
+        const product = { ...source, imageUrl: element.imageOverrideUrl };
+        this.productImageCache.set(element, { source, url: element.imageOverrideUrl, product });
+        return product;
+    }
+
+    replaceImage(event: Event, element: DesignerElement): void {
+        const input = event.target as HTMLInputElement;
+        const file = input.files?.[0];
+        input.value = '';
+        if (!file || this.isExporting || element.locked || !['image', 'product'].includes(element.type)) { return; }
+        if (!['image/png', 'image/jpeg', 'image/webp', 'image/gif'].includes(file.type) || file.size > 5 * 1024 * 1024) {
+            this.exportError = 'Choose a PNG, JPEG, WebP or GIF image smaller than 5 MB.';
+            return;
+        }
+        const pageId = this.activePage.id, elementId = element.id;
+        if (this.imageReader?.readyState === 1) { this.imageReader.abort(); }
+        const reader = this.imageReader = new FileReader();
+        reader.onload = () => {
+            const target = this.design.pages.find(page => page.id === pageId)?.elements.find(e => e.id === elementId);
+            if (!target || target !== element || target.locked || this.isExporting || this.destroyed) { return; }
+            if (target.type === 'product') { target.imageOverrideUrl = reader.result as string; }
+            else { target.imageUrl = reader.result as string; }
+            this.emitDesign();
+            this.refreshTargets();
+        };
+        reader.onerror = () => { this.exportError = 'Unable to read the replacement image.'; };
+        reader.readAsDataURL(file);
+    }
+
+    resetProductImage(element: DesignerElement): void {
+        if (element.locked || this.isExporting) { return; }
+        delete element.imageOverrideUrl;
+        this.emitDesign();
+    }
+
+    // ==========================================
+    // Export selection shared by every export path
+    // ==========================================
+    private exportIndices(): number[] {
+        const count = this.design.pages.length;
+        if (this.exportScope === 'current') { return [this.activePageIndex]; }
+        if (this.exportScope === 'all') { return Array.from({ length: count }, (_, i) => i); }
+        if (this.exportScope === 'selected') {
+            const indices = this.design.pages.reduce<number[]>((result, page, index) => {
+                if (this.isExportPageSelected(page)) { result.push(index); }
+                return result;
+            }, []);
+            if (!indices.length) { throw new Error('Select at least one page.'); }
+            return indices;
+        }
+        const selected = new Set<number>();
+        for (const part of this.exportRange.split(',')) {
+            const match = /^\s*(\d+)\s*(?:-\s*(\d+)\s*)?$/.exec(part);
+            if (!match) { throw new Error('Enter page numbers or ranges, e.g. 1-3, 5.'); }
+            const first = Number(match[1]), last = Number(match[2] || match[1]);
+            if (first < 1 || last < first || last > count) {
+                throw new Error(`Page range must be between 1 and ${count}.`);
+            }
+            for (let n = first; n <= last; n++) { selected.add(n - 1); }
+        }
+        if (!selected.size) { throw new Error('Select at least one page.'); }
+        return Array.from(selected).sort((a, b) => a - b);
+    }
+
+    private selectedExportNodes(indices: number[]): HTMLElement[] {
+        const all = Array.from(this.printRoot.nativeElement.querySelectorAll<HTMLElement>('.export-page'));
+        const pages = indices.map(index => all[index]);
+        if (!pages.length || pages.some(page => !page)) { throw new Error('No selected catalogue pages found.'); }
+        return pages;
+    }
+
+    private exportFileName(): string {
+        return (this.design.name || 'My Catalogue').replace(/[\\/:*?"<>|\x00-\x1f]/g, '_').slice(0, 100);
+    }
+
+    private needsArabicFont(element: DesignerElement): boolean {
+        return element.type === 'text' && this.effectiveFont(element).includes('Catalogue Noto Sans Arabic') ||
+            element.type === 'product' && this.productDirection(element) === 'rtl';
+    }
+
+    private async ensureExportFonts(indices: number[]): Promise<void> {
+        const needsFont = indices.some(index => this.visibleElements(this.design.pages[index]).some(e => this.needsArabicFont(e)));
+        if (needsFont) {
+            const faces = await Promise.all([
+                document.fonts.load('400 16px "Catalogue Noto Sans Arabic"', 'مرحبا'),
+                document.fonts.load('700 16px "Catalogue Noto Sans Arabic"', 'مرحبا')
+            ]);
+            if (faces.some(list => !list.length)) {
+                throw new Error('Install the included Catalogue Noto Arabic font assets before exporting Arabic text.');
+            }
+        }
+        await document.fonts.ready;
+    }
+
+    private async prepareCapture(indices: number[]): Promise<{ root: HTMLElement; pages: HTMLElement[] }> {
+        await this.ensureExportFonts(indices);
+        const sources = this.selectedExportNodes(indices);
+        for (const page of sources) {
+            await this.waitForImages(Array.from(page.querySelectorAll<HTMLImageElement>('img')));
+            this.assertExpectedProductImages(page);
+        }
+        const root = this.printRoot.nativeElement.cloneNode(false) as HTMLElement;
+        sources.forEach(page => root.appendChild(page.cloneNode(true)));
+        this.printRoot.nativeElement.parentElement.appendChild(root);
+        try {
+            const images = Array.from(root.querySelectorAll<HTMLImageElement>('img'));
+            const cache = new Map<string, Promise<string>>();
+            await Promise.all(images.map(async image => {
+                const url = image.currentSrc || image.src;
+                if (!url) { return; }
+                if (!cache.has(url)) { cache.set(url, this.exportImageData(url)); }
+                image.removeAttribute('srcset'); image.removeAttribute('sizes');
+                image.loading = 'eager';
+                image.src = await cache.get(url);
+            }));
+            await this.waitForImages(images);
+            if (images.some(image => !image.naturalWidth)) {
+                throw new Error('One or more selected-page images failed to load. Check image URL/CORS or try Print / Save PDF.');
+            }
+            return { root, pages: Array.from(root.querySelectorAll<HTMLElement>('.export-page')) };
+        } catch (error) {
+            root.remove();
+            throw error;
+        }
+    }
+
+    private async capturePage(page: HTMLElement): Promise<string> {
+        const width = page.offsetWidth, height = page.offsetHeight;
+        if (!width || !height) { throw new Error('A selected page has invalid dimensions.'); }
+        return domToPng(page, { width, height, scale: 2 });
+    }
+
+    private async toJpeg(png: string): Promise<Blob> {
+        const image = new Image();
+        await new Promise<void>((resolve, reject) => {
+            image.onload = () => resolve();
+            image.onerror = () => reject(new Error('Unable to convert page to JPG.'));
+            image.src = png;
+        });
+        const canvas = document.createElement('canvas');
+        canvas.width = image.naturalWidth; canvas.height = image.naturalHeight;
+        const context = canvas.getContext('2d');
+        if (!context) { throw new Error('Image conversion unavailable.'); }
+        context.fillStyle = '#ffffff'; context.fillRect(0, 0, canvas.width, canvas.height);
+        context.drawImage(image, 0, 0);
+        try {
+            return await new Promise<Blob>((resolve, reject) =>
+                canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('Unable to encode JPG.')), 'image/jpeg', .92));
+        } finally { canvas.width = 0; canvas.height = 0; }
+    }
+
+    private downloadBlob(blob: Blob, filename: string): void {
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url; link.download = filename;
+        document.body.appendChild(link); link.click(); link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+    }
+
+    // Store already-compressed PNG/JPEG files in a standard ZIP archive.
+    // One download avoids browser blocking of multiple automatic downloads.
+    private async zipImages(files: { name: string; blob: Blob }[]): Promise<Blob> {
+        if (files.length > 65535) { throw new Error('Too many files for one image ZIP.'); }
+        const chunks: BlobPart[] = [], central: BlobPart[] = [];
+        let offset = 0, centralSize = 0;
+        const table = new Uint32Array(256);
+        for (let i = 0; i < 256; i++) {
+            let crc = i;
+            for (let bit = 0; bit < 8; bit++) { crc = (crc >>> 1) ^ ((crc & 1) ? 0xedb88320 : 0); }
+            table[i] = crc >>> 0;
+        }
+        for (const file of files) {
+            const bytes = new Uint8Array(await file.blob.arrayBuffer());
+            const name = new TextEncoder().encode(file.name);
+            const length = bytes.length;
+            let crc = 0xffffffff;
+            for (const byte of bytes) { crc = (crc >>> 8) ^ table[(crc ^ byte) & 255]; }
+            crc = (crc ^ 0xffffffff) >>> 0;
+            if (offset + length + 30 + name.length > 0xffffffff) { throw new Error('Image ZIP exceeds 4 GB. Export fewer pages.'); }
+            const local = new DataView(new ArrayBuffer(30));
+            local.setUint32(0, 0x04034b50, true); local.setUint16(4, 20, true);
+            local.setUint16(6, 0x0800, true); local.setUint16(12, 33, true);
+            local.setUint32(14, crc, true); local.setUint32(18, length, true);
+            local.setUint32(22, length, true); local.setUint16(26, name.length, true);
+            chunks.push(local.buffer, name, file.blob);
+            const entry = new DataView(new ArrayBuffer(46));
+            entry.setUint32(0, 0x02014b50, true); entry.setUint16(4, 20, true);
+            entry.setUint16(6, 20, true); entry.setUint16(8, 0x0800, true);
+            entry.setUint16(14, 33, true); entry.setUint32(16, crc, true);
+            entry.setUint32(20, length, true); entry.setUint32(24, length, true);
+            entry.setUint16(28, name.length, true); entry.setUint32(42, offset, true);
+            central.push(entry.buffer, name);
+            centralSize += 46 + name.length;
+            offset += 30 + name.length + length;
+        }
+        if (offset + centralSize + 22 > 0xffffffff) { throw new Error('Image ZIP exceeds 4 GB.'); }
+        const end = new DataView(new ArrayBuffer(22));
+        end.setUint32(0, 0x06054b50, true); end.setUint16(8, files.length, true);
+        end.setUint16(10, files.length, true); end.setUint32(12, centralSize, true);
+        end.setUint32(16, offset, true);
+        return new Blob([...chunks, ...central, end.buffer], { type: 'application/zip' });
+    }
+
+    async exportPageImages(format: 'png' | 'jpg'): Promise<void> {
+        if (this.isExporting) { return; }
+        this.contextMenu = null; this.cancelGuide(); this.exportMenuOpen = false;
+        this.isExporting = true; this.exportError = '';
+        this.clearSelection(); this.cdr.detectChanges();
+        let root: HTMLElement = null;
+        try {
+            const indices = this.exportIndices();
+            const capture = await this.prepareCapture(indices);
+            root = capture.root;
+            const files: { name: string; blob: Blob }[] = [];
+            for (let i = 0; i < capture.pages.length; i++) {
+                const png = await this.capturePage(capture.pages[i]);
+                const blob = format === 'png' ? await (await fetch(png)).blob() : await this.toJpeg(png);
+                files.push({ name: `${this.exportFileName()}-page-${indices[i] + 1}.${format}`, blob });
+                await new Promise<void>(resolve => setTimeout(resolve, 0));
+            }
+            if (files.length === 1) { this.downloadBlob(files[0].blob, files[0].name); }
+            else { this.downloadBlob(await this.zipImages(files), `${this.exportFileName()}-${format}-pages.zip`); }
+        } catch (error) {
+            console.error('Image export failed:', error);
+            this.exportError = error instanceof Error ? error.message : 'Unable to export catalogue images.';
+        } finally {
+            root?.remove(); this.isExporting = false;
+            if (!this.destroyed) { this.cdr.detectChanges(); }
+        }
     }
 
     @HostListener('keydown', ['$event'])
@@ -1218,7 +1985,7 @@ closeExportMenu(): void {
         if (this.isExporting) { return; }
         const target = event.target as HTMLElement;
         // Never intercept normal text editing, browser clipboard, or form shortcuts.
-        if (target?.closest('input, textarea, select, [contenteditable="true"], [contenteditable=""]')) { return; }
+        if (target?.closest('input, textarea, select, .designer-footer, .export-dropdown, [contenteditable="true"], [contenteditable=""]')) { return; }
         const ctrl = event.ctrlKey || event.metaKey;
         const key = event.key.toLowerCase();
         let handled = true;
@@ -1228,9 +1995,14 @@ closeExportMenu(): void {
         else if (ctrl && key === 'v') { this.pasteSelection(); }
         else if (ctrl && key === 'd') { this.duplicateSelectedElement(); }
         else if (ctrl && key === 'g') { event.shiftKey ? this.ungroupSelected() : this.groupSelected(); }
-        else if (ctrl && key === 'a') { this.setSelection(this.activePage.elements.map(e => e.id)); }
+        else if (ctrl && key === 'a') { this.setSelection(this.visibleElements(this.activePage).map(e => e.id)); }
+        else if (!ctrl && !event.altKey && ['arrowleft', 'arrowright', 'arrowup', 'arrowdown'].includes(key) && this.editableSelection) {
+            const step = event.shiftKey ? 10 : 1;
+            this.nudge(key === 'arrowleft' ? -step : key === 'arrowright' ? step : 0,
+                key === 'arrowup' ? -step : key === 'arrowdown' ? step : 0);
+        }
         else if (key === 'delete' || key === 'backspace') { this.deleteSelectedElement(); }
-        else if (key === 'escape') { this.clearSelection(); }
+        else if (key === 'escape') { this.contextMenu = null; this.cancelGuide(); this.clearSelection(); }
         else { handled = false; }
         if (handled) { event.preventDefault(); }
     }
@@ -1238,105 +2010,6 @@ closeExportMenu(): void {
     // ==========================================
     // PDF export
     // ==========================================
-
-    // Dashboard-inspired SVG -> PNG -> jsPDF export.
-    // Legacy direct PDF remains available for basic designs.
-    private requiresDomPdf(element: DesignerElement): boolean {
-        return (element.type === 'shape' && !!element.shapeType && element.shapeType !== 'rectangle') ||
-            (element.type === 'text' && (!!element.fontFamily && element.fontFamily !== 'inherit' ||
-                element.fontStyle === 'italic' || !!element.textDecoration && element.textDecoration !== 'none' ||
-                (element.lineHeight ?? 1.3) !== 1.3 || !!element.letterSpacing)) ||
-            ((element.type === 'image' || element.type === 'product') &&
-                (!!element.imageFit && element.imageFit !== 'contain' || !!element.imageBorderWidth || !!element.imageRadius));
-    }
-
-    async exportCataloguePdf(): Promise<void> {
-        if (this.isExporting) { return; }
-        this.isExporting = true;
-        this.exportError = '';
-        this.clearSelection();
-        this.cdr.detectChanges();
-        try {
-            await document.fonts.ready;
-            const pages = Array.from(this.printRoot.nativeElement
-                .querySelectorAll<HTMLElement>('.export-page'));
-            if (!pages.length) { throw new Error('No catalogue pages found.'); }
-            await this.waitForImages(Array.from(this.printRoot.nativeElement.querySelectorAll<HTMLImageElement>('img')));
-            this.assertExpectedProductImages(this.printRoot.nativeElement);
-            const dimensions = pages.map(page => ({
-                width: page.offsetWidth, height: page.offsetHeight
-            }));
-            const first = dimensions[0];
-            const pdf = new jsPDF({ unit: 'px', format: [first.width, first.height],
-                orientation: first.width > first.height ? 'landscape' : 'portrait',
-                hotfixes: ['px_scaling'], compress: true });
-            const cache = new Map<string, Promise<string>>();
-            // Clone every page before asynchronous image loading starts.
-            const copies = pages.map(page => this.cloneExportPage(page));
-            for (let i = 0; i < copies.length; i++) {
-                const { width, height } = dimensions[i];
-                if (!width || !height) { throw new Error(`Page ${i + 1} has no dimensions.`); }
-                const copy = copies[i];
-                await Promise.all(Array.from(copy.querySelectorAll('img')).map(async img => {
-                    const url = img.getAttribute('src');
-                    if (!url) { return; }
-                    if (!cache.has(url)) { cache.set(url, this.exportImageData(url)); }
-                    img.removeAttribute('srcset');
-                    img.removeAttribute('sizes');
-                    img.setAttribute('src', await cache.get(url));
-                }));
-                const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-                svg.setAttribute('width', String(width));
-                svg.setAttribute('height', String(height));
-                svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
-                const foreign = document.createElementNS(svg.namespaceURI, 'foreignObject');
-                foreign.setAttribute('width', '100%');
-                foreign.setAttribute('height', '100%');
-                foreign.appendChild(copy);
-                svg.appendChild(foreign);
-                const png = await this.catalogueSvgToPng(svg, width, height);
-                if (i > 0) { pdf.addPage([width, height], width > height ? 'landscape' : 'portrait'); }
-                pdf.addImage(png, 'PNG', 0, 0, width, height, undefined, 'FAST');
-                await new Promise<void>(resolve => setTimeout(resolve, 0));
-            }
-            const name = (this.design.name || 'My Catalogue').replace(/[\\/:*?"<>|]/g, '_');
-            pdf.save(`${name}.pdf`);
-        } catch (error) {
-            console.error('SVG catalogue export failed:', error);
-            this.exportError = error instanceof Error ? error.message : 'Export PDF failed.';
-        } finally {
-            this.isExporting = false;
-            if (!this.destroyed) { this.cdr.detectChanges(); }
-        }
-    }
-
-    private cloneExportPage(page: HTMLElement): HTMLElement {
-        const copy = page.cloneNode(true) as HTMLElement;
-        const sources = [page, ...Array.from(page.querySelectorAll('*'))];
-        const targets = [copy, ...Array.from(copy.querySelectorAll('*'))];
-        sources.forEach((source, i) => {
-            const target = targets[i] as HTMLElement;
-            const computed = window.getComputedStyle(source);
-            for (let j = 0; j < computed.length; j++) {
-                const property = computed.item(j);
-                target.style.setProperty(property, computed.getPropertyValue(property));
-            }
-            target.style.setProperty('animation', 'none');
-            target.style.setProperty('transition', 'none');
-            if (source instanceof HTMLImageElement) {
-                target.setAttribute('src', source.currentSrc || source.src);
-            }
-        });
-        copy.style.position = 'relative';
-        copy.style.left = '0';
-        copy.style.top = '0';
-        copy.style.margin = '0';
-        copy.style.transform = 'none';
-        copy.style.overflow = 'hidden';
-        copy.style.backgroundImage = 'none';
-        copy.classList.remove('show-grid');
-        return copy;
-    }
 
     private async exportImageData(url: string): Promise<string> {
         if (url.startsWith('data:')) { return url; }
@@ -1359,184 +2032,7 @@ closeExportMenu(): void {
         } finally { clearTimeout(timer); }
     }
 
-    private catalogueSvgToPng(svg: SVGSVGElement, width: number, height: number): Promise<string> {
-        return new Promise((resolve, reject) => {
-            const xml = new XMLSerializer().serializeToString(svg);
-            const url = URL.createObjectURL(new Blob([xml], { type: 'image/svg+xml;charset=utf-8' }));
-            const img = new Image();
-            const cleanup = () => { clearTimeout(timer); URL.revokeObjectURL(url); };
-            const timer = setTimeout(() => { cleanup(); reject(new Error('SVG rendering timed out.')); }, 15000);
-            img.onload = () => {
-                try {
-                    const scale = 2;
-                    const canvas = document.createElement('canvas');
-                    canvas.width = Math.ceil(width * scale);
-                    canvas.height = Math.ceil(height * scale);
-                    const ctx = canvas.getContext('2d');
-                    if (!ctx) { throw new Error('Canvas context unavailable.'); }
-                    ctx.fillStyle = '#ffffff';
-                    ctx.fillRect(0, 0, canvas.width, canvas.height);
-                    ctx.scale(scale, scale);
-                    ctx.drawImage(img, 0, 0, width, height);
-                    const png = canvas.toDataURL('image/png');
-                    canvas.width = canvas.height = 0;
-                    resolve(png);
-                } catch (error) { reject(error); }
-                finally { cleanup(); }
-            };
-            img.onerror = () => { cleanup(); reject(new Error('Failed to render catalogue SVG.')); };
-            img.src = url;
-        });
-    }
 
-    async downloadPdf(): Promise<void> {
-
-        if (this.isExporting) {
-            return;
-        }
-
-        // The legacy direct renderer does not understand all CSS/SVG design styles.
-        // Use the shared DOM renderer for enhanced visual features.
-        if (this.design.pages.some(page => page.elements.some(element => this.requiresDomPdf(element)))) {
-            await this.exportModernPdf();
-            return;
-        }
-
-        this.isExporting = true;
-        this.exportError = '';
-        this.clearSelection();
-
-        try {
-
-            const failed: unknown = await this.pdfService.downloadPdf(
-                this.design,
-                this.productsById
-            );
-
-            if (typeof failed === 'number' && failed > 0) {
-                this.exportError =
-                    `${failed} image(s) could not be loaded and were left out of the PDF. ` +
-                    'The image server must allow CORS.';
-            }
-
-        } catch (error) {
-
-            console.error('PDF generation failed:', error);
-
-            this.exportError = error instanceof Error
-                ? error.message
-                : 'Failed to generate PDF.';
-
-        } finally {
-
-            this.isExporting = false;
-
-            if (!this.destroyed) {
-                this.cdr.detectChanges();
-            }
-        }
-    }
-
-    async print(): Promise<void> {
-
-        if (this.isExporting) {
-            return;
-        }
-
-        this.isExporting = true;
-        this.exportError = '';
-        this.clearSelection();
-        this.cdr.detectChanges();
-
-        let printContainer: HTMLElement = null;
-        const originalTitle = document.title;
-        let printPageStyle: HTMLStyleElement = null;
-
-        const cleanup = () => {
-
-            printContainer?.remove();
-            printPageStyle?.remove();
-            document.body.classList.remove('catalogue-print-mode');
-            document.title = originalTitle;
-            window.removeEventListener('afterprint', cleanup);
-
-            this.isExporting = false;
-
-            if (!this.destroyed) {
-                this.cdr.detectChanges();
-            }
-        };
-
-        try {
-
-            await document.fonts.ready;
-
-            printContainer = this.printRoot.nativeElement.cloneNode(true) as HTMLElement;
-            printContainer.classList.remove('catalogue-print-root');
-            printContainer.classList.add('catalogue-browser-print');
-            printContainer.removeAttribute('aria-hidden');
-
-            const images = Array.from(printContainer.querySelectorAll('img'));
-            images.forEach(image => image.loading = 'eager');
-
-            // Named CSS pages allow each printed page to request its own paper size.
-            const printPages = Array.from(printContainer.querySelectorAll<HTMLElement>('.export-page'));
-            const rules = printPages.map((node, index) => {
-                const page = this.design.pages[index];
-                const name = `cataloguePage${index}`;
-                node.style.setProperty('page', name);
-                node.style.setProperty('width', `${page.width}px`, 'important');
-                node.style.setProperty('height', `${page.height}px`, 'important');
-                return `@page ${name} { size: ${page.width}px ${page.height}px; margin: 0; }`;
-            });
-            printPageStyle = document.createElement('style');
-            printPageStyle.textContent = rules.join('\n') + `
-                @media screen { .catalogue-browser-print { position: fixed; left: -100000px; top: 0; } }
-                @media print {
-                    @page { margin: 0; }
-                    html, body.catalogue-print-mode { margin: 0 !important; padding: 0 !important; height: auto !important; overflow: visible !important; }
-                    body.catalogue-print-mode > :not(.catalogue-browser-print) { display: none !important; }
-                    body.catalogue-print-mode > .catalogue-browser-print { display: block !important; position: static !important; }
-                    .catalogue-browser-print .export-page { margin: 0 !important; box-shadow: none !important; background-image: none !important;
-                        break-inside: avoid; break-after: page; page-break-after: always;
-                        -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-                    .catalogue-browser-print .export-page:last-child { break-after: auto; page-break-after: auto; }
-                }`;
-            document.head.appendChild(printPageStyle);
-
-            document.body.appendChild(printContainer);
-
-            await this.waitForImages(images);
-            this.assertExpectedProductImages(this.printRoot.nativeElement);
-
-            const failed = images.filter(image => !image.naturalWidth).length;
-
-            if (failed) {
-                throw new Error(`${failed} images failed to load.`);
-            }
-
-            document.title = this.design.name || 'My Catalogue';
-            document.body.classList.add('catalogue-print-mode');
-            window.addEventListener('afterprint', cleanup, { once: true });
-
-            // Let the browser apply print styles before printing.
-            await new Promise<void>(resolve =>
-                requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
-            );
-
-            window.print();
-
-        } catch (error) {
-
-            console.error('Catalogue print failed', error);
-
-            this.exportError = error instanceof Error
-                ? error.message
-                : 'Failed to print catalogue.';
-
-            cleanup();
-        }
-    }
 
     private assertExpectedProductImages(root: HTMLElement): void {
         const missing = Array.from(root.querySelectorAll<HTMLElement>('[data-expected-image="true"]'))
@@ -1586,67 +2082,34 @@ closeExportMenu(): void {
 
     async exportModernPdf(): Promise<void> {
         if (this.isExporting) { return; }
-        this.isExporting = true;
-        this.exportError = '';
-        this.clearSelection();
-        this.cdr.detectChanges();
-        let copy: HTMLElement = null;
-
+        this.contextMenu = null; this.cancelGuide(); this.exportMenuOpen = false;
+        this.isExporting = true; this.exportError = '';
+        this.clearSelection(); this.cdr.detectChanges();
+        let root: HTMLElement = null;
         try {
-            await document.fonts.ready;
-            // Use an attached off-screen copy. Pre-embed all unique image URLs so the
-            // screenshot library cannot silently drop images. Cross-origin requests
-            // still need permission from the image origin.
-            await this.waitForImages(Array.from(this.printRoot.nativeElement.querySelectorAll<HTMLImageElement>('img')));
-            this.assertExpectedProductImages(this.printRoot.nativeElement);
-            copy = this.printRoot.nativeElement.cloneNode(true) as HTMLElement;
-            this.printRoot.nativeElement.parentElement.appendChild(copy);
-            const images = Array.from(copy.querySelectorAll<HTMLImageElement>('img'));
-            const cache = new Map<string, Promise<string>>();
-            await Promise.all(images.map(async image => {
-                const url = image.currentSrc || image.src;
-                if (!url) { return; }
-                if (!cache.has(url)) { cache.set(url, this.exportImageData(url)); }
-                image.removeAttribute('srcset');
-                image.removeAttribute('sizes');
-                image.loading = 'eager';
-                image.src = await cache.get(url);
-            }));
-            await this.waitForImages(images);
-            if (images.some(image => !image.naturalWidth)) {
-                throw new Error('One or more images failed to load. Try Print / Save PDF or check CORS.');
-            }
-            const pages = Array.from(copy.querySelectorAll<HTMLElement>('.export-page'));
-            if (!pages.length) { throw new Error('No catalogue pages found.'); }
-
+            const indices = this.exportIndices();
+            const capture = await this.prepareCapture(indices);
+            root = capture.root;
             let pdf: jsPDF;
-            for (let i = 0; i < pages.length; i++) {
-                const page = pages[i];
-                const width = page.offsetWidth, height = page.offsetHeight;
+            for (let i = 0; i < capture.pages.length; i++) {
+                const page = capture.pages[i], width = page.offsetWidth, height = page.offsetHeight;
                 const orientation = width > height ? 'landscape' : 'portrait';
-                page.classList.remove('show-grid');
-                page.style.backgroundImage = 'none';
-                const png = await domToPng(page, { width, height, scale: 2 });
+                const png = await this.capturePage(page);
                 if (i === 0) {
                     pdf = new jsPDF({ orientation, unit: 'px', format: [width, height],
                         hotfixes: ['px_scaling'], compress: true });
-                } else {
-                    pdf.addPage([width, height], orientation);
-                }
+                } else { pdf.addPage([width, height], orientation); }
                 pdf.addImage(png, 'PNG', 0, 0, width, height, undefined, 'FAST');
                 await new Promise<void>(resolve => setTimeout(resolve, 0));
             }
-            const name = (this.design.name || 'My Catalogue').replace(/[\\/:*?"<>|]/g, '_');
-            pdf.save(`${name}.pdf`);
+            pdf.save(`${this.exportFileName()}.pdf`);
         } catch (error) {
             console.error('Modern catalogue PDF export failed:', error);
             this.exportError = (error instanceof Error ? error.message : 'Failed to export PDF.') +
                 ' If images are blocked by CORS, try Print / Save PDF.';
         } finally {
-            copy?.remove();
-            this.isExporting = false;
+            root?.remove(); this.isExporting = false;
             if (!this.destroyed) { this.cdr.detectChanges(); }
         }
     }
-
 }
