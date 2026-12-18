@@ -9,6 +9,7 @@
                 <div class="header  p-2 mb-2 d-flex align-items-center  ">
                     <h6><span class="headertxt">{{'MessageTransactionToSiiwiiUsers' | localize}}</span></h6>
                 </div>
+                <div *ngIf="recipientResolutionError" class="alert alert-warning m-3" role="alert">{{ recipientResolutionError }}</div>
                 <div class="row">
                     <div class="col-12 pt-3 pl-4 pr-4">
                         <label class="label">{{'SelectUsers' | localize}}</label>
@@ -57,9 +58,9 @@
                                     [ngClass]="item.removed ? 'removedContact' : ''">{{item.userName}} </span>
                                 <i *ngIf="!item.removed&&item.canBeRemoved"
                                     class="fas fa-times-circle ml-auto p-2 removeShare"
-                                    (click)="removefromShareList(item.id)"></i>
+                                    (click)="removefromShareList(item)"></i>
                                 <i *ngIf="item.removed" class="fas fa-redo-alt reloadContact"
-                                    (click)="reloadContact(item.id)"></i>
+                                    (click)="reloadContact(item)"></i>
                             </p-chip>
                         </div>
                     </div>
