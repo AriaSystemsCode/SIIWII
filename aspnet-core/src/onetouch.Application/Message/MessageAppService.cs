@@ -1365,8 +1365,26 @@ namespace onetouch.Message
                 {
                     using (UnitOfWorkManager.Current.DisableFilter(AbpDataFilters.MustHaveTenant, AbpDataFilters.MayHaveTenant))
                     {
-                        var originalParentMessageForSessionTenant = await _MessagesRepository.FirstOrDefaultAsync(x => x.Id == input.CreateMessageInput.ParentId);
-                        var originalParentMessageForCurrTenant = await _MessagesRepository.FirstOrDefaultAsync(x => x.TenantId == tenantId && x.OriginalMessageId == originalParentMessageForSessionTenant.OriginalMessageId);
+                        var parentId = input.CreateMessageInput.ParentId.Value;
+                        long? originalParentId;
+                        if (input.CreateMessageInput.MesasgeObjectType == MesasgeObjectType.Comment ||
+                            input.CreateMessageInput.MesasgeObjectType == MesasgeObjectType.Review ||
+                            input.CreateMessageInput.MesasgeObjectType == MesasgeObjectType.Question)
+                        {
+                            // Marketplace replies reference AppMarketplaceMessages, not AppMessages.
+                            var parent = await _AppMarketplaceMessagesRepository.FirstOrDefaultAsync(x => x.Id == parentId);
+                            if (parent == null)
+                                throw new Abp.UI.UserFriendlyException("The parent comment could not be found. Refresh and try again.");
+                            originalParentId = parent.OriginalMessageId ?? parent.Id;
+                        }
+                        else
+                        {
+                            var parent = await _MessagesRepository.FirstOrDefaultAsync(x => x.Id == parentId);
+                            if (parent == null)
+                                throw new Abp.UI.UserFriendlyException("The parent message could not be found. Refresh and try again.");
+                            originalParentId = parent.OriginalMessageId ?? parent.Id;
+                        }
+                        var originalParentMessageForCurrTenant = await _MessagesRepository.FirstOrDefaultAsync(x => x.TenantId == tenantId && x.OriginalMessageId == originalParentId);
                         if (originalParentMessageForCurrTenant != null)
                         {
                             message.ParentId = originalParentMessageForCurrTenant.Id;
