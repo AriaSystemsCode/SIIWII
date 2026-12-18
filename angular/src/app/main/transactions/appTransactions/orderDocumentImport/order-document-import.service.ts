@@ -3,7 +3,7 @@ import { HttpClient, HttpHeaders } from "@angular/common/http";
 import { Observable } from "rxjs";
 import { map } from "rxjs/operators";
 import { AppConsts } from "@shared/AppConsts";
-import { CatalogProductDetails, CatalogSearchProduct, OrderImportDraft, OrderImportProgress } from "./order-document-import.models";
+import { CatalogProductDetails, CatalogSearchProduct, ImportedOrderApproval, ImportedOrderVariant, OrderImportDraft, OrderImportProgress } from "./order-document-import.models";
 
 @Injectable({ providedIn: "root" })
 export class OrderDocumentImportService {
@@ -25,6 +25,28 @@ export class OrderDocumentImportService {
         return this.http.get<any>(`${this.extractUrl.replace(/\/extract$/, "")}/progress/${id}`).pipe(
             map(response => response && Object.prototype.hasOwnProperty.call(response, "result") ? response.result :
                 response && Object.prototype.hasOwnProperty.call(response, "Result") ? response.Result : response ?? null)
+        );
+    }
+
+    private get importUrl(): string {
+        return this.extractUrl.replace(/\/extract$/, "");
+    }
+
+    variants(code: string): Observable<ImportedOrderVariant[]> {
+        return this.http.get<any>(`${this.importUrl}/variants`, { params: { code } }).pipe(
+            map(r => r?.result ?? r?.Result ?? r)
+        );
+    }
+
+    approve(order: object): Observable<ImportedOrderApproval> {
+        return this.http.post<any>(`${this.importUrl}/approve`, order).pipe(
+            map(r => r?.result ?? r?.Result ?? r)
+        );
+    }
+
+    createSalesOrder(order: object, token: string): Observable<number> {
+        return this.http.post<any>(`${this.importUrl}/create-sales-order`, { order, token }).pipe(
+            map(r => r?.result ?? r?.Result ?? r)
         );
     }
 

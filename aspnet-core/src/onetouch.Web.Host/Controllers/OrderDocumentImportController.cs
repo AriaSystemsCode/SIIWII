@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using Abp.AspNetCore.Mvc.Authorization;
 using Abp.Runtime.Session;
@@ -18,14 +19,25 @@ namespace onetouch.Web.Controllers
         private readonly IOrderDocumentImportAppService _orderDocumentImportAppService;
         private readonly IAbpSession _session;
         private readonly ILogger<OrderDocumentImportController> _logger;
+        private readonly IImportedSalesOrderAppService _salesOrders;
 
         public OrderDocumentImportController(IOrderDocumentImportAppService orderDocumentImportAppService,
-            IAbpSession session, ILogger<OrderDocumentImportController> logger)
+            IAbpSession session, ILogger<OrderDocumentImportController> logger, IImportedSalesOrderAppService salesOrders)
         {
             _orderDocumentImportAppService = orderDocumentImportAppService;
             _session = session;
             _logger = logger;
+            _salesOrders = salesOrders;
         }
+
+        [HttpGet("variants")]
+        public Task<List<ImportedOrderVariant>> Variants([FromQuery] string code) => _salesOrders.GetVariantsAsync(code);
+
+        [HttpPost("approve")]
+        public Task<ImportedOrderApproval> Approve([FromBody] ImportedSalesOrderInput order) => _salesOrders.ApproveAsync(order);
+
+        [HttpPost("create-sales-order")]
+        public Task<long> CreateSalesOrder([FromBody] ImportedOrderCreateInput input) => _salesOrders.CreateAsync(input);
 
         [HttpGet("progress/{id:guid}")]
         public IActionResult Progress(Guid id)

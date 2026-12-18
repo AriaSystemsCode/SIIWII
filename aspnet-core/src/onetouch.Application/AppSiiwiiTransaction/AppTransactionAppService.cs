@@ -7758,8 +7758,14 @@ namespace onetouch.AppSiiwiiTransaction
                 );
             }
         }
+        [AbpAuthorize(AppPermissions.Pages_AppSiiwiiTransactions)]
         public async Task<bool> AddVariationToTransaction(AddVariationToInputDto input)
         {
+            if (!AbpSession.TenantId.HasValue || input == null ||
+                string.IsNullOrWhiteSpace(input.VariationSSIN) ||
+                !await _appItems.GetAll().AnyAsync(x => x.TenantId == AbpSession.TenantId && x.SSIN == input.VariationSSIN))
+                return false;
+
             long? tranTypeId = null;
             if (input.TransactionType == TransactionType.SalesOrder)
             {
@@ -7788,7 +7794,10 @@ namespace onetouch.AppSiiwiiTransaction
                                         .Include(a => a.EntityExtraData).Where(z => z.SSIN == input.VariationSSIN).FirstOrDefaultAsync();
                 if (marketplaceVariation != null)
                 {
-                    var marketplaceVariationParent = await _appMarketplaceItem.GetAll().AsNoTracking().Include(x => x.EntityCategories)
+                    // A standalone product has no parent variation. Use the product
+                    // itself as the order-line parent in the same transaction flow.
+                    var marketplaceVariationParent = !marketplaceVariation.ParentId.HasValue ? marketplaceVariation :
+                        await _appMarketplaceItem.GetAll().AsNoTracking().Include(x => x.EntityCategories)
                                         .Include(x => x.EntityAttachments).ThenInclude(x => x.AttachmentFk).Include(a => a.EntityClassifications)
                                         .Include(a => a.EntityExtraData).Where(z => z.Id == marketplaceVariation.ParentId).FirstOrDefaultAsync();
                     if (marketplaceVariationParent != null)
@@ -7993,12 +8002,13 @@ namespace onetouch.AppSiiwiiTransaction
                         await CurrentUnitOfWork.SaveChangesAsync();
                         //Add Variation Line
                         //det = await _appTransactionDetailsRepository.InsertAsync(det);
+                        return true;
 
                     }
 
                 }
             }
-            return true;
+            return false;
         }
         public async Task<List<AccountDefaultAddressDto>> GetCompanyDefaultAddresses(string companySSIN, string? branchSSIN)
         {

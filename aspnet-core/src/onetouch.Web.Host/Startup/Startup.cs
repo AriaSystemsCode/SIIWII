@@ -246,6 +246,7 @@ namespace onetouch.Web.Startup
         public IServiceProvider ConfigureServices(IServiceCollection services)
         {
             services.AddHttpClient();
+            services.AddMemoryCache();
 
             ////DevExpress config
             //services.AddTransient<WebDocumentViewerController>();

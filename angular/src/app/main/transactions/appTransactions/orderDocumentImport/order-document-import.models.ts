@@ -1,4 +1,9 @@
 export interface OrderImportLineDraft {
+    variantId?: number | null;
+    variants?: ImportedOrderVariant[];
+    variantsLoading?: boolean;
+    variantsLoaded?: boolean;
+    variantsError?: string | null;
     itemCode: string | null;
     description: string | null;
     quantity: number | null;
@@ -19,6 +24,18 @@ export interface OrderImportLineDraft {
     catalogDetails?: CatalogProductDetails | null;
     catalogDetailsLoading?: boolean;
     catalogDetailsError?: string | null;
+}
+
+export interface ImportedOrderVariant {
+    id: number;
+    code: string;
+    name: string;
+    stockAvailability: number;
+}
+
+export interface ImportedOrderApproval {
+    token: string;
+    warnings: string[];
 }
 
 export interface CatalogSearchProduct {

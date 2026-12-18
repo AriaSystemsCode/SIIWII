@@ -14,7 +14,10 @@ namespace onetouch.AppSiiwiiTransaction
 {
     public interface IAppTransactionAppService : IApplicationService
     {
+        Task<string> GetNextOrderNumber(string tranType);
+        Task<List<string>> GetLoggedInTenantRoles();
         Task<long> CreateOrEdit(CreateOrEditAppTransactionsDto input);
+        Task<bool> AddVariationToTransaction(AddVariationToInputDto input);
         Task<GetAppTransactionsForViewDto> GetAppTransactionsForView(long transactionId, GetAllAppTransactionsInputDto? input, TransactionPosition? position);
         Task<PagedResultDto<GetAllAppTransactionsForViewDto>> GetAll(GetAllAppTransactionsInputDto input);
         Task<ShoppingCartSummary> GetCurrentUserActiveTransaction();

@@ -274,3 +274,27 @@
         margin: .5rem 0;
     }
 }
+
+.order-lines-scroll {
+    max-height: 55vh;
+    overflow: auto;
+    border: 1px solid #dee2e6;
+
+    table {
+        min-width: 900px;
+        margin-bottom: 0;
+    }
+
+    thead th {
+        position: sticky;
+        top: 0;
+        z-index: 2;
+        background: #f5f2f5;
+        box-shadow: 0 1px 0 #d8d2d8;
+        white-space: nowrap;
+    }
+
+    tfoot th {
+        background: #f5f2f5;
+    }
+}

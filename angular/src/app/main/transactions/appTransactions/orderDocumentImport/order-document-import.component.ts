@@ -1,4 +1,4 @@
-import { Component, OnDestroy } from "@angular/core";
+import { Component, ElementRef, OnDestroy, QueryList, ViewChild, ViewChildren } from "@angular/core";
 import { forkJoin, of, Subscription, timer } from "rxjs";
 import { catchError, exhaustMap, finalize, map } from "rxjs/operators";
 import { OrderDocumentImportService } from "./order-document-import.service";
@@ -23,6 +23,15 @@ export class OrderDocumentImportComponent implements OnDestroy {
     processingDurationSeconds: number | null = null;
     stepDurationsSeconds: Array<number | null> = [null, null, null, null];
     progress: OrderImportProgress | null = null;
+    @ViewChild("linesScroll") linesScroll: ElementRef<HTMLElement>;
+    @ViewChildren("lineCode") lineCodes: QueryList<ElementRef<HTMLInputElement>>;
+    isApproving = false;
+    isCreatingOrder = false;
+    createdOrderId: number | null = null;
+    orderActionMessage = "";
+    orderActionError = "";
+    private approvalToken: string | null = null;
+    private approvedSnapshot: string | null = null;
     private progressSubscription: Subscription | null = null;
     private extractionSubscription: Subscription | null = null;
     private lastProgressAt: number | null = null;
@@ -62,6 +71,7 @@ export class OrderDocumentImportComponent implements OnDestroy {
         this.errorMessage = "";
         this.validationMessages = [];
         this.draft = null;
+        this.resetApproval();
         if (!this.isExtracting) {
             this.processingState = "idle";
             this.processingDurationSeconds = null;
@@ -320,11 +330,105 @@ export class OrderDocumentImportComponent implements OnDestroy {
 
     addLine(): void {
         if (this.draft) {
-            this.draft.items.push({ itemCode: "", description: "", quantity: 1, unitPrice: 0, discount: 0, amount: 0 });
+            this.draft.items.push({ itemCode: "", description: "", quantity: null, unitPrice: null, discount: 0, amount: null });
+            window.setTimeout(() => {
+                const inputs = this.lineCodes?.toArray();
+                const input = inputs?.[inputs.length - 1]?.nativeElement;
+                const scroll = this.linesScroll?.nativeElement;
+                input?.focus({ preventScroll: true });
+                if (input && scroll) {
+                    scroll.scrollTop += input.getBoundingClientRect().top - scroll.getBoundingClientRect().top - 40;
+                }
+            });
         }
     }
 
+    private resetApproval(): void {
+        this.approvalToken = null;
+        this.approvedSnapshot = null;
+        this.createdOrderId = null;
+        this.orderActionMessage = "";
+        this.orderActionError = "";
+    }
+
+    private orderPayload(): object | null {
+        const d = this.draft;
+        if (!d) return null;
+        return {
+            orderNumber: d.orderNumber, orderDate: d.orderDate, reference: d.reference, currencyCode: d.currencyCode,
+            buyerCompanyName: d.buyerCompanyName, buyerCompanyCode: d.buyerCompanyCode,
+            buyerContactName: d.buyerContactName, buyerEmail: d.buyerEmail,
+            sellerCompanyName: d.sellerCompanyName, sellerCompanyCode: d.sellerCompanyCode,
+            sellerContactName: d.sellerContactName, sellerEmail: d.sellerEmail,
+            items: d.items.map(l => ({
+                itemCode: l.itemCode, description: l.description, quantity: l.quantity,
+                unitPrice: l.unitPrice, discount: l.discount || 0, variantId: l.variantId || null
+            }))
+        };
+    }
+
+    get isApproved(): boolean {
+        return !!this.approvalToken && this.approvedSnapshot === JSON.stringify(this.orderPayload());
+    }
+
+    loadVariants(item: OrderImportLineDraft): void {
+        const code = item.itemCode?.trim();
+        if (!code || item.variantsLoading) return;
+        item.variantsLoading = true;
+        item.variantsError = null;
+        this.importService.variants(code).pipe(finalize(() => item.variantsLoading = false)).subscribe({
+            next: variants => { item.variants = variants || []; item.variantsLoaded = true; },
+            error: error => item.variantsError = this.getMcpErrorMessage(error)
+        });
+    }
+
+    approveOrder(): void {
+        const order = this.orderPayload();
+        if (!order || this.isApproving || this.isCreatingOrder || this.createdOrderId) return;
+        this.orderActionError = "";
+        this.orderActionMessage = "";
+        if (!this.draft?.items.length || this.draft.items.some(l => !l.itemCode?.trim() ||
+            l.quantity == null || l.quantity <= 0 || l.unitPrice == null || l.unitPrice <= 0)) {
+            this.orderActionError = "Every line needs a product code, positive quantity and positive unit price.";
+            return;
+        }
+        this.isApproving = true;
+        const snapshot = JSON.stringify(order);
+        this.importService.approve(order).pipe(finalize(() => this.isApproving = false)).subscribe({
+            next: approval => {
+                if (snapshot !== JSON.stringify(this.orderPayload())) {
+                    this.orderActionError = "The order changed while checking. Approve it again.";
+                    return;
+                }
+                if (approval.warnings?.length && !window.confirm(approval.warnings.join("\n") + "\n\nMark this order approved?")) return;
+                this.approvalToken = approval.token;
+                this.approvedSnapshot = snapshot;
+                this.orderActionMessage = "Approved for sales order creation.";
+            },
+            error: error => this.orderActionError = this.getMcpErrorMessage(error)
+        });
+    }
+
+    createSalesOrder(): void {
+        const order = this.orderPayload();
+        if (!order || !this.isApproved || this.isCreatingOrder || this.createdOrderId) return;
+        if (!window.confirm("Create a sales order in SIIWII using this approved draft?")) return;
+        this.orderActionError = "";
+        this.isCreatingOrder = true;
+        this.importService.createSalesOrder(order, this.approvalToken).pipe(finalize(() => this.isCreatingOrder = false)).subscribe({
+            next: id => {
+                this.createdOrderId = id;
+                this.orderActionMessage = `Sales order created. Transaction ID: ${id}.`;
+            },
+            error: error => this.orderActionError = this.getMcpErrorMessage(error)
+        });
+    }
+
     clearCatalogMatch(item: OrderImportLineDraft): void {
+        item.variantId = null;
+        item.variants = [];
+        item.variantsLoaded = false;
+        item.variantsError = null;
         item.catalogItemId = null;
         item.catalogItemCode = null;
         item.catalogItemName = null;
@@ -347,6 +451,9 @@ export class OrderDocumentImportComponent implements OnDestroy {
 
     useCatalogMatch(item: OrderImportDraft["items"][number]): void {
         if (item.catalogItemCode) {
+            item.variantId = null;
+            item.variants = [];
+            item.variantsLoaded = false;
             item.itemCode = item.catalogItemCode;
             item.catalogMatchStatus = "Selected";
             item.catalogDetails = null;
@@ -434,6 +541,9 @@ export class OrderDocumentImportComponent implements OnDestroy {
     }
 
     useCatalogProduct(item: OrderImportLineDraft, product: CatalogSearchProduct): void {
+        item.variantId = null;
+        item.variants = [];
+        item.variantsLoaded = false;
         item.itemCode = product.code || product.manufacturerCode || item.itemCode;
         item.catalogItemId = product.id;
         item.catalogItemCode = product.code;

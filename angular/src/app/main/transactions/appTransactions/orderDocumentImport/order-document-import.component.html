@@ -6,7 +6,7 @@
             </div>
         </div>
         <div class="kt-portlet__body">
-            <p class="text-muted">Upload a PDF, Excel workbook, or EML email. The configured AI provider reads the order and prepares an editable draft. Catalog search, validation, stock, and price checks use only products shared with your tenant. This page does not create a transaction.</p>
+            <p class="text-muted">Upload a PDF, Excel workbook, or EML email. Review and validate the draft against shared products, then approve it and create a sales order.</p>
 
             <div class="form-group mb-2">
                     <label for="orderFile">Order document</label>
@@ -89,7 +89,7 @@
                     Review and correct every field.
                     <span *ngIf="orderDraft.uncertainFields.length">Check these uncertain fields: <strong>{{ orderDraft.uncertainFields.join(', ') }}</strong>.</span>
                     <span *ngIf="!orderDraft.uncertainFields.length">Verify the values against the source file.</span>
-                    This screen does not save to the transaction database.
+                    Approval prepares the draft for sales order creation.
                 </div>
                 <div *ngFor="let warning of orderDraft.warnings" class="alert alert-warning py-2">{{ warning }}</div>
 
@@ -118,13 +118,13 @@
                     <h4 class="mb-0">Order lines</h4>
                     <button type="button" class="btn btn-sm btn-outline-primary" (click)="addLine()">Add line</button>
                 </div>
-                <div class="table-responsive">
+                <div class="table-responsive order-lines-scroll" #linesScroll>
                     <table class="table table-bordered table-sm">
                         <thead><tr><th>Item code</th><th>Description</th><th>Quantity</th><th>Unit price</th><th>Discount</th><th>Amount</th><th></th></tr></thead>
                         <tbody>
                             <tr *ngFor="let item of orderDraft.items; let i = index">
                                 <td>
-                                    <input class="form-control form-control-sm" [(ngModel)]="item.itemCode" (ngModelChange)="clearCatalogMatch(item)" [name]="'itemCode' + i">
+                                    <input #lineCode class="form-control form-control-sm" [(ngModel)]="item.itemCode" (ngModelChange)="clearCatalogMatch(item)" [name]="'itemCode' + i">
                                     <div *ngIf="item.catalogMatchStatus === 'Suggested'" class="small text-success mt-1">
                                         Suggested catalog product: <strong>{{ item.catalogItemCode }}</strong> — {{ item.catalogItemName }}
                                         <span *ngIf="item.catalogItemPrice != null">(catalog price {{ item.catalogItemPrice }})</span>
@@ -165,6 +165,20 @@
                                         <i *ngIf="item.catalogSearching" class="fa fa-spinner fa-spin mr-1"></i>
                                         {{ item.catalogSearching ? 'Searching…' : 'Search catalog' }}
                                     </button>
+                                    <div *ngIf="item.itemCode" class="mt-1">
+                                        <button type="button" class="btn btn-sm btn-outline-secondary" [disabled]="item.variantsLoading" (click)="loadVariants(item)">
+                                            {{ item.variantsLoading ? 'Loading…' : 'Load variations' }}
+                                        </button>
+                                        <select *ngIf="item.variants?.length" class="form-control form-control-sm mt-1"
+                                            [(ngModel)]="item.variantId" [name]="'variant' + i">
+                                            <option [ngValue]="null">Select variation</option>
+                                            <option *ngFor="let variant of item.variants" [ngValue]="variant.id">
+                                                {{ variant.code }} — {{ variant.name }} (stock {{ variant.stockAvailability }})
+                                            </option>
+                                        </select>
+                                        <small *ngIf="item.variantsLoaded && !item.variants?.length" class="text-muted">No variations.</small>
+                                        <small *ngIf="item.variantsError" class="text-danger d-block">{{ item.variantsError }}</small>
+                                    </div>
                                 </td>
                                 <td><input class="form-control form-control-sm" [(ngModel)]="item.description" [name]="'description' + i"></td>
                                 <td><input class="form-control form-control-sm" type="number" min="0" step="any" [(ngModel)]="item.quantity" (ngModelChange)="clearStockStatuses()" [name]="'quantity' + i"></td>
@@ -189,6 +203,19 @@
                 <div *ngIf="validationMessages.length" class="alert alert-secondary mt-3 mb-0">
                     <div *ngFor="let message of validationMessages">{{ message }}</div>
                 </div>
+                <div class="d-flex flex-wrap align-items-center mt-3">
+                    <button type="button" class="btn btn-outline-primary mr-2 mb-2"
+                        [disabled]="isApproving || isCreatingOrder || !!createdOrderId || isApproved" (click)="approveOrder()">
+                        {{ isApproving ? 'Checking…' : isApproved ? 'Approved' : 'Approve draft' }}
+                    </button>
+                    <button type="button" class="btn btn-primary mr-2 mb-2"
+                        [disabled]="!isApproved || isCreatingOrder || !!createdOrderId" (click)="createSalesOrder()">
+                        {{ isCreatingOrder ? 'Creating…' : 'Create sales order' }}
+                    </button>
+                    <a *ngIf="createdOrderId" class="btn btn-link mb-2" routerLink="/app/main/transactions/appTransactions/MyTransactions">View transactions</a>
+                </div>
+                <div *ngIf="orderActionMessage && (isApproved || createdOrderId)" class="alert alert-success mt-2">{{ orderActionMessage }}</div>
+                <div *ngIf="orderActionError" class="alert alert-danger mt-2">{{ orderActionError }}</div>
             </section>
         </div>
     </div>
