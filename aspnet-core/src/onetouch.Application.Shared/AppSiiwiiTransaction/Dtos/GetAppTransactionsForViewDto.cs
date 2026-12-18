@@ -203,6 +203,7 @@ namespace onetouch.AppSiiwiiTransaction.Dtos
         public int TenantId { set; get; }
         public string TenantName { set; get; }
         public bool CanBeRemoved { set; get; } = true;
+        public string ContactRole { get; set; }
         public string Code { set; get; }
     }
     public class SharingTransactionOptions
@@ -297,6 +298,10 @@ namespace onetouch.AppSiiwiiTransaction.Dtos
         public string CompanySSIN { set; get; }
         public string UserName { set; get; }
         public long TenantId { set; get; }
+        public long? UserId { get; set; }
+        public string Email { get; set; }
+        public string Name { get; set; }
+        public string TenantName { get; set; }
     }
     //I49-ChReq[End]
 }
