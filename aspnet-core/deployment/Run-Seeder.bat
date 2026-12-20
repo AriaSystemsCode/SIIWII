@@ -9,7 +9,7 @@ set "BACKEND_ROOT=%~f1"
 set "SEED_DLL=C:\Deploy\seeder\onetouch.Seeder.dll"
 if not "%~2"=="" set "SEED_DLL=%~f2"
 set "CONFIG=%BACKEND_ROOT%\appsettings.Production.json"
-set "EXPECTED_SEED_VERSION=1"
+set "EXPECTED_SEED_VERSION=20"
 set "CHECK_LOG=%TEMP%\onetouch-seed-check-%RANDOM%.log"
 set "ENVIRONMENT="
 

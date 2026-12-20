@@ -2757,16 +2757,18 @@ namespace onetouch.AppEntities
             }
 
         }
-        private async Task<UserInformationDto> GetUserInformation(long userId)
+        public async Task<UserInformationDto> GetUserInformation(long userId)
         {
             var user = await UserManager.GetUserByIdAsync(userId);
             if (user == null)
                 return null;
             string businessAccSSIN = "";
             string personalAccSSIN = "";
+            var businessAccTypeId = await _helper.SystemTables.GetEntityObjectTypeParetnerId();
             var buisnessAccount = await _appMarketplaceContactsRepository
                 .GetAll().Where(z => z.TenantOwner == user.TenantId
-                && z.IsProfileData == true && z.ParentId == null && z.SharingLevel==1).FirstOrDefaultAsync();
+                && z.IsProfileData == true && z.ParentId == null && z.SharingLevel==1 &&
+                z.EntityObjectTypeId == businessAccTypeId).FirstOrDefaultAsync();
             if (buisnessAccount!=null)
             {
                 businessAccSSIN = buisnessAccount.SSIN;

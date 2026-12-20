@@ -449,7 +449,7 @@ namespace onetouch.Accounts
                                   ))
 
                             .WhereIf(input.FilterType >= 3 && input.FilterType != 6,
-                              x => (x.TenantId == AbpSession.TenantId && !x.IsProfileData && x.ParentId == null &&
+                              x => (x.TenantId == AbpSession.TenantId && !x.IsProfileData && //x.ParentId == null &&
                                 _appMarketplaceContactRepository.GetAll().AsNoTracking().Any(z => z.SSIN == x.SSIN && z.TenantOwner == x.TenantId) 
                                 && //&& z.SharingLevel == 1
                                 _appContactRelationshipInfoRepository.GetAll().AsNoTracking().Any(
@@ -8744,6 +8744,42 @@ namespace onetouch.Accounts
             {
                 return await UpdateBranch(input);
             }
+        }
+
+        public async Task<PagedResultDto<GetAccountForViewDto>> GetAccountBranches(int? parentId)
+        {
+            if (!parentId.HasValue)
+            {
+                var tenantAccountId = await _appContactRepository.GetAll().AsNoTracking()
+                    .Where(e => e.TenantId == AbpSession.TenantId && e.IsProfileData && e.ParentId == null)
+                    .Select(e => (long?)e.Id)
+                    .FirstOrDefaultAsync();
+                if (!tenantAccountId.HasValue)
+                    return new PagedResultDto<GetAccountForViewDto>(0, new List<GetAccountForViewDto>());
+
+                parentId = checked((int)tenantAccountId.Value);
+            }
+
+            var branches = await GetBranchChilds(parentId.Value);
+            var accounts = GetBranchNamesFromList(branches);
+            return new PagedResultDto<GetAccountForViewDto>(accounts.Count, accounts);
+        }
+
+        private static List<GetAccountForViewDto> GetBranchNamesFromList(IReadOnlyList<TreeNode<BranchForViewDto>> branches)
+        {
+            var accounts = new List<GetAccountForViewDto>();
+            foreach (var item in branches)
+            {
+                accounts.Add(new GetAccountForViewDto
+                {
+                    Account = new AccountDto { Id = item.Data.Branch.Id, Name = item.Data.Branch.Name },
+                    EntityExtraData = new List<AppEntityExtraDataDto>(),
+                    AppEntityName = string.Empty
+                });
+                if (item.Children != null)
+                    accounts.AddRange(GetBranchNamesFromList(item.Children));
+            }
+            return accounts;
         }
 
         public async Task<IReadOnlyList<TreeNode<BranchForViewDto>>> GetBranchChilds(int parentId)

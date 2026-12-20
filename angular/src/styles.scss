@@ -787,3 +787,9 @@ body .modal.show .modal-dialog.modalCenter.upload-status-modal .modal-content.up
     width: 100% !important;
     max-width: 900px !important;
 }
+
+
+[dir="rtl"] .p-datatable td,
+[dir="rtl"] .p-datatable th {
+    text-align: right !important;
+}

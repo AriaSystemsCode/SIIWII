@@ -139,7 +139,7 @@ public static class SeedRelease
 {
     // Increment only when the cumulative seed snapshot changes.
     // This is not an EF schema version.
-    public const int RequiredVersion = 1;
+    public const int RequiredVersion = 20;
 }
 
 public sealed record Options(string ConfigPath, string ContentRoot, bool Apply, string? ClientUrl, int CommandTimeout,

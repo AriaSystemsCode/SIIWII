@@ -1,55 +1,182 @@
-import { Injectable } from "@angular/core";
-import { AccountsServiceProxy, AppItemsServiceProxy, MarketplaceAccountsServiceProxy } from "./service-proxies/service-proxies";
 
-@Injectable({ providedIn: 'root' })
+import { Injectable } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+import { map } from 'rxjs/operators';
+
+import {
+    AccountsServiceProxy,
+    AppItemsServiceProxy,
+    MarketplaceAccountsServiceProxy,
+    SycEntityObjectStatusesServiceProxy,
+    SycEntityObjectTypesServiceProxy
+} from './service-proxies/service-proxies';
+
+import { AppConsts } from '@shared/AppConsts';
+
+@Injectable()
 export class DynamicApiDispatcherService {
 
- constructor(
-    private accountsServiceProxy: AccountsServiceProxy,
-    private appItemsServiceProxy: AppItemsServiceProxy,
-    private marketplaceAccountsServiceProxy: MarketplaceAccountsServiceProxy,
-) {}
+    constructor(
+        private accountsServiceProxy: AccountsServiceProxy,
+        private appItemsServiceProxy: AppItemsServiceProxy,
+        private marketplaceAccountsServiceProxy: MarketplaceAccountsServiceProxy,
+        private sycEntityObjectStatusesService: SycEntityObjectStatusesServiceProxy,
+        private sycEntityObjectTypesService: SycEntityObjectTypesServiceProxy,
+        private http: HttpClient
+    ) {}
 
- 
-dispatch(serviceName: string, methodName: string, values: any = {}) {
+    dispatch(
+        serviceName: string,
+        methodName: string,
+        values: Record<string, any> = {}
+    ): any {
 
-  let selectedService = (this as any)[serviceName];
+        const service = (serviceName || '').trim();
+        const method = (methodName || '').trim();
 
-  if (!selectedService) {
-    selectedService = (this as any)[serviceName.charAt(0).toLowerCase() + serviceName.slice(1)];
-  }
 
-  if (!selectedService) {
-    throw new Error(`Service '${serviceName}' not found`);
-  }
+        if (
+            ['Accounts', 'AccountsServiceProxy'].includes(service) &&
+            method.toLowerCase() === 'getaccountbranches'
+        ) {
+            return this.http.get<any>(
+                `${AppConsts.remoteServiceBaseUrl}/api/services/app/Accounts/GetAccountBranches`
+            ).pipe(
+                map(response => response?.result ?? response)
+            );
+        }
 
-  const selectedMethod = selectedService[methodName];
 
-  if (typeof selectedMethod !== "function") {
-    throw new Error(`Method '${methodName}' not found in service '${serviceName}'`);
-  }
+        const normalizedServiceName =
+            service.endsWith('ServiceProxy')
+                ? service
+                : `${service}ServiceProxy`;
 
-  const paramNames = this.getParameterNames(selectedMethod);
 
-  const args = new Array(paramNames.length).fill(undefined);
+        const serviceMap: Record<string, any> = {
 
-  paramNames.forEach((p, i) => {
-    if (values.hasOwnProperty(p)) {
-      args[i] = values[p];
-    }
-  });
+            AccountsServiceProxy:
+                this.accountsServiceProxy,
 
-  return selectedMethod.apply(selectedService, args);
+            AppItemsServiceProxy:
+                this.appItemsServiceProxy,
+
+            MarketplaceAccountsServiceProxy:
+                this.marketplaceAccountsServiceProxy,
+
+            // Entity Object Statuses
+            SycEntityObjectStatusesServiceProxy:
+                this.sycEntityObjectStatusesService,
+
+            SycEntityObjectStatusesAppServiceServiceProxy:
+                this.sycEntityObjectStatusesService,
+
+            // Entity Object Types
+            SycEntityObjectTypesServiceProxy:
+                this.sycEntityObjectTypesService,
+
+            SycEntityObjectTypesAppServiceServiceProxy:
+                this.sycEntityObjectTypesService
+        };
+
+
+
+        const selectedService =
+            serviceMap[normalizedServiceName];
+
+        if (!selectedService) {
+            throw new Error(
+                `Service '${normalizedServiceName}' not found`
+            );
+        }
+
+
+        const normalizedMethodName =
+            method.charAt(0).toLowerCase() +
+            method.slice(1);
+
+        const selectedMethod =
+            selectedService[method] ??
+            selectedService[normalizedMethodName];
+
+        if (typeof selectedMethod !== 'function') {
+            throw new Error(
+                `Method '${method}' not found in '${normalizedServiceName}'. ` +
+                `Tried '${normalizedMethodName}' too.`
+            );
+        }
+
+
+        const apiValues: Record<string, any> = {
+            ...(values || {})
+        };
+
+        if (
+    normalizedMethodName.toLowerCase() ===
+    'getallsycentitystatusfortabledropdown' &&
+    selectedService === this.sycEntityObjectStatusesService
+) {
+    apiValues.objectCode = values?.objectCode;
 }
 
+if (
+    selectedService === this.sycEntityObjectTypesService &&
+    normalizedMethodName.toLowerCase() === 'getall'
+) {
+    apiValues.sydObjectCodeFilter = values?.sydObjectCodeFilter;
 
+    delete apiValues.sydObjectIdFilter;
+}
 
-  getParameterNames(func: Function): string[] {
-    const fnStr = func.toString().replace(/\/\/.*$|\/\*[\s\S]*?\*\//mg, ''); // remove comments
-    const result = fnStr.slice(fnStr.indexOf('(') + 1, fnStr.indexOf(')')).match(/([^\s,]+)/g);
-    return result === null ? [] : result;
-  }
-  private normalize(name: string) {
-    return name.charAt(0).toLowerCase() + name.slice(1);
-  }
+        const paramNames =
+            this.getParameterNames(selectedMethod);
+
+        const args = paramNames.map(param => {
+
+            const matchingKey = Object.keys(apiValues).find(
+                key =>
+                    key.toLowerCase() === param.toLowerCase()
+            );
+
+            return matchingKey !== undefined
+                ? apiValues[matchingKey]
+                : undefined;
+        });
+
+        // ==========================================
+        // 8. Execute API
+        // ==========================================
+
+        return selectedMethod.apply(
+            selectedService,
+            args
+        );
+    }
+
+    // ==========================================
+    // Extract method parameter names
+    // ==========================================
+
+    private getParameterNames(func: Function): string[] {
+
+        const fnStr = func
+            .toString()
+            .replace(
+                /\/\*[\s\S]*?\*\/|\/\/.*$/gm,
+                ''
+            );
+
+        const match = fnStr.match(/\(([^)]*)\)/);
+
+        if (!match) {
+            return [];
+        }
+
+        return match[1]
+            .split(',')
+            .map(param =>
+                param.trim().split('=')[0].trim()
+            )
+            .filter(Boolean);
+    }
 }
