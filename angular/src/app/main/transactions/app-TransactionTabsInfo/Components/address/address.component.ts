@@ -54,6 +54,7 @@ export class AddressComponent extends AppComponentBase implements OnInit, OnChan
   addType: any;
 
   subscriptions: Subscription[] = [];
+  private addressRequests = new Subscription();
 
   currentLang: string
   isArabic: boolean
@@ -210,6 +211,16 @@ export class AddressComponent extends AppComponentBase implements OnInit, OnChan
         } else {
             this.loadSelectedAddressFromTransaction();
         }
+    }
+
+    if ((changes['companySsin'] && !changes['companySsin'].firstChange) ||
+        (changes['contactId'] && !changes['contactId'].firstChange)) {
+        this.addressRequests.unsubscribe();
+        this.addressRequests = new Subscription();
+        this.savedAddressesList = [];
+        this.refSavedAddressesList = [];
+        this.selectedAddressIndex = null;
+        this.showAddList = false;
     }
 
     /*
@@ -446,120 +457,19 @@ private hasAddressData(
   }
 
   getAddressList(companySsin: string, branchSsin?: string): void {
-    const role = this.getCurrentRole();
-    const fallbackRole = this.getRelatedFallbackRole(role);
-
-    if (!role) return;
-
-    if (companySsin) {
-      const subs = this._AppTransactionServiceProxy.getCompanyAddresses(companySsin, null).subscribe(result => {
-        this.savedAddressesList = [...result];
-        this.refSavedAddressesList = [...result];
-
-        this._AppTransactionServiceProxy.getCompanyDefaultAddresses(companySsin, branchSsin).subscribe(defaults => {
-          if (!defaults?.length) return;
-
-          const roleAddressTypeMap = {
-            [ContactRoleEnum.ShipToContact]: 'Shipping',
-            [ContactRoleEnum.ShipFromContact]: 'Shipping',
-            [ContactRoleEnum.APContact]: 'Billing',
-            [ContactRoleEnum.ARContact]: 'Billing'
-          };
-
-          const expectedType = roleAddressTypeMap[role];
-          const defaultAddress = defaults.find(addr => addr.addressType === expectedType);
-
-          if (defaultAddress) {
-            const matched = this.savedAddressesList.find(a => a.id === defaultAddress.addressId);
-            // if (matched) {
-            //   this.selectedAddress = { ...matched };
-            //   this.selectedAddressDetails = { ...matched };
-            //   this.selectAddress(this.selectedAddress.id);
-            //   this.addAddressDataToDto(role);
-            // }
-            if (matched) {
-              this.selectedAddress = { ...matched } as any;
-              this.selectedAddressDetails = { ...matched };
-
-              this.selectedAddressText = this.getAddressText(this.selectedAddress);
-
-              this.selectAddress(this.selectedAddress.id);
-              this.addAddressDataToDto(role);
-            }
-          }
-        });
-
-        // Add fallback address from related contact
-        const fallbackContact = this.appTransactionsForViewDto?.appTransactionContacts.find(c => c?.contactRole === fallbackRole);
-        if (fallbackContact?.contactAddressDetail?.countryCode) {
-          const fallback = {
-            ...fallbackContact.contactAddressDetail,
-            code: fallbackContact.contactAddressCode,
-            name: fallbackContact.contactAddressName,
-            id: this.generateNewId()
-          };
-
-          // Prevent duplicate fallback by checking existing IDs
-          const alreadyExists = this.savedAddressesList.some(a => a.code === fallback.code && a.name === fallback.name);
-          if (!alreadyExists) {
-            this.savedAddressesList.push(fallback);
-            this.refSavedAddressesList.push(fallback);
-          }
-        }
-        if (this.selectedAddress || this.selectedAddressDetails) {
-          this.selectedAddressText = this.getAddressText(
-            this.selectedAddress || this.selectedAddressDetails
-          );
-        }
-        if (this.savedAddressesList.length === 0 && !this.selectedAddress) {
-          this.showAddBtn = true;
-          this.showAddList = false;
-          this.selectedAddress = null;
-        } else {
-          this.openAddNewAddForm = false;
-          this.showAddList = false;
-
-          if (this.selectedAddress?.countryId) {
-            const country = this.countries.find(c => c.value === this.selectedAddress.countryId);
-            if (country) this.selectedAddress.countryName = country.label;
-          }
-        }
-
-        this.hideMainSpinner();
-      });
-
-      this.subscriptions.push(subs);
-    } else {
-      const contact = this.appTransactionsForViewDto?.appTransactionContacts.find(c => c?.contactRole === role);
-      if (contact?.contactAddressDetail?.countryCode) {
-        const fallbackAddress = {
-          ...contact.contactAddressDetail,
-          code: contact.contactAddressCode,
-          name: contact.contactAddressName,
-          id: this.generateNewId()
-        };
-
-        this.savedAddressesList = [fallbackAddress];
-        this.refSavedAddressesList = [fallbackAddress];
-        this.selectedAddressDetails = fallbackAddress;
-      } else {
-        this.selectedAddress = null;
-      }
-
-      // Add related fallback (manual case)
-      const fallbackContact = this.appTransactionsForViewDto?.appTransactionContacts.find(c => c?.contactRole === fallbackRole);
-      if (fallbackContact?.contactAddressDetail?.countryCode) {
-        const fallback = {
-          ...fallbackContact.contactAddressDetail,
-          code: fallbackContact.contactAddressCode,
-          name: fallbackContact.contactAddressName,
-          id: this.generateNewId()
-        };
-
-        this.savedAddressesList.push(fallback);
-        this.refSavedAddressesList.push(fallback);
-      }
+    const company = companySsin?.trim();
+    if (company) {
+      this.loadCompanyAddresses(company, branchSsin, false);
+    } else if (this.accountAddressId()) {
+      this.loadCompanyAddresses(null, branchSsin, false);
     }
+    // Manual addresses are maintained locally. Transaction snapshots must
+    // never be added to the list of account addresses.
+  }
+
+  private accountAddressId(): number | null {
+    const id = Number(this.contactId);
+    return Number.isSafeInteger(id) && id > 0 ? id : null;
   }
 
   getAddressTypes() {
@@ -937,24 +847,21 @@ showAddressList(): void {
         null;
 
  
-    if (validCompanySsin) {
-        this.loadCompanyAddresses(
-            validCompanySsin,
-            validBranchSsin
-        );
-
+    if (validCompanySsin || this.accountAddressId()) {
+        this.loadCompanyAddresses(validCompanySsin || null, validBranchSsin);
         return;
     }
 
-    
+    // Only manually entered addresses are available without an account.
     this.restoreSelectedAddressIndex();
     this.openAddNewAddForm = false;
     this.showAddList = true;
 }
 
 private loadCompanyAddresses(
-    companySsin: string,
-    branchSsin?: string | null
+    companySsin: string | null,
+    branchSsin?: string | null,
+    showOptions: boolean = true
 ): void {
     const role = this.getCurrentRole();
 
@@ -968,15 +875,23 @@ private loadCompanyAddresses(
         return;
     }
 
+    this.addressRequests.unsubscribe();
+    this.addressRequests = new Subscription();
     this.loadingAddresses = true;
+    this.savedAddressesList = [];
+    this.refSavedAddressesList = [];
+    this.selectedAddressIndex = null;
+    this.showAddList = false;
     this.showMainSpinner();
 
+    // Reload on Change so addresses deleted in the account profile cannot
+    // be selected from an earlier list or transaction snapshot.
+    const addresses$ = companySsin
+        ? this._AppTransactionServiceProxy.getCompanyAddresses(companySsin, null)
+        : this._accountsServiceProxy.getAllAccountAddresses(this.accountAddressId());
+
     const subscription =
-        this._AppTransactionServiceProxy
-            .getCompanyAddresses(
-                companySsin,
-                null
-            )
+        addresses$
             .pipe(
                 finalize(() => {
                     this.loadingAddresses = false;
@@ -999,15 +914,16 @@ private loadCompanyAddresses(
                     const selectedFound =
                         this.restoreSelectedAddressIndex();
 
-                    if (selectedFound) {
-                        this.showAddressOptions();
+                    if (selectedFound || !companySsin || this.selectedAddressDetails) {
+                        if (showOptions) this.showAddressOptions();
                         return;
                     }
 
                     this.loadDefaultAddress(
                         companySsin,
                         branchSsin || undefined,
-                        role
+                        role,
+                        showOptions
                     );
                 },
 
@@ -1017,17 +933,19 @@ private loadCompanyAddresses(
                     this.refSavedAddressesList = [];
                     this.selectedAddressIndex = null;
 
-                    this.showAddressOptions();
+                    if (showOptions) this.showAddressOptions();
                 }
             });
 
+    this.addressRequests.add(subscription);
     this.subscriptions.push(subscription);
 }
 
 private loadDefaultAddress(
     companySsin: string,
     branchSsin: string | undefined,
-    role: ContactRoleEnum
+    role: ContactRoleEnum,
+    showOptions: boolean
 ): void {
     const subscription =
         this._AppTransactionServiceProxy
@@ -1039,7 +957,7 @@ private loadDefaultAddress(
                 next: defaults => {
                     if (!defaults?.length) {
                         this.selectedAddressIndex = null;
-                        this.showAddressOptions();
+                        if (showOptions) this.showAddressOptions();
                         return;
                     }
 
@@ -1060,7 +978,7 @@ private loadDefaultAddress(
 
                     if (!defaultAddress) {
                         this.selectedAddressIndex = null;
-                        this.showAddressOptions();
+                        if (showOptions) this.showAddressOptions();
                         return;
                     }
 
@@ -1073,16 +991,16 @@ private loadDefaultAddress(
 
                     if (index < 0) {
                         this.selectedAddressIndex = null;
-                        this.showAddressOptions();
+                        if (showOptions) this.showAddressOptions();
                         return;
                     }
 
                     this.setSelectedAddressFromList(
                         index,
-                        false
+                        true
                     );
 
-                    this.showAddressOptions();
+                    if (showOptions) this.showAddressOptions();
                 },
 
                 error: error => {
@@ -1092,10 +1010,11 @@ private loadDefaultAddress(
                     );
 
                     this.selectedAddressIndex = null;
-                    this.showAddressOptions();
+                    if (showOptions) this.showAddressOptions();
                 }
             });
 
+    this.addressRequests.add(subscription);
     this.subscriptions.push(subscription);
 }
 
@@ -1378,6 +1297,7 @@ private showAddressOptions(): void {
   }
 
   ngOnDestroy() {
+    this.addressRequests.unsubscribe();
     this.unsubscribeToAllSubscriptions();
 
   }
