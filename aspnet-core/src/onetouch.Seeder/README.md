@@ -129,10 +129,11 @@ Copy the complete contents of each published folder from the same release.
 | `artifacts\seeder\` | `C:\Deploy\seeder\` |
 | `deployment\Run-Migrator.bat` and `deployment\Run-Seeder.bat` | `C:\Deploy\` |
 
-Both scripts take the physical IIS backend folder as the first argument. They
-read its `appsettings.Production.json` and require its `app_offline.htm` marker.
-The Seeder also requires the backend's `Assets` directory. To override either
-tool's default DLL path, pass the full DLL path as the second argument.
+The Migrator launcher uses `C:\inetpub\wwwroot\OneTouch\appsettings.Production.json`
+and pauses after the process exits. It does not check maintenance mode or accept
+path overrides. Put all backend instances offline before running it.
+The Seeder launcher checks `app_offline.htm` and `Assets`. It accepts the IIS
+backend folder as its first argument and an optional Seeder DLL path as its second.
 
 ## Environment selection and read-only preflight
 
@@ -184,13 +185,16 @@ history, preventing a second successful application of the same version.
 ./deployment/Invoke-SeedRelease.ps1 -SeederDll <published-seeder.dll> -BackendReleasePath <backend-release-directory> -ConfigPath <BE-folder>\appsettings.Production.json
 ```
 
-   For the Windows server layout, use these batch commands for steps 3 and 4.
-   Replace `<backend-folder>` with the IIS physical path. Review the listed
-   databases before confirming migration. Run the Seeder only after migration
-   succeeds and select the same environment in both tools.
+   For the Windows server layout, double-click `Run-Migrator.bat` for step 3
+   and review the listed databases before confirming. Once migration succeeds,
+   double-click `Run-Seeder.bat` for step 4 and select the same environment.
+   For a different IIS physical path, invoke the tools directly with the
+   matching configuration. Check the Migrator's per-database results before
+   starting the Seeder.
 
 ```bat
-C:\Deploy\Run-Migrator.bat "<backend-folder>" && C:\Deploy\Run-Seeder.bat "<backend-folder>"
+dotnet C:\Deploy\migrator\onetouch.Migrator.dll --config "<backend-folder>\appsettings.Production.json"
+C:\Deploy\Run-Seeder.bat "<backend-folder>"
 ```
 
 5. Require successful exit, review per-database status, and run deployment smoke

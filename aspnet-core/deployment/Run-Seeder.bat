@@ -1,11 +1,8 @@
 @echo off
 setlocal EnableExtensions DisableDelayedExpansion
 
-if "%~1"=="" (
-    echo Usage: Run-Seeder.bat ^<backend-folder^> [seeder-dll]
-    exit /b 1
-)
-set "BACKEND_ROOT=%~f1"
+set "BACKEND_ROOT=C:\inetpub\wwwroot\OneTouch"
+if not "%~1"=="" set "BACKEND_ROOT=%~f1"
 set "SEED_DLL=C:\Deploy\seeder\onetouch.Seeder.dll"
 if not "%~2"=="" set "SEED_DLL=%~f2"
 set "CONFIG=%BACKEND_ROOT%\appsettings.Production.json"
@@ -13,12 +10,24 @@ set "EXPECTED_SEED_VERSION=21"
 set "CHECK_LOG=%TEMP%\onetouch-seed-check-%RANDOM%.log"
 set "ENVIRONMENT="
 
-if not exist "%SEED_DLL%" goto missing_files
-if not exist "%CONFIG%" goto missing_files
-if not exist "%BACKEND_ROOT%\Assets\" goto missing_files
+if not exist "%SEED_DLL%" (
+    echo ERROR: Seeder DLL not found at "%SEED_DLL%".
+    goto failed
+)
+if not exist "%CONFIG%" (
+    echo ERROR: Backend settings not found at "%CONFIG%". Check the IIS physical path.
+    goto failed
+)
+if not exist "%BACKEND_ROOT%\Assets\" (
+    echo ERROR: Backend Assets folder not found at "%BACKEND_ROOT%\Assets".
+    goto failed
+)
 
 where dotnet >nul 2>&1
-if errorlevel 1 goto missing_files
+if errorlevel 1 (
+    echo ERROR: dotnet was not found on PATH.
+    goto failed
+)
 
 if not exist "%BACKEND_ROOT%\app_offline.htm" goto maintenance_missing
 
@@ -66,12 +75,8 @@ echo app_offline.htm remains in place. Complete deployment checks before restori
 pause
 exit /b 0
 
-:missing_files
-echo ERROR: Seeder DLL, production settings, backend Assets folder, or dotnet is missing.
-goto failed
-
 :maintenance_missing
-echo ERROR: Put the backend in maintenance by placing app_offline.htm in %BACKEND_ROOT% before seeding.
+echo ERROR: Put the backend in maintenance by placing app_offline.htm in "%BACKEND_ROOT%" before seeding.
 goto failed
 
 :wrong_version
