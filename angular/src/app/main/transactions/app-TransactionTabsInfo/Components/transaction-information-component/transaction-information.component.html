@@ -108,7 +108,7 @@
             </ng-template>
             <div *ngIf="currentTab==4">
                 <app-create-or-add-shipping-information [activeTab]="4" [currentTab]="currentTab"
-                    [appTransactionsForViewDto]="appTransactionsForViewDto" (shippingInfOValid)="ontabInfoValid($event)"
+                    [appTransactionsForViewDto]="appTransactionsForViewDto" (shippingValidityChange)="shippingInfOValid = $event"
                     (ontabChange)="ontabChange($event)" [createOrEditshippingInfO]="createOrEditshippingInfO"
                     (refreshShoppingCart)="refreshShoppingCart($event)" [canChange]="canChange">
                 </app-create-or-add-shipping-information>
