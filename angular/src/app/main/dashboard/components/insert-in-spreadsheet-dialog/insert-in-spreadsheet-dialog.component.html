@@ -1,0 +1,187 @@
+<p-dialog
+    styleClass="insert-workbook-dialog"
+    [(visible)]="visible"
+    [header]="'InsertInSpreadsheet' | localize"
+    [modal]="true"
+    [closable]="!busy"
+    [closeOnEscape]="!busy"
+    [draggable]="false"
+    [resizable]="false"
+    [style]="{ width: '940px', maxWidth: '95vw' }">
+
+    <div class="workbook-picker" [attr.aria-busy]="busy">
+        <div class="workbook-details">
+            <label class="workbook-name">
+                <span>{{ 'TabName' | localize }}</span>
+                <input
+                    type="text"
+                    class="form-control"
+                    maxlength="31"
+                    [(ngModel)]="sheetName"
+                    [ngModelOptions]="{ standalone: true }"
+                    [disabled]="busy"
+                    [attr.aria-invalid]="invalidSheetName" />
+            </label>
+
+            <div class="record-count">
+                <span>{{ 'Records' | localize }}</span>
+                <strong>{{ recordCount | number }}</strong>
+            </div>
+        </div>
+
+        <p *ngIf="invalidSheetName" class="picker-message text-danger" role="alert">
+            {{ 'InvalidSpreadsheetTabName' | localize }}
+        </p>
+
+        <div class="destination-tabs" role="group" [attr.aria-label]="'Destination' | localize">
+            <button
+                type="button"
+                [attr.aria-pressed]="tab === 'spreadsheets'"
+                [disabled]="busy"
+                (click)="changeTab('spreadsheets')">
+                <i class="fas fa-file-excel" aria-hidden="true"></i>
+                {{ 'Spreadsheets' | localize }}
+            </button>
+
+            <button
+                type="button"
+                [attr.aria-pressed]="tab === 'dashboards'"
+                [disabled]="busy"
+                (click)="changeTab('dashboards')">
+                <i class="fas fa-chart-pie" aria-hidden="true"></i>
+                {{ 'Dashboards' | localize }}
+            </button>
+        </div>
+
+        <div class="destination-toolbar">
+            <label class="destination-search">
+                <i class="fas fa-search" aria-hidden="true"></i>
+                <input
+                    type="search"
+                    class="form-control"
+                    [placeholder]="'Search' | localize"
+                    [attr.aria-label]="'Search' | localize"
+                    [ngModel]="searchText"
+                    [ngModelOptions]="{ standalone: true }"
+                    [disabled]="busy"
+                    (ngModelChange)="searchText = $event; optionPage = 0" />
+            </label>
+
+            <div
+                *ngIf="!loadingOptions && !optionsLoadFailed && filteredOptions.length"
+                class="destination-pager">
+                <span aria-live="polite">
+                    {{ optionPage * pageSize + 1 }}–{{ pageEnd }}
+                    / {{ filteredOptions.length }}
+                </span>
+
+                <button
+                    *ngIf="filteredOptions.length > pageSize"
+                    type="button"
+                    [attr.aria-label]="'Previous' | localize"
+                    [title]="'Previous' | localize"
+                    [disabled]="busy || optionPage === 0"
+                    (click)="optionPage = optionPage - 1">
+                    <i class="fas fa-chevron-left pager-arrow" aria-hidden="true"></i>
+                </button>
+
+                <button
+                    *ngIf="filteredOptions.length > pageSize"
+                    type="button"
+                    [attr.aria-label]="'Next' | localize"
+                    [title]="'Next' | localize"
+                    [disabled]="busy || pageEnd >= filteredOptions.length"
+                    (click)="optionPage = optionPage + 1">
+                    <i class="fas fa-chevron-right pager-arrow" aria-hidden="true"></i>
+                </button>
+            </div>
+        </div>
+
+        <div *ngIf="loadingOptions" class="destination-loading" role="status">
+            <i class="fas fa-spinner fa-spin" aria-hidden="true"></i>
+            <span>{{ 'Loading' | localize }}</span>
+        </div>
+
+        <div class="destination-grid">
+            <button
+                *ngIf="tab === 'spreadsheets'"
+                type="button"
+                class="destination-card"
+                [attr.aria-pressed]="destination === null"
+                [disabled]="busy"
+                (click)="destination = null">
+                <span class="destination-preview destination-preview--blank">
+                    <i class="fas fa-file-excel" aria-hidden="true"></i>
+                </span>
+                <span class="destination-title">
+                    {{ 'BlankSpreadsheet' | localize }}
+                </span>
+            </button>
+
+            <ng-container *ngIf="!loadingOptions && !optionsLoadFailed">
+                <button
+                    *ngFor="let option of visibleOptions"
+                    type="button"
+                    class="destination-card"
+                    [attr.aria-pressed]="destination === option"
+                    [disabled]="busy"
+                    (click)="destination = option">
+                    <span class="destination-preview">
+                        <img
+                            *ngIf="option.previewUrl; else workbookIcon"
+                            [src]="option.previewUrl"
+                            loading="lazy"
+                            alt="" />
+
+                        <ng-template #workbookIcon>
+                            <i
+                                [ngClass]="tab === 'dashboards' ? 'fas fa-chart-pie' : 'fas fa-table'"
+                                aria-hidden="true">
+                            </i>
+                        </ng-template>
+                    </span>
+
+                    <span class="destination-title" [title]="option.title">
+                        {{ option.title }}
+                    </span>
+                </button>
+            </ng-container>
+        </div>
+
+        <p *ngIf="optionsLoadFailed" class="picker-message text-danger" role="alert">
+            {{ (tab === 'dashboards' ? 'UnableToLoadDashboard' : 'UnableToLoadSpreadsheet') | localize }}
+        </p>
+
+        <p
+            *ngIf="!loadingOptions && !optionsLoadFailed && !filteredOptions.length
+                && (tab === 'dashboards' || searchText.trim())"
+            class="picker-message text-muted">
+            {{ 'NoData' | localize }}
+        </p>
+
+        <p *ngIf="errorKey" class="picker-message text-danger" role="alert">
+            {{ errorKey | localize }}
+        </p>
+    </div>
+
+    <ng-template pTemplate="footer">
+        <div class="picker-actions">
+            <button
+                type="button"
+                class="btn picker-insert"
+                [disabled]="busy || invalidSheetName || (tab === 'dashboards' && !destination)"
+                (click)="insert()">
+                <i *ngIf="busy" class="fas fa-spinner fa-spin" aria-hidden="true"></i>
+                {{ 'INSERT' | localize }}
+            </button>
+
+            <button
+                type="button"
+                class="btn picker-discard"
+                [disabled]="busy"
+                (click)="visible = false">
+                {{ 'DISCARD' | localize }}
+            </button>
+        </div>
+    </ng-template>
+</p-dialog>

@@ -16,7 +16,7 @@ import {
     map,
     switchMap
 } from 'rxjs/operators';
-
+import { MenuItem } from 'primeng/api';
 
 @Component({
     selector: 'app-dashboard-browse.component',
@@ -51,6 +51,8 @@ export class DashboardBrowseComponent
     readonly maxDashboardNameLength = 50;
     newDashboardNameTouched = false;
     renameDashboardNameTouched = false;
+
+    private readonly dashboardSearchChanges = new Subject<string>();
 
     isDashboardNameValid(name: string): boolean {
         const length = (name || '').trim().length;
@@ -117,7 +119,18 @@ export class DashboardBrowseComponent
         this.currentLang = abp.utils.getCookieValue('Abp.Localization.CultureName')
         this.currentLang == 'ar' || this.currentLang == 'ar-EG' ? this.isArabic = true : this.isArabic = false
         this.maxResultCount = this.primengTableHelper.defaultRecordsCountPerPage || 10;
-          this.setDashboardTitleValidation();
+
+        this.setDashboardTitleValidation();
+        this.subscriptions.push(
+    this.dashboardSearchChanges.pipe(
+        debounceTime(500),
+        distinctUntilChanged()
+    ).subscribe(searchText => {
+        this.filterText = searchText;
+        this.skipCount = 0;
+        this.reloadFromFirstPage();
+    })
+);
         this.getDashboards();
         this.checkScreenSize();
         window.addEventListener('resize', this.checkScreenSize.bind(this));
@@ -222,11 +235,10 @@ export class DashboardBrowseComponent
     }
 
 
-    onGlobalSearch(event: Event): void {
-        this.filterText = (event.target as HTMLInputElement).value?.trim() || '';
-        this.skipCount = 0;
-        this.reloadFromFirstPage();
-    }
+   onGlobalSearch(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    this.dashboardSearchChanges.next(input.value.trim());
+}
 
     openDashboard(row: any): void {
         this.appDashboardsAppService.updateViewDate(row.id).subscribe();
@@ -320,17 +332,18 @@ export class DashboardBrowseComponent
             });
     }
 
-     goToLastDashboardPage(): void {
-    const pageSize =
-        this.maxResultCount > 0
-            ? this.maxResultCount
-            : this.primengTableHelper.defaultRecordsCountPerPage || 10;
+    goToLastDashboardPage(): void {
+        const pageSize =
+            this.maxResultCount > 0
+                ? this.maxResultCount
+                : this.primengTableHelper.defaultRecordsCountPerPage || 10;
 
     this.appDashboardsAppService
         .getAll(
             this.filterText || null,
             this.selectedDashboardFilter.value,
              Intl.DateTimeFormat().resolvedOptions().timeZone,
+             true,
             this.sorting || null,
             0,
             1
@@ -339,37 +352,35 @@ export class DashboardBrowseComponent
             next: result => {
                 const totalRecords = result?.totalCount || 0;
 
-                const lastPageIndex = Math.max(
-                    0,
-                    Math.ceil(totalRecords / pageSize) - 1
-                );
+                    const lastPageIndex = Math.max(
+                        0,
+                        Math.ceil(totalRecords / pageSize) - 1
+                    );
 
-                const lastPageFirst = lastPageIndex * pageSize;
+                    const lastPageFirst = lastPageIndex * pageSize;
 
-                this.skipCount = lastPageFirst;
-                this.maxResultCount = pageSize;
+                    this.skipCount = lastPageFirst;
+                    this.maxResultCount = pageSize;
 
-                if (this.paginator) {
-                    const currentPage = this.paginator.getPage();
+                    if (this.paginator) {
+                        const currentPage = this.paginator.getPage();
 
-                    if (currentPage !== lastPageIndex) {
-                        this.paginator.changePage(lastPageIndex);
+                        if (currentPage !== lastPageIndex) {
+                            this.paginator.changePage(lastPageIndex);
+                        } else {
+                            // Refresh even when already on the same page
+                            this.getDashboards();
+                        }
                     } else {
-                        // Refresh even when already on the same page
                         this.getDashboards();
                     }
-                } else {
+                },
+                error: error => {
+                    console.error('Failed to refresh dashboards:', error);
                     this.getDashboards();
                 }
-            },
-            error: error => {
-                console.error('Failed to refresh dashboards:', error);
-                this.getDashboards();
-            }
-        });
-}
-
-
+            });
+    }
 
     startRename(row: any): void {
         this.cancelCreate();
@@ -501,7 +512,7 @@ export class DashboardBrowseComponent
                 }
 
                 this.appDashboardsAppService
-                    .deleteDashboard(row.id)
+                    .deleteDashboard(row.id,true)
                     .subscribe(() => {
 
                         this.notify.success(
@@ -546,6 +557,7 @@ export class DashboardBrowseComponent
                 this.filterText || null,
                 this.selectedDashboardFilter.value,
                 Intl.DateTimeFormat().resolvedOptions().timeZone,
+                true,
                 this.sorting || null,
                 this.skipCount || 0,
                 validMaxResultCount
@@ -604,5 +616,103 @@ export class DashboardBrowseComponent
             row?.appEntitySharings?.length ?? 0
         );
     }
+  toggleFavourite(row: any, event?: Event): void {
 
+    event?.stopPropagation();
+
+    const isFavorite = row.isFavorite;
+
+    const request$ = isFavorite
+        ? this.appDashboardsAppService.removeFromFavoriteDashboards([row.id])
+        : this.appDashboardsAppService.setDashboardAsFavorite(row.id);
+
+    request$.subscribe({
+        next: () => {
+            row.isFavorite = !isFavorite;
+        },
+        error: error => {
+            console.error('Failed to update favourite:', error);
+        }
+    });
+}
+
+
+setDefaultDashboard(row: any, event: Event): void {
+    event.stopPropagation();
+
+    this.appDashboardsAppService
+        .markDashboardAsDefault(row.id)
+        .subscribe({
+            next: () => {
+
+                // Only one dashboard can be default
+                this.primengTableHelper.records.forEach(dashboard => {
+                    dashboard.isDefault =
+                        dashboard.id === row.id;
+                });
+
+                // Already favourite: no need to toggle
+                if (row.isFavourite) {
+                    return;
+                }
+
+                // Automatically add to favourites
+                this.appDashboardsAppService
+                    .setDashboardAsFavorite(row.id)
+                    .subscribe({
+                        next: () => {
+                            row.isFavourite = true;
+                        },
+                        error: error => {
+                            console.error(
+                                'Failed to add default dashboard to favourites:',
+                                error
+                            );
+                            this.notify.error(
+                                'Default dashboard saved, but adding to favourites failed.'
+                            );
+                        }
+                    });
+            },
+            error: error => {
+                console.error(
+                    'Failed to set default dashboard:',
+                    error
+                );
+            }
+        });
+}
+
+private readonly dashboardActionMenus = new WeakMap<object, MenuItem[]>();
+
+getDashboardActions(row: any): MenuItem[] {
+    const existingMenu = this.dashboardActionMenus.get(row);
+
+    if (existingMenu) {
+        return existingMenu;
+    }
+
+    const menu: MenuItem[] = [
+        {
+            label: this.l('Rename'),
+            icon: 'pi pi-pencil',
+            command: () => this.startRename(row)
+        },
+        {
+            label: this.l('Sharing'),
+            icon: 'pi pi-share-alt',
+            command: () => this.openShareDashboard(row)
+        },
+        { separator: true },
+        {
+            label: this.l('Delete'),
+            icon: 'pi pi-trash',
+            styleClass: 'text-danger',
+            command: () => this.deleteDashboard(row)
+        }
+    ];
+
+    this.dashboardActionMenus.set(row, menu);
+    return menu;
+}
 }

@@ -7,7 +7,7 @@ It reuses the existing seed helper; translation generation is not changed.
 ## Release contract
 
 `SeedRelease.RequiredVersion` in `Program.cs` is the version-controlled required
-seed snapshot (version 20). Increment it whenever
+seed snapshot (version 21). Increment it whenever
 the cumulative seed routines or their assets change. It is not an arbitrary
 command-line value.
 Each database records successful snapshots in `dbo.__OneTouchSeedHistory`.
@@ -89,6 +89,9 @@ the new definition revisions and applied table snapshots use the new Usage.
 
 Version 19 adds the AppEntity lookup settings. Version 20 moves existing host
 Field Manager definitions to the Application level.
+
+Version 21 adds the `SPREADSHEET` entity type under `DASHBOARD`. Run the
+Migrator before the Seeder so the new sharing columns are available.
 
 Existing `Clients.IsSeeded` values are ignored and left untouched. Do not mark old
 databases version 1 merely because that flag is True: run the new seed baseline.

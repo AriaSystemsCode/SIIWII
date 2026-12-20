@@ -975,6 +975,11 @@ namespace onetouch.Helpers
             var obj = await _sycEntityObjectType.FirstOrDefaultAsync(x => x.Code == "DASHBOARD");
             return obj.Id;
         }
+        public async Task<long> GetEntityObjectTypeSpreadsheet()
+        {
+            var obj = await _sycEntityObjectType.FirstOrDefaultAsync(x => x.Code == "SPREADSHEET");
+            return obj.Id;
+        }
         public async Task<long> GetObjectDashboardId()
         {
             var obj = await _sydObjectRepository.FirstOrDefaultAsync(x => x.Code == "DASHBOARD");

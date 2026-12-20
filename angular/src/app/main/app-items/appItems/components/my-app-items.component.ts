@@ -20,7 +20,7 @@ import { AppItemBrowseEvents } from "../../app-items-browse/models/appItems-brow
 import { ActionsMenuEventEmitter } from "../../app-items-browse/models/ActionsMenuEventEmitter";
 import { BrowseMode } from "../../app-items-browse/models/BrowseModeEnum";
 import { MultiSelectionInfo } from "../../app-items-browse/models/multi-selection-info.model";
-import { tap } from "rxjs/operators";
+import { finalize, tap } from "rxjs/operators";
 import { ModalDirective } from "ngx-bootstrap/modal";
 import { ProductCatalogueReportParams } from "../../appitems-catalogue-report/models/product-Catalogue-Report-Params";
 
@@ -202,15 +202,17 @@ export class MyAppItemsComponent
             selectedId: item.appItem.id,
             id: 0,
         });
-        this.appItemSelectorsServiceProxy.createOrEdit(body).subscribe(
-            (totalSelection) => {
-                this.multiSelectionInfo.totalCount = totalSelection;
-                item.selected = true;
-            },
-            (err) => {
-                item.selected = false;
-            }
-        );
+        this.appItemSelectorsServiceProxy.createOrEdit(body)
+            .pipe(finalize(() => this.appItemsBrowseComponent.selectionCompleted(item.appItem.id)))
+            .subscribe(
+                (totalSelection) => {
+                    this.multiSelectionInfo.totalCount = totalSelection;
+                    item.selected = true;
+                },
+                () => {
+                    item.selected = false;
+                }
+            );
     }
     unSelectItem(item: GetAppItemForViewDto) {
         this.appItemSelectorsServiceProxy
@@ -219,6 +221,7 @@ export class MyAppItemsComponent
                 item.appItem.id,
                 undefined
             )
+            .pipe(finalize(() => this.appItemsBrowseComponent.selectionCompleted(item.appItem.id)))
             .subscribe(
                 (totalSelection) => {
                     this.multiSelectionInfo.totalCount = totalSelection;

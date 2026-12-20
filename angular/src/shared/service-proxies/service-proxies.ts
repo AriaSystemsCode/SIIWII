@@ -6593,12 +6593,13 @@ export class AppDashboardServiceProxy {
     /**
      * @param filter (optional) 
      * @param timeZoneValue (optional) 
+     * @param isDashboard (optional) 
      * @param sorting (optional) 
      * @param skipCount (optional) 
      * @param maxResultCount (optional) 
      * @return Success
      */
-    getAll(filter: string | null | undefined, sharingLevel: DashboardFilterType, timeZoneValue: string | null | undefined, sorting: string | null | undefined, skipCount: number | undefined, maxResultCount: number | undefined): Observable<PagedResultDtoOfGetDashboardForViewDto> {
+    getAll(filter: string | null | undefined, sharingLevel: DashboardFilterType, timeZoneValue: string | null | undefined, isDashboard: boolean | undefined, sorting: string | null | undefined, skipCount: number | undefined, maxResultCount: number | undefined): Observable<PagedResultDtoOfGetDashboardForViewDto> {
         let url_ = this.baseUrl + "/api/services/app/AppDashboard/GetAll?";
         if (filter !== undefined && filter !== null)
             url_ += "Filter=" + encodeURIComponent("" + filter) + "&";
@@ -6608,6 +6609,10 @@ export class AppDashboardServiceProxy {
             url_ += "SharingLevel=" + encodeURIComponent("" + sharingLevel) + "&";
         if (timeZoneValue !== undefined && timeZoneValue !== null)
             url_ += "TimeZoneValue=" + encodeURIComponent("" + timeZoneValue) + "&";
+        if (isDashboard === null)
+            throw new Error("The parameter 'isDashboard' cannot be null.");
+        else if (isDashboard !== undefined)
+            url_ += "IsDashboard=" + encodeURIComponent("" + isDashboard) + "&";
         if (sorting !== undefined && sorting !== null)
             url_ += "Sorting=" + encodeURIComponent("" + sorting) + "&";
         if (skipCount === null)
@@ -6666,14 +6671,19 @@ export class AppDashboardServiceProxy {
 
     /**
      * @param input (optional) 
+     * @param isdashboard (optional) 
      * @return Success
      */
-    getDashboardForView(input: number | undefined): Observable<GetDashboardForViewDto> {
+    getDashboardForView(input: number | undefined, isdashboard: boolean | undefined): Observable<GetDashboardForViewDto> {
         let url_ = this.baseUrl + "/api/services/app/AppDashboard/GetDashboardForView?";
         if (input === null)
             throw new Error("The parameter 'input' cannot be null.");
         else if (input !== undefined)
             url_ += "input=" + encodeURIComponent("" + input) + "&";
+        if (isdashboard === null)
+            throw new Error("The parameter 'isdashboard' cannot be null.");
+        else if (isdashboard !== undefined)
+            url_ += "isdashboard=" + encodeURIComponent("" + isdashboard) + "&";
         url_ = url_.replace(/[?&]$/, "");
 
         let options_ : any = {
@@ -6721,10 +6731,279 @@ export class AppDashboardServiceProxy {
     }
 
     /**
+     * @param dashboardID (optional) 
+     * @return Success
+     */
+    setDashboardAsFavorite(dashboardID: number | undefined): Observable<void> {
+        let url_ = this.baseUrl + "/api/services/app/AppDashboard/SetDashboardAsFavorite?";
+        if (dashboardID === null)
+            throw new Error("The parameter 'dashboardID' cannot be null.");
+        else if (dashboardID !== undefined)
+            url_ += "dashboardID=" + encodeURIComponent("" + dashboardID) + "&";
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_ : any = {
+            observe: "response",
+            responseType: "blob",
+            headers: new HttpHeaders({
+            })
+        };
+
+        return this.http.request("post", url_, options_).pipe(_observableMergeMap((response_ : any) => {
+            return this.processSetDashboardAsFavorite(response_);
+        })).pipe(_observableCatch((response_: any) => {
+            if (response_ instanceof HttpResponseBase) {
+                try {
+                    return this.processSetDashboardAsFavorite(response_ as any);
+                } catch (e) {
+                    return _observableThrow(e) as any as Observable<void>;
+                }
+            } else
+                return _observableThrow(response_) as any as Observable<void>;
+        }));
+    }
+
+    protected processSetDashboardAsFavorite(response: HttpResponseBase): Observable<void> {
+        const status = response.status;
+        const responseBlob =
+            response instanceof HttpResponse ? response.body :
+            (response as any).error instanceof Blob ? (response as any).error : undefined;
+
+        let _headers: any = {}; if (response.headers) { for (let key of response.headers.keys()) { _headers[key] = response.headers.get(key); }}
+        if (status === 200) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            return _observableOf(null as any);
+            }));
+        } else if (status !== 200 && status !== 204) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            }));
+        }
+        return _observableOf(null as any);
+    }
+
+    /**
+     * @param dashboardIdsList (optional) 
+     * @return Success
+     */
+    removeFromFavoriteDashboards(dashboardIdsList: number[] | null | undefined): Observable<void> {
+        let url_ = this.baseUrl + "/api/services/app/AppDashboard/RemoveFromFavoriteDashboards?";
+        if (dashboardIdsList !== undefined && dashboardIdsList !== null)
+            dashboardIdsList && dashboardIdsList.forEach(item => { url_ += "dashboardIdsList=" + encodeURIComponent("" + item) + "&"; });
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_ : any = {
+            observe: "response",
+            responseType: "blob",
+            headers: new HttpHeaders({
+            })
+        };
+
+        return this.http.request("delete", url_, options_).pipe(_observableMergeMap((response_ : any) => {
+            return this.processRemoveFromFavoriteDashboards(response_);
+        })).pipe(_observableCatch((response_: any) => {
+            if (response_ instanceof HttpResponseBase) {
+                try {
+                    return this.processRemoveFromFavoriteDashboards(response_ as any);
+                } catch (e) {
+                    return _observableThrow(e) as any as Observable<void>;
+                }
+            } else
+                return _observableThrow(response_) as any as Observable<void>;
+        }));
+    }
+
+    protected processRemoveFromFavoriteDashboards(response: HttpResponseBase): Observable<void> {
+        const status = response.status;
+        const responseBlob =
+            response instanceof HttpResponse ? response.body :
+            (response as any).error instanceof Blob ? (response as any).error : undefined;
+
+        let _headers: any = {}; if (response.headers) { for (let key of response.headers.keys()) { _headers[key] = response.headers.get(key); }}
+        if (status === 200) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            return _observableOf(null as any);
+            }));
+        } else if (status !== 200 && status !== 204) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            }));
+        }
+        return _observableOf(null as any);
+    }
+
+    /**
+     * @param sorting (optional) 
+     * @param skipCount (optional) 
+     * @param maxResultCount (optional) 
+     * @return Success
+     */
+    getAllFavoriteDashboards(sorting: string | null | undefined, skipCount: number | undefined, maxResultCount: number | undefined): Observable<PagedResultDtoOfGetAllFavoriteDashboardsOutputDto> {
+        let url_ = this.baseUrl + "/api/services/app/AppDashboard/GetAllFavoriteDashboards?";
+        if (sorting !== undefined && sorting !== null)
+            url_ += "Sorting=" + encodeURIComponent("" + sorting) + "&";
+        if (skipCount === null)
+            throw new Error("The parameter 'skipCount' cannot be null.");
+        else if (skipCount !== undefined)
+            url_ += "SkipCount=" + encodeURIComponent("" + skipCount) + "&";
+        if (maxResultCount === null)
+            throw new Error("The parameter 'maxResultCount' cannot be null.");
+        else if (maxResultCount !== undefined)
+            url_ += "MaxResultCount=" + encodeURIComponent("" + maxResultCount) + "&";
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_ : any = {
+            observe: "response",
+            responseType: "blob",
+            headers: new HttpHeaders({
+                "Accept": "text/plain"
+            })
+        };
+
+        return this.http.request("get", url_, options_).pipe(_observableMergeMap((response_ : any) => {
+            return this.processGetAllFavoriteDashboards(response_);
+        })).pipe(_observableCatch((response_: any) => {
+            if (response_ instanceof HttpResponseBase) {
+                try {
+                    return this.processGetAllFavoriteDashboards(response_ as any);
+                } catch (e) {
+                    return _observableThrow(e) as any as Observable<PagedResultDtoOfGetAllFavoriteDashboardsOutputDto>;
+                }
+            } else
+                return _observableThrow(response_) as any as Observable<PagedResultDtoOfGetAllFavoriteDashboardsOutputDto>;
+        }));
+    }
+
+    protected processGetAllFavoriteDashboards(response: HttpResponseBase): Observable<PagedResultDtoOfGetAllFavoriteDashboardsOutputDto> {
+        const status = response.status;
+        const responseBlob =
+            response instanceof HttpResponse ? response.body :
+            (response as any).error instanceof Blob ? (response as any).error : undefined;
+
+        let _headers: any = {}; if (response.headers) { for (let key of response.headers.keys()) { _headers[key] = response.headers.get(key); }}
+        if (status === 200) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result200: any = null;
+            let resultData200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result200 = PagedResultDtoOfGetAllFavoriteDashboardsOutputDto.fromJS(resultData200);
+            return _observableOf(result200);
+            }));
+        } else if (status !== 200 && status !== 204) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            }));
+        }
+        return _observableOf(null as any);
+    }
+
+    /**
+     * @return Success
+     */
+    getDefaultDashboard(): Observable<GetDashboardForViewDto> {
+        let url_ = this.baseUrl + "/api/services/app/AppDashboard/GetDefaultDashboard";
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_ : any = {
+            observe: "response",
+            responseType: "blob",
+            headers: new HttpHeaders({
+                "Accept": "text/plain"
+            })
+        };
+
+        return this.http.request("get", url_, options_).pipe(_observableMergeMap((response_ : any) => {
+            return this.processGetDefaultDashboard(response_);
+        })).pipe(_observableCatch((response_: any) => {
+            if (response_ instanceof HttpResponseBase) {
+                try {
+                    return this.processGetDefaultDashboard(response_ as any);
+                } catch (e) {
+                    return _observableThrow(e) as any as Observable<GetDashboardForViewDto>;
+                }
+            } else
+                return _observableThrow(response_) as any as Observable<GetDashboardForViewDto>;
+        }));
+    }
+
+    protected processGetDefaultDashboard(response: HttpResponseBase): Observable<GetDashboardForViewDto> {
+        const status = response.status;
+        const responseBlob =
+            response instanceof HttpResponse ? response.body :
+            (response as any).error instanceof Blob ? (response as any).error : undefined;
+
+        let _headers: any = {}; if (response.headers) { for (let key of response.headers.keys()) { _headers[key] = response.headers.get(key); }}
+        if (status === 200) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result200: any = null;
+            let resultData200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result200 = GetDashboardForViewDto.fromJS(resultData200);
+            return _observableOf(result200);
+            }));
+        } else if (status !== 200 && status !== 204) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            }));
+        }
+        return _observableOf(null as any);
+    }
+
+    /**
+     * @param dashboardID (optional) 
+     * @return Success
+     */
+    markDashboardAsDefault(dashboardID: number | undefined): Observable<void> {
+        let url_ = this.baseUrl + "/api/services/app/AppDashboard/MarkDashboardAsDefault?";
+        if (dashboardID === null)
+            throw new Error("The parameter 'dashboardID' cannot be null.");
+        else if (dashboardID !== undefined)
+            url_ += "dashboardID=" + encodeURIComponent("" + dashboardID) + "&";
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_ : any = {
+            observe: "response",
+            responseType: "blob",
+            headers: new HttpHeaders({
+            })
+        };
+
+        return this.http.request("post", url_, options_).pipe(_observableMergeMap((response_ : any) => {
+            return this.processMarkDashboardAsDefault(response_);
+        })).pipe(_observableCatch((response_: any) => {
+            if (response_ instanceof HttpResponseBase) {
+                try {
+                    return this.processMarkDashboardAsDefault(response_ as any);
+                } catch (e) {
+                    return _observableThrow(e) as any as Observable<void>;
+                }
+            } else
+                return _observableThrow(response_) as any as Observable<void>;
+        }));
+    }
+
+    protected processMarkDashboardAsDefault(response: HttpResponseBase): Observable<void> {
+        const status = response.status;
+        const responseBlob =
+            response instanceof HttpResponse ? response.body :
+            (response as any).error instanceof Blob ? (response as any).error : undefined;
+
+        let _headers: any = {}; if (response.headers) { for (let key of response.headers.keys()) { _headers[key] = response.headers.get(key); }}
+        if (status === 200) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            return _observableOf(null as any);
+            }));
+        } else if (status !== 200 && status !== 204) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            }));
+        }
+        return _observableOf(null as any);
+    }
+
+    /**
      * @param body (optional) 
      * @return Success
      */
-    createOrEdit(body: CreateOrEditDashboard | undefined): Observable<boolean> {
+    createOrEdit(body: CreateOrEditDashboard | undefined): Observable<number> {
         let url_ = this.baseUrl + "/api/services/app/AppDashboard/CreateOrEdit";
         url_ = url_.replace(/[?&]$/, "");
 
@@ -6747,14 +7026,14 @@ export class AppDashboardServiceProxy {
                 try {
                     return this.processCreateOrEdit(response_ as any);
                 } catch (e) {
-                    return _observableThrow(e) as any as Observable<boolean>;
+                    return _observableThrow(e) as any as Observable<number>;
                 }
             } else
-                return _observableThrow(response_) as any as Observable<boolean>;
+                return _observableThrow(response_) as any as Observable<number>;
         }));
     }
 
-    protected processCreateOrEdit(response: HttpResponseBase): Observable<boolean> {
+    protected processCreateOrEdit(response: HttpResponseBase): Observable<number> {
         const status = response.status;
         const responseBlob =
             response instanceof HttpResponse ? response.body :
@@ -6886,14 +7165,19 @@ export class AppDashboardServiceProxy {
 
     /**
      * @param dashboard (optional) 
+     * @param isDashboard (optional) 
      * @return Success
      */
-    deleteDashboard(dashboard: number | undefined): Observable<boolean> {
+    deleteDashboard(dashboard: number | undefined, isDashboard: boolean | undefined): Observable<boolean> {
         let url_ = this.baseUrl + "/api/services/app/AppDashboard/DeleteDashboard?";
         if (dashboard === null)
             throw new Error("The parameter 'dashboard' cannot be null.");
         else if (dashboard !== undefined)
             url_ += "dashboard=" + encodeURIComponent("" + dashboard) + "&";
+        if (isDashboard === null)
+            throw new Error("The parameter 'isDashboard' cannot be null.");
+        else if (isDashboard !== undefined)
+            url_ += "isDashboard=" + encodeURIComponent("" + isDashboard) + "&";
         url_ = url_.replace(/[?&]$/, "");
 
         let options_ : any = {
@@ -7006,14 +7290,19 @@ export class AppDashboardServiceProxy {
 
     /**
      * @param dashboardId (optional) 
+     * @param isDashboard (optional) 
      * @return Success
      */
-    makeDashboardPrivate(dashboardId: number | undefined): Observable<void> {
+    makeDashboardPrivate(dashboardId: number | undefined, isDashboard: boolean | undefined): Observable<void> {
         let url_ = this.baseUrl + "/api/services/app/AppDashboard/MakeDashboardPrivate?";
         if (dashboardId === null)
             throw new Error("The parameter 'dashboardId' cannot be null.");
         else if (dashboardId !== undefined)
             url_ += "dashboardId=" + encodeURIComponent("" + dashboardId) + "&";
+        if (isDashboard === null)
+            throw new Error("The parameter 'isDashboard' cannot be null.");
+        else if (isDashboard !== undefined)
+            url_ += "isDashboard=" + encodeURIComponent("" + isDashboard) + "&";
         url_ = url_.replace(/[?&]$/, "");
 
         let options_ : any = {
@@ -7110,15 +7399,20 @@ export class AppDashboardServiceProxy {
 
     /**
      * @param dashboardId (optional) 
+     * @param isDashboard (optional) 
      * @param body (optional) 
      * @return Success
      */
-    saveSpreadSheetJson(dashboardId: number | undefined, body: any | null | undefined): Observable<void> {
+    saveSpreadSheetJson(dashboardId: number | undefined, isDashboard: boolean | undefined, body: any | null | undefined): Observable<void> {
         let url_ = this.baseUrl + "/api/services/app/AppDashboard/SaveSpreadSheetJson?";
         if (dashboardId === null)
             throw new Error("The parameter 'dashboardId' cannot be null.");
         else if (dashboardId !== undefined)
             url_ += "dashboardId=" + encodeURIComponent("" + dashboardId) + "&";
+        if (isDashboard === null)
+            throw new Error("The parameter 'isDashboard' cannot be null.");
+        else if (isDashboard !== undefined)
+            url_ += "isDashboard=" + encodeURIComponent("" + isDashboard) + "&";
         url_ = url_.replace(/[?&]$/, "");
 
         const content_ = JSON.stringify(body);
@@ -61443,6 +61737,58 @@ export class SystemTablesServiceProxy {
     /**
      * @return Success
      */
+    getEntityObjectTypeSpreadsheet(): Observable<number> {
+        let url_ = this.baseUrl + "/api/services/app/SystemTables/GetEntityObjectTypeSpreadsheet";
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_ : any = {
+            observe: "response",
+            responseType: "blob",
+            headers: new HttpHeaders({
+                "Accept": "text/plain"
+            })
+        };
+
+        return this.http.request("get", url_, options_).pipe(_observableMergeMap((response_ : any) => {
+            return this.processGetEntityObjectTypeSpreadsheet(response_);
+        })).pipe(_observableCatch((response_: any) => {
+            if (response_ instanceof HttpResponseBase) {
+                try {
+                    return this.processGetEntityObjectTypeSpreadsheet(response_ as any);
+                } catch (e) {
+                    return _observableThrow(e) as any as Observable<number>;
+                }
+            } else
+                return _observableThrow(response_) as any as Observable<number>;
+        }));
+    }
+
+    protected processGetEntityObjectTypeSpreadsheet(response: HttpResponseBase): Observable<number> {
+        const status = response.status;
+        const responseBlob =
+            response instanceof HttpResponse ? response.body :
+            (response as any).error instanceof Blob ? (response as any).error : undefined;
+
+        let _headers: any = {}; if (response.headers) { for (let key of response.headers.keys()) { _headers[key] = response.headers.get(key); }}
+        if (status === 200) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result200: any = null;
+            let resultData200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+                result200 = resultData200 !== undefined ? resultData200 : <any>null;
+    
+            return _observableOf(result200);
+            }));
+        } else if (status !== 200 && status !== 204) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            }));
+        }
+        return _observableOf(null as any);
+    }
+
+    /**
+     * @return Success
+     */
     getObjectDashboardId(): Observable<number> {
         let url_ = this.baseUrl + "/api/services/app/SystemTables/GetObjectDashboardId";
         url_ = url_.replace(/[?&]$/, "");
@@ -78803,7 +79149,10 @@ export class GetDashboardForViewDto implements IGetDashboardForViewDto {
     spreadsheetFilePath!: string | undefined;
     isEditable!: boolean;
     isTheOwner!: boolean;
+    ownerUserImg!: string | undefined;
     sharingLevel!: number;
+    isDefault!: boolean;
+    isFavorite!: boolean;
 
     [key: string]: any;
 
@@ -78837,7 +79186,10 @@ export class GetDashboardForViewDto implements IGetDashboardForViewDto {
             this.spreadsheetFilePath = _data["spreadsheetFilePath"];
             this.isEditable = _data["isEditable"];
             this.isTheOwner = _data["isTheOwner"];
+            this.ownerUserImg = _data["ownerUserImg"];
             this.sharingLevel = _data["sharingLevel"];
+            this.isDefault = _data["isDefault"];
+            this.isFavorite = _data["isFavorite"];
         }
     }
 
@@ -78869,7 +79221,10 @@ export class GetDashboardForViewDto implements IGetDashboardForViewDto {
         data["spreadsheetFilePath"] = this.spreadsheetFilePath;
         data["isEditable"] = this.isEditable;
         data["isTheOwner"] = this.isTheOwner;
+        data["ownerUserImg"] = this.ownerUserImg;
         data["sharingLevel"] = this.sharingLevel;
+        data["isDefault"] = this.isDefault;
+        data["isFavorite"] = this.isFavorite;
         return data;
     }
 }
@@ -78886,7 +79241,10 @@ export interface IGetDashboardForViewDto {
     spreadsheetFilePath: string | undefined;
     isEditable: boolean;
     isTheOwner: boolean;
+    ownerUserImg: string | undefined;
     sharingLevel: number;
+    isDefault: boolean;
+    isFavorite: boolean;
 
     [key: string]: any;
 }
@@ -78951,10 +79309,123 @@ export interface IPagedResultDtoOfGetDashboardForViewDto {
     [key: string]: any;
 }
 
+export class GetAllFavoriteDashboardsOutputDto implements IGetAllFavoriteDashboardsOutputDto {
+    title!: string | undefined;
+    id!: number;
+
+    [key: string]: any;
+
+    constructor(data?: IGetAllFavoriteDashboardsOutputDto) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (<any>this)[property] = (<any>data)[property];
+            }
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            for (var property in _data) {
+                if (_data.hasOwnProperty(property))
+                    this[property] = _data[property];
+            }
+            this.title = _data["title"];
+            this.id = _data["id"];
+        }
+    }
+
+    static fromJS(data: any): GetAllFavoriteDashboardsOutputDto {
+        data = typeof data === 'object' ? data : {};
+        let result = new GetAllFavoriteDashboardsOutputDto();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        for (var property in this) {
+            if (this.hasOwnProperty(property))
+                data[property] = this[property];
+        }
+        data["title"] = this.title;
+        data["id"] = this.id;
+        return data;
+    }
+}
+
+export interface IGetAllFavoriteDashboardsOutputDto {
+    title: string | undefined;
+    id: number;
+
+    [key: string]: any;
+}
+
+export class PagedResultDtoOfGetAllFavoriteDashboardsOutputDto implements IPagedResultDtoOfGetAllFavoriteDashboardsOutputDto {
+    totalCount!: number;
+    items!: GetAllFavoriteDashboardsOutputDto[] | undefined;
+
+    [key: string]: any;
+
+    constructor(data?: IPagedResultDtoOfGetAllFavoriteDashboardsOutputDto) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (<any>this)[property] = (<any>data)[property];
+            }
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            for (var property in _data) {
+                if (_data.hasOwnProperty(property))
+                    this[property] = _data[property];
+            }
+            this.totalCount = _data["totalCount"];
+            if (Array.isArray(_data["items"])) {
+                this.items = [] as any;
+                for (let item of _data["items"])
+                    this.items!.push(GetAllFavoriteDashboardsOutputDto.fromJS(item));
+            }
+        }
+    }
+
+    static fromJS(data: any): PagedResultDtoOfGetAllFavoriteDashboardsOutputDto {
+        data = typeof data === 'object' ? data : {};
+        let result = new PagedResultDtoOfGetAllFavoriteDashboardsOutputDto();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        for (var property in this) {
+            if (this.hasOwnProperty(property))
+                data[property] = this[property];
+        }
+        data["totalCount"] = this.totalCount;
+        if (Array.isArray(this.items)) {
+            data["items"] = [];
+            for (let item of this.items)
+                data["items"].push(item.toJSON());
+        }
+        return data;
+    }
+}
+
+export interface IPagedResultDtoOfGetAllFavoriteDashboardsOutputDto {
+    totalCount: number;
+    items: GetAllFavoriteDashboardsOutputDto[] | undefined;
+
+    [key: string]: any;
+}
+
 export class CreateOrEditDashboard implements ICreateOrEditDashboard {
     id!: number;
     title!: string | undefined;
     description!: string | undefined;
+    isDashboard!: boolean;
 
     [key: string]: any;
 
@@ -78976,6 +79447,7 @@ export class CreateOrEditDashboard implements ICreateOrEditDashboard {
             this.id = _data["id"];
             this.title = _data["title"];
             this.description = _data["description"];
+            this.isDashboard = _data["isDashboard"];
         }
     }
 
@@ -78995,6 +79467,7 @@ export class CreateOrEditDashboard implements ICreateOrEditDashboard {
         data["id"] = this.id;
         data["title"] = this.title;
         data["description"] = this.description;
+        data["isDashboard"] = this.isDashboard;
         return data;
     }
 }
@@ -79003,6 +79476,7 @@ export interface ICreateOrEditDashboard {
     id: number;
     title: string | undefined;
     description: string | undefined;
+    isDashboard: boolean;
 
     [key: string]: any;
 }
@@ -79148,6 +79622,7 @@ export class ShareDashboardInfo implements IShareDashboardInfo {
     sharingLevel!: number;
     canEdit!: boolean;
     usersList!: ShareWithUser[] | undefined;
+    isDashboard!: boolean;
 
     [key: string]: any;
 
@@ -79174,6 +79649,7 @@ export class ShareDashboardInfo implements IShareDashboardInfo {
                 for (let item of _data["usersList"])
                     this.usersList!.push(ShareWithUser.fromJS(item));
             }
+            this.isDashboard = _data["isDashboard"];
         }
     }
 
@@ -79198,6 +79674,7 @@ export class ShareDashboardInfo implements IShareDashboardInfo {
             for (let item of this.usersList)
                 data["usersList"].push(item.toJSON());
         }
+        data["isDashboard"] = this.isDashboard;
         return data;
     }
 }
@@ -79207,6 +79684,7 @@ export interface IShareDashboardInfo {
     sharingLevel: number;
     canEdit: boolean;
     usersList: ShareWithUser[] | undefined;
+    isDashboard: boolean;
 
     [key: string]: any;
 }
@@ -98952,6 +99430,7 @@ export class GetAllAppTransactionsForViewDto implements IGetAllAppTransactionsFo
     eomDays!: number;
     eom!: boolean;
     netDueDays!: number;
+    orderConfirmationFileUrl!: string | undefined;
     charges!: ChargesDto[] | undefined;
     lastRecord!: boolean;
     firstRecord!: boolean;
@@ -99074,6 +99553,7 @@ export class GetAllAppTransactionsForViewDto implements IGetAllAppTransactionsFo
             this.eomDays = _data["eomDays"];
             this.eom = _data["eom"];
             this.netDueDays = _data["netDueDays"];
+            this.orderConfirmationFileUrl = _data["orderConfirmationFileUrl"];
             if (Array.isArray(_data["charges"])) {
                 this.charges = [] as any;
                 for (let item of _data["charges"])
@@ -99250,6 +99730,7 @@ export class GetAllAppTransactionsForViewDto implements IGetAllAppTransactionsFo
         data["eomDays"] = this.eomDays;
         data["eom"] = this.eom;
         data["netDueDays"] = this.netDueDays;
+        data["orderConfirmationFileUrl"] = this.orderConfirmationFileUrl;
         if (Array.isArray(this.charges)) {
             data["charges"] = [];
             for (let item of this.charges)
@@ -99415,6 +99896,7 @@ export interface IGetAllAppTransactionsForViewDto {
     eomDays: number;
     eom: boolean;
     netDueDays: number;
+    orderConfirmationFileUrl: string | undefined;
     charges: ChargesDto[] | undefined;
     lastRecord: boolean;
     firstRecord: boolean;

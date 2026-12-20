@@ -183,12 +183,6 @@
     width: 20px;
 }
 
-.spanStyle {
-    line-height: 40px;
-    padding: 0 15px 0 15px;
-}
-
-
 .w-160 {
     width: 160px
 }
@@ -198,15 +192,17 @@
 }
 
 .tabsSec {
-    gap: 10px; margin-left: 10px;
+    gap: 10px;
+    margin-left: 10px;
 }
+
 .h-48 {
     height: 48px;
 }
 
-.kt-form {
-     border-bottom: solid 2px #e5e2e2;
-}
+// .kt-form {
+//     border-bottom: solid 2px #e5e2e2;
+// }
 
 
 .rtl-autoC {
@@ -218,7 +214,481 @@
     white-space: pre-wrap;
 }
 
-    .alignStart{
-    text-align: start !important ;
+.alignStart {
+    text-align: start !important;
+}
+
+// ───────────────────────────────────────────────
+// Layout with advanced filters side panel
+// EN  → panel on the LEFT
+// AR  → panel on the RIGHT
+// direction is set explicitly so it works whether or not
+// the whole page is already RTL.
+// ───────────────────────────────────────────────
+.browse-layout {
+    display: flex;
+    align-items: flex-start;
+    gap: 20px;
+    direction: ltr;
+
+    >* {
+        direction: ltr;
     }
 
+    &.is-ar {
+        flex-direction: row-reverse;
+
+        >* {
+            direction: rtl;
+        }
+    }
+}
+
+.filter-side {
+    flex: 0 0 300px;
+    max-width: 300px;
+}
+
+.browse-content {
+    flex: 1 1 auto;
+    min-width: 0; // lets the tables scroll instead of overflowing
+}
+
+// toggle icon in the toolbar
+.filter-toggle-btn {
+   
+    transition: background-color .15s ease;
+
+    border-radius: 6px !important;
+    border: 1px solid #EBEBEB !important;
+    background: #FFF !important;
+    box-shadow: 1px 1px 6px 0px rgba(22, 22, 22, 0.05)
+    // &.active {
+    //     background: #4A0D4A !important;
+
+    //     i {
+    //         color: #fff !important;
+    //     }
+    // }
+}
+
+.resetBtn {
+        border-radius: 6px !important;
+    border: 1px solid #EBEBEB !important;
+    background: #FFF !important;
+    color: #4A0D4A;
+}
+
+// backdrop is only used on mobile (overlay mode)
+.filter-backdrop {
+    display: none;
+}
+
+// ───────────────────────────────────────────────
+// TABLET (768px – 991px): panel stays at the side but narrower
+// ───────────────────────────────────────────────
+@media (min-width: 768px) and (max-width: 991.98px) {
+    .browse-layout {
+        gap: 12px;
+    }
+
+    .filter-side {
+        flex: 0 0 230px;
+        max-width: 230px;
+    }
+
+    .filter-side ::ng-deep .filter-panel {
+        padding: 12px;
+    }
+}
+
+// ───────────────────────────────────────────────
+// MOBILE (< 768px): panel becomes a bottom sheet
+// slides up from the bottom like an iOS sheet
+// ───────────────────────────────────────────────
+@media (max-width: 767.98px) {
+
+    .filter-backdrop {
+        display: block;
+        position: fixed;
+        inset: 0;
+        background: rgba(27, 16, 27, 0.45);
+        z-index: 1040;
+        animation: filterFadeIn .2s ease;
+    }
+
+    // iOS-style bottom sheet (same for EN and AR)
+    .filter-side {
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        width: 96%;
+        margin: auto;
+        max-width: none;
+        max-height: 85vh;
+        z-index: 1050;
+        display: flex;
+        flex-direction: column;
+        background: #fff;
+        border-radius: 16px 16px 0 0;
+        box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.2);
+        overflow: hidden;
+        animation: filterSlideUp .3s cubic-bezier(.32, .72, 0, 1);
+
+        // grabber handle
+        &::before {
+            content: '';
+            flex: 0 0 auto;
+            width: 40px;
+            height: 5px;
+            margin: 8px auto 0;
+            border-radius: 3px;
+            background: #D1D1D6;
+        }
+    }
+
+    // panel fills the sheet: header fixed, fields scroll, footer fixed
+    .filter-side ::ng-deep app-transactions-filter {
+        display: flex;
+        flex-direction: column;
+        flex: 1 1 auto;
+        min-height: 0;
+    }
+
+    .filter-side ::ng-deep .filter-panel {
+        display: flex;
+        flex-direction: column;
+        flex: 1 1 auto;
+        min-height: 0;
+        border: none;
+        border-radius: 0;
+        box-shadow: none;
+    }
+
+    .filter-side ::ng-deep .filter-panel__body {
+        flex: 1 1 auto;
+        overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
+        overscroll-behavior: contain;
+    }
+
+    .filter-side ::ng-deep .filter-panel__footer {
+        flex: 0 0 auto;
+        background: #fff;
+        // keeps the button clear of the iPhone home indicator
+        padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+    }
+
+    // content takes the full width since the panel is out of the flow
+    .browse-layout,
+    .browse-layout.is-ar {
+        display: block;
+    }
+}
+
+@keyframes filterFadeIn {
+    from { opacity: 0; }
+    to   { opacity: 1; }
+}
+
+@keyframes filterSlideUp {
+    from { transform: translateY(100%); }
+    to   { transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .filter-backdrop,
+    .filter-side {
+        animation: none !important;
+    }
+}
+
+
+/* ---------- selection bar (shown only when something is selected) ---------- */
+.selection-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  padding: 10px 16px;
+  margin-bottom: 8px;
+  background: rgba(74, 13, 74, 0.06);
+  border: 1px solid rgba(74, 13, 74, 0.2);
+  border-radius: 8px;
+}
+
+.selection-count {
+  font-size: 14px;
+  font-weight: 700;
+  color: #4A0D4A;
+}
+
+.selection-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.selection-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 16px;
+  border-radius: 6px;
+  font-size: 14px;
+  font-weight: 700;
+  transition: background-color 0.15s ease;
+
+  &:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+
+  &--primary {
+    background: #4A0D4A;
+    border: 0;
+    color: #fff;
+
+    &:hover:not(:disabled) {
+      background: #3a0a3a;
+      color: #fff;
+    }
+  }
+
+  &--ghost {
+    background: #fff;
+    border: 1px solid #EEEEEE;
+    color: #4A0D4A;
+
+    &:hover:not(:disabled) {
+      background: rgba(74, 13, 74, 0.08);
+    }
+  }
+}
+
+/* ---------- "select all N records" banner ---------- */
+.select-all-banner {
+  padding: 8px 12px;
+  margin-bottom: 8px;
+  text-align: center;
+  font-size: 13px;
+  color: #1B101B;
+  background: #FBFBFB;
+  border: 1px solid #EEEEEE;
+  border-radius: 8px;
+
+  a {
+    margin-inline-start: 6px;
+    font-weight: 700;
+    color: #4A0D4A;
+    text-decoration: underline;
+    cursor: pointer;
+  }
+}
+
+/* ---------- checkbox column ---------- */
+.transaction-select-col {
+  width: 70px;
+  text-align: center;
+
+  input {
+    width: 16px;
+    height: 16px;
+    accent-color: #4a0d4a;
+    cursor: pointer;
+  }
+}
+
+::ng-deep .p-datatable .p-datatable-tbody > tr.row-selected {
+  background: rgba(74, 13, 74, 0.07) !important;
+}
+.transaction-view-modes {
+    display: flex;
+    gap: 0.25rem;
+
+    .active {
+        background: #4a0d4a;
+        color: #fff;
+    }
+}
+
+.transaction-card-select-page {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-block-end: 0.75rem;
+}
+
+.transaction-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr));
+    gap: 1rem;
+}
+
+.transaction-card {
+    position: relative;
+    min-width: 0;
+    border: 1px solid #ded8de;
+    border-radius: 0.5rem;
+
+    &.transaction-card-selected {
+        border-color: #4a0d4a;
+        box-shadow: 0 0 0 1px #4a0d4a;
+    }
+}
+
+.transaction-card-open {
+    display: block;
+    width: 100%;
+    height: 100%;
+    padding: 0;
+    border: 0;
+    border-radius: inherit;
+    background: #fff;
+    color: inherit;
+    text-align: start;
+}
+
+.transaction-card-preview {
+    display: grid;
+    height: 190px;
+    // padding: 0.75rem;
+    place-items: center;
+    border-radius: 0.5rem 0.5rem 0 0;
+    background: #f6f3f6;
+    color: #4a0d4a;
+
+    img {
+        width: 100%;
+        height: 100%;
+        min-height: 0;
+        object-fit: fill;
+        border-radius: 6px;
+    }
+
+    i {
+        font-size: 1.75rem;
+    }
+}
+
+.transaction-card-number {
+    display: block;
+    min-height: 3rem;
+    padding: 0.75rem;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+    color: #4A0D4A;
+}
+
+.transaction-card-switch {
+    appearance: none;
+    position: absolute;
+   top: 0.75rem;
+right: 0.75rem;
+z-index: 1;
+    display: flex;
+    align-items: center;
+    width: 2.25rem;
+    height: 1.25rem;
+    margin: 0;
+    padding: 0.125rem;
+    border: 1px solid #777;
+    border-radius: 1rem;
+    background: #777;
+    cursor: pointer;
+
+    &::before {
+        content: '';
+        display: block;
+        width: 0.875rem;
+        height: 0.875rem;
+        border-radius: 50%;
+        background: #fff;
+    }
+
+    &:checked {
+        justify-content: flex-end;
+        border-color: #4a0d4a;
+        background: #4a0d4a;
+    }
+
+    &:disabled {
+        opacity: 0.55;
+        cursor: default;
+    }
+}
+
+.transaction-card-open:focus-visible,
+.transaction-card-switch:focus-visible {
+    outline: 2px solid #4a0d4a;
+    outline-offset: 2px;
+}
+
+
+.transaction-view-dropdown {
+    position: relative;
+    display: inline-block;
+}
+
+.transaction-view-trigger {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 8rem;
+    min-height: 38px;
+    padding: 0.375rem 0.75rem;
+    border: 1px solid #ded4de;
+    border-radius: 0.5rem;
+    background: #fff;
+    color: #4a0d4a;
+    font-weight: 600;
+    cursor: pointer;
+
+    &:hover,
+    &[aria-expanded='true'] {
+        border-color: #4a0d4a;
+        background: #f7f1f7;
+    }
+}
+
+.transaction-view-chevron,
+.transaction-view-check {
+    margin-inline-start: auto;
+    font-size: 0.75rem;
+}
+
+.transaction-view-menu {
+    inset-inline-start: auto;
+    inset-inline-end: 0;
+    min-width: 9rem;
+    margin-top: 0.375rem;
+    padding: 0.25rem;
+    border: 1px solid #e5dce5;
+    border-radius: 0.5rem;
+    box-shadow: 0 4px 12px rgba(74, 13, 74, 0.12);
+}
+
+.transaction-view-option {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    padding: 0.5rem 0.625rem;
+    border-radius: 0.25rem;
+    text-align: start;
+
+    &:hover,
+    &.active {
+        background: #f4eaf4;
+        color: #4a0d4a;
+    }
+}
+
+.transaction-view-trigger:focus-visible,
+.transaction-view-option:focus-visible {
+    outline: 2px solid #4a0d4a;
+    outline-offset: 1px;
+}

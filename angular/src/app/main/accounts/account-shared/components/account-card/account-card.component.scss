@@ -941,3 +941,72 @@ padding: 15px 8px 8px;
   transform: translateX(3px);
   color: #157af8;
 }
+
+
+.market-card__image,
+.single-item-photo {
+    position: relative;
+}
+.account-image-selector {
+    --switch-width: 32px;
+    --switch-height: 18px;
+    --thumb-size: 14px;
+    --switch-offset: 8px;
+    --thumb-travel: calc(var(--switch-width) - var(--thumb-size) - 4px);
+
+    position: absolute;
+    top: var(--switch-offset);
+    inset-inline-end: var(--switch-offset);
+    z-index: 2;
+    display: flex;
+    margin: 0;
+    border-radius: 20px;
+    box-shadow: 0 1px 5px rgba(0, 0, 0, 0.18);
+    cursor: pointer;
+
+    input {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        opacity: 0;
+    }
+
+    &-track {
+        position: relative;
+        width: var(--switch-width);
+        height: var(--switch-height);
+        border-radius: 999px;
+        background: #76717a;
+
+        &::before {
+            content: '';
+            position: absolute;
+            top: 2px;
+            inset-inline-start: 2px;
+            width: var(--thumb-size);
+            height: var(--thumb-size);
+            border-radius: 50%;
+            background: #fff;
+        }
+    }
+
+    input:checked + &-track {
+        background: #4a0d4a;
+
+        &::before {
+            inset-inline-start: calc(2px + var(--thumb-travel));
+        }
+    }
+
+    input:focus-visible + &-track {
+        outline: 2px solid #4a0d4a;
+        outline-offset: 2px;
+    }
+}
+
+.single-item-photo .account-image-selector {
+    --switch-width: 24px;
+    --switch-height: 14px;
+    --thumb-size: 10px;
+    --switch-offset: 4px;
+}

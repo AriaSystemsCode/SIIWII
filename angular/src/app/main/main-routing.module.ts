@@ -179,6 +179,12 @@ import { DashboardComponent } from "./dashboard/dashboard.component";
                         loadChildren: () => import('./dashboard/dashboard.module').then(m => m.DashboardModule),
                         data: { preload: true }
                     },
+
+                      {
+                        path: 'spreadsheets',
+                        loadChildren: () => import('./spreadsheets/spreadsheet.module').then(m => m.SpreadsheetModule),
+                        data: { preload: true }
+                    },
                     // {
                     //     path: "dashboard",
                     //     component: DashboardComponent,
