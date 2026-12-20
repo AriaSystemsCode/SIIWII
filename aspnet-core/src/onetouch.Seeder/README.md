@@ -40,6 +40,21 @@ configuration files, generated attachment folders, and DevExpress DLLs from
 the published Host folder. Preserve those files on the deployment server.
 Use `src\onetouch.Seeder\Build-OneTouchSeeder.bat` for a Seeder-only build.
 
+## Windows server layout
+
+Copy the complete contents of each published folder from the same release.
+
+| Source | Server destination |
+| --- | --- |
+| `artifacts\migrator\` | `C:\Deploy\migrator\` |
+| `artifacts\seeder\` | `C:\Deploy\seeder\` |
+| `deployment\Run-Migrator.bat` and `deployment\Run-Seeder.bat` | `C:\Deploy\` |
+
+Both scripts take the physical IIS backend folder as the first argument. They
+read its `appsettings.Production.json` and require its `app_offline.htm` marker.
+The Seeder also requires the backend's `Assets` directory. To override either
+tool's default DLL path, pass the full DLL path as the second argument.
+
 ## Environment selection and read-only preflight
 
 Both the Migrator and Seeder prompt for Testing, Staging, or Production before
@@ -90,11 +105,14 @@ history, preventing a second successful application of the same version.
 ./deployment/Invoke-SeedRelease.ps1 -SeederDll <published-seeder.dll> -BackendReleasePath <backend-release-directory> -ConfigPath <BE-folder>\appsettings.Production.json
 ```
 
-   On Windows, `deployment\Run-Seeder.bat "<backend-folder>" "<published-seeder.dll>"`
-   also checks the maintenance marker and the release version. Supply the backend
-   folder for the environment you select. The batch file uses that folder's
-   `appsettings.Production.json` and `Assets` directory. The DLL defaults to
-   `C:\Deploy\onetouch-seeder\onetouch.Seeder.dll` if omitted.
+   For the Windows server layout, use these batch commands for steps 3 and 4.
+   Replace `<backend-folder>` with the IIS physical path. Review the listed
+   databases before confirming migration. Run the Seeder only after migration
+   succeeds and select the same environment in both tools.
+
+```bat
+C:\Deploy\Run-Migrator.bat "<backend-folder>" && C:\Deploy\Run-Seeder.bat "<backend-folder>"
+```
 
 5. Require successful exit, review per-database status, and run deployment smoke
    checks. Only then remove the maintenance marker/restore traffic. The wrapper
