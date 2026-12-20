@@ -10,11 +10,15 @@ $marker = Join-Path $fixture 'app_offline.htm'
 $global:onetouchSeederWrapperTestState = @{ Attempts = 0; Outcomes = @(0, 0) }
 # Shadow dotnet: these tests never launch a runtime or open a database.
 function dotnet {
+    $index = [Array]::IndexOf($args, '--environment')
+    if ($index -lt 0 -or $args[$index + 1] -ne 'Testing') {
+        throw 'Selected environment was not forwarded to the Seeder.'
+    }
     $global:LASTEXITCODE = $global:onetouchSeederWrapperTestState.Outcomes[$global:onetouchSeederWrapperTestState.Attempts]
     $global:onetouchSeederWrapperTestState.Attempts++
 }
 function Invoke-Fixture {
-    & $wrapper -SeederDll $runner -BackendReleasePath $fixture -ConfigPath $config
+    & $wrapper -SeederDll $runner -BackendReleasePath $fixture -ConfigPath $config -Environment Testing
 }
 function Assert-True($condition, $message) {
     if (-not $condition) { throw "FAIL: $message" }

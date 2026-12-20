@@ -1,0 +1,12 @@
+{
+  "profiles": {
+    "Seeder - check": {
+      "commandName": "Project",
+      "commandLineArgs": "--config ..\\onetouch.Web.Host\\appsettings.json --check"
+    },
+    "Seeder - apply": {
+      "commandName": "Project",
+      "commandLineArgs": "--config ..\\onetouch.Web.Host\\appsettings.json --content-root ..\\onetouch.Web.Host --apply --maintenance-confirmed"
+    }
+  }
+}
