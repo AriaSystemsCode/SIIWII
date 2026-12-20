@@ -1290,6 +1290,35 @@ namespace onetouch.AppSiiwiiTransaction
                         }
                     }
                 }
+                // A shared order can contain shipping addresses belonging to the other
+                // tenant. Preserve its address snapshot when local defaults cannot be
+                // used (or when the order specifies a different shipping address).
+                foreach (var role in new[] { ContactRoleEnum.ShipFromContact, ContactRoleEnum.ShipToContact })
+                {
+                    var source = input.AppTransactionContacts?.FirstOrDefault(c => c.ContactRole == role);
+                    var target = appTrans.AppTransactionContacts.FirstOrDefault(c => c.ContactRole == role.ToString());
+                    if (source == null || target == null || string.IsNullOrEmpty(source.ContactAddressCode) ||
+                        string.IsNullOrEmpty(source.ContactAddressLine1))
+                        continue;
+
+                    // Address IDs are tenant-local. Retain a local ID only if it
+                    // refers to the same address code as the supplied snapshot.
+                    if (target.ContactAddressCode != source.ContactAddressCode)
+                        target.ContactAddressId = null;
+                    if (!string.IsNullOrEmpty(source.CompanyName)) target.CompanyName = source.CompanyName;
+                    if (!string.IsNullOrEmpty(source.BranchName)) target.BranchName = source.BranchName;
+                    if (!string.IsNullOrEmpty(source.CompanySSIN)) target.CompanySSIN = source.CompanySSIN;
+                    if (!string.IsNullOrEmpty(source.BranchSSIN)) target.BranchSSIN = source.BranchSSIN;
+                    target.ContactAddressCode = source.ContactAddressCode;
+                    target.ContactAddressLine1 = source.ContactAddressLine1;
+                    target.ContactAddressLine2 = source.ContactAddressLine2;
+                    target.ContactAddressCity = source.ContactAddressCity;
+                    target.ContactAddressCountryId = source.ContactAddressCountryId == 0 ? null : source.ContactAddressCountryId;
+                    target.ContactAddressCountryCode = source.ContactAddressCountryCode;
+                    target.ContactAddressName = source.ContactAddressName;
+                    target.ContactAddressPostalCode = source.ContactAddressPostalCode;
+                    target.ContactAddressState = source.ContactAddressState;
+                }
                 //fix company code[End]
                 appTrans.TotalQuantity = long.Parse(appTrans.AppTransactionDetails.Where(s => s.ParentId != null).Sum(s => s.Quantity).ToString());
                 appTrans.TotalAmount = double.Parse(appTrans.AppTransactionDetails.Where(s => s.ParentId != null).Sum(s => s.Amount).ToString());
@@ -5302,7 +5331,8 @@ namespace onetouch.AppSiiwiiTransaction
 
                                  (!string.IsNullOrEmpty(shipFrom.CompanyName) && !string.IsNullOrEmpty(shipFrom.BranchName)) &&
                                  !string.IsNullOrEmpty(shipTo.ContactAddressCode) && !string.IsNullOrEmpty(shipTo.ContactAddressLine1) &&
-                                 !string.IsNullOrEmpty(shipFrom.ContactAddressCode) && !string.IsNullOrEmpty(shipFrom.ContactAddressLine1) && !string.IsNullOrEmpty(viewTrans.ShipViaName);
+                                 !string.IsNullOrEmpty(shipFrom.ContactAddressCode) && !string.IsNullOrEmpty(shipFrom.ContactAddressLine1) &&
+                                 (viewTrans.ShipViaId > 0 || !string.IsNullOrEmpty(viewTrans.ShipViaName));
 
 
                         viewTrans.IsBillingInformationValid = false;

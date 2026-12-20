@@ -19,6 +19,7 @@ export class CreateOrAddShippingInformationComponent extends AppComponentBase im
 
   @Output("generatOrderReport") generatOrderReport: EventEmitter<boolean> = new EventEmitter<boolean>()
   @Output("shippingInfOValid") shippingInfOValid: EventEmitter<TransactionCartoccordionTabs> = new EventEmitter<TransactionCartoccordionTabs>();
+  @Output() shippingValidityChange = new EventEmitter<boolean>();
   @Output("refreshShoppingCart") refreshShoppingCart: EventEmitter<boolean> = new EventEmitter<boolean>()
   @Output("ontabChange") ontabChange: EventEmitter<TransactionCartoccordionTabs> = new EventEmitter<TransactionCartoccordionTabs>()
   @Input("createOrEditshippingInfO") createOrEditshippingInfO: boolean = true;
@@ -110,6 +111,13 @@ contactIdShipFrom: string | number | null = null;
     if (this.currentTab == TransactionCartoccordionTabs.ShippingInfo) {
 
       if (this.appTransactionsForViewDto) {
+        const contacts = this.appTransactionsForViewDto.appTransactionContacts || [];
+        const shipFrom = contacts.find(c => c.contactRole === ContactRoleEnum.ShipFromContact);
+        const shipTo = contacts.find(c => c.contactRole === ContactRoleEnum.ShipToContact);
+        this.enableSAveShipFrom = !!(shipFrom?.companyName && shipFrom?.branchName &&
+          (shipFrom.contactAddressId || (shipFrom.contactAddressCode && shipFrom.contactAddressLine1)));
+        this.enableSAveShipTo = !!(shipTo?.companyName &&
+          (shipTo.contactAddressId || (shipTo.contactAddressCode && shipTo.contactAddressLine1)));
         this.oldappTransactionsForViewDto = JSON.parse(JSON.stringify(this.appTransactionsForViewDto));
         let shipFromObj = this.appTransactionsForViewDto?.appTransactionContacts?.filter(x => x.contactRole == ContactRoleEnum.ShipFromContact);
         shipFromObj[0]?.companySSIN && shipFromObj[0]?.contactAddressDetail?.addressLine1 ? this.shipFromSelectedAdd = shipFromObj[0]?.contactAddressDetail : null;
@@ -330,6 +338,7 @@ contactIdShipFrom: string | number | null = null;
           this.shipViaValue = this.shipViaList[0];
           this.appTransactionsForViewDto.shipViaId = this.shipViaValue?.value;
           this.appTransactionsForViewDto.shipViaCode = this.shipViaValue?.code;
+          this.validateShippingTab();
         } else if (this.appTransactionsForViewDto.shipViaId) {
           this.shipViaValue = this.shipViaList.filter(item => item.value == this.appTransactionsForViewDto.shipViaId);
         }
@@ -413,6 +422,7 @@ reloadAddresscomponentShipTo(data) {
     } else {
       this.shippingTabValid = false;
     }
+    this.shippingValidityChange.emit(this.shippingTabValid);
   }
   addressUpdated($event) {
     if ($event) {
