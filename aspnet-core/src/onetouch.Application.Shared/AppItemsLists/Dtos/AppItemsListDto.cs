@@ -15,6 +15,8 @@ namespace onetouch.AppItemsLists.Dtos
         public byte? SharingLevel { get; set; }
 
         public bool Published { get; set; }
+        public string SSIN { get; set; }
+        public bool UsedByOtherCustomers { get; set; }
 
         public DateTime CreationTime { get; set; }
         

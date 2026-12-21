@@ -922,6 +922,7 @@ namespace onetouch
                 .ForMember(d => d.EntityExtraData, s => s.MapFrom(ss => ss.EntityExtraData));
             //
             configuration.CreateMap<onetouch.AppMarketplaceItems.AppMarketplaceItems, AppMarketplaceItemForViewDto>()
+                .ForMember(d => d.StatusCode, s => s.MapFrom(ss => ss.EntityObjectStatusCode))
                 .ForMember(d => d.EntityCategories, opt => opt.Ignore())
                 .ForMember(d => d.variations, opt => opt.Ignore())
                 .ForMember(d => d.EntityDepartments, opt => opt.Ignore())

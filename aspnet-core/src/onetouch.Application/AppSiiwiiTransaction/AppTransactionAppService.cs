@@ -9,6 +9,7 @@ using Abp.Domain.Repositories;
 using Microsoft.EntityFrameworkCore;
 using AutoMapper;
 using Abp.Domain.Uow;
+using Abp.UI;
 using onetouch.SystemObjects;
 using onetouch.SycCounters;
 using onetouch.SycSegmentIdentifierDefinitions;
@@ -3666,8 +3667,26 @@ namespace onetouch.AppSiiwiiTransaction
         //Iteration#42 08/20/2024 MMT Add new APIs to create transaction categories[End]
 
         [AbpAuthorize(AppPermissions.Pages_AppSiiwiiTransactions)]
+        private async Task EnsureProductAvailable(string ssin)
+        {
+            if (string.IsNullOrWhiteSpace(ssin)) return;
+            using (UnitOfWorkManager.Current.DisableFilter(AbpDataFilters.MustHaveTenant, AbpDataFilters.MayHaveTenant))
+            {
+                var discontinued = await _appMarketplaceItem.GetAll().AnyAsync(x =>
+                    (x.SSIN == ssin || x.Code == ssin) &&
+                    (x.EntityObjectStatusCode == "DISCONTINUED" ||
+                     (x.ParentId.HasValue && x.ParentFk.EntityObjectStatusCode == "DISCONTINUED")));
+                if (!discontinued)
+                    discontinued = await _appItems.GetAll().AnyAsync(x => x.TenantId == AbpSession.TenantId &&
+                        x.SSIN == ssin && x.EntityFk.EntityObjectStatusCode == "DISCONTINUED");
+                if (discontinued)
+                    throw new UserFriendlyException("This product is discontinued and cannot be added to a transaction.");
+            }
+        }
+
         public async Task AddTransactionDetails(GetAppMarketplaceItemDetailForViewDto input, string transactionId, string transactionType)
         {
+            await EnsureProductAvailable(input?.AppItem?.Code);
             using (UnitOfWorkManager.Current.DisableFilter(AbpDataFilters.MustHaveTenant, AbpDataFilters.MayHaveTenant))
             {
                 long? tranTypeId = null;
@@ -3881,6 +3900,8 @@ namespace onetouch.AppSiiwiiTransaction
                                         .Include(a => a.EntityExtraData).FirstOrDefaultAsync(a => a.SSIN == ssin);
                                     if (marketplaceItem != null)
                                     {
+                                        if (marketplaceItem.EntityObjectStatusCode == "DISCONTINUED")
+                                            throw new UserFriendlyException("This product variation is discontinued and cannot be added to a transaction.");
 
                                         AppTransactionDetails det = new AppTransactionDetails();
                                         det = ObjectMapper.Map<AppTransactionDetails>(marketplaceItem);
@@ -7809,6 +7830,7 @@ namespace onetouch.AppSiiwiiTransaction
         }
         public async Task<bool> AddVariationToTransaction(AddVariationToInputDto input)
         {
+            await EnsureProductAvailable(input?.VariationSSIN);
             long? tranTypeId = null;
             if (input.TransactionType == TransactionType.SalesOrder)
             {

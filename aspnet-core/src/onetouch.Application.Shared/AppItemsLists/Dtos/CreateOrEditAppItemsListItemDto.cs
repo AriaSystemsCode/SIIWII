@@ -25,6 +25,7 @@ namespace onetouch.AppItemsLists.Dtos
         public virtual StateEnum State { get; set; }
         //MMT30
         public virtual string ItemSSIN { get; set; }
+        public string StatusCode { get; set; }
         //MMT30
     }
     public class CreateOrEditAppItemsListItemDto : AppItemsListItemDto
