@@ -1290,6 +1290,35 @@ namespace onetouch.AppSiiwiiTransaction
                         }
                     }
                 }
+                // A shared order can contain shipping addresses belonging to the other
+                // tenant. Preserve its address snapshot when local defaults cannot be
+                // used (or when the order specifies a different shipping address).
+                foreach (var role in new[] { ContactRoleEnum.ShipFromContact, ContactRoleEnum.ShipToContact })
+                {
+                    var source = input.AppTransactionContacts?.FirstOrDefault(c => c.ContactRole == role);
+                    var target = appTrans.AppTransactionContacts.FirstOrDefault(c => c.ContactRole == role.ToString());
+                    if (source == null || target == null || string.IsNullOrEmpty(source.ContactAddressCode) ||
+                        string.IsNullOrEmpty(source.ContactAddressLine1))
+                        continue;
+
+                    // Address IDs are tenant-local. Retain a local ID only if it
+                    // refers to the same address code as the supplied snapshot.
+                    if (target.ContactAddressCode != source.ContactAddressCode)
+                        target.ContactAddressId = null;
+                    if (!string.IsNullOrEmpty(source.CompanyName)) target.CompanyName = source.CompanyName;
+                    if (!string.IsNullOrEmpty(source.BranchName)) target.BranchName = source.BranchName;
+                    if (!string.IsNullOrEmpty(source.CompanySSIN)) target.CompanySSIN = source.CompanySSIN;
+                    if (!string.IsNullOrEmpty(source.BranchSSIN)) target.BranchSSIN = source.BranchSSIN;
+                    target.ContactAddressCode = source.ContactAddressCode;
+                    target.ContactAddressLine1 = source.ContactAddressLine1;
+                    target.ContactAddressLine2 = source.ContactAddressLine2;
+                    target.ContactAddressCity = source.ContactAddressCity;
+                    target.ContactAddressCountryId = source.ContactAddressCountryId == 0 ? null : source.ContactAddressCountryId;
+                    target.ContactAddressCountryCode = source.ContactAddressCountryCode;
+                    target.ContactAddressName = source.ContactAddressName;
+                    target.ContactAddressPostalCode = source.ContactAddressPostalCode;
+                    target.ContactAddressState = source.ContactAddressState;
+                }
                 //fix company code[End]
                 appTrans.TotalQuantity = long.Parse(appTrans.AppTransactionDetails.Where(s => s.ParentId != null).Sum(s => s.Quantity).ToString());
                 appTrans.TotalAmount = double.Parse(appTrans.AppTransactionDetails.Where(s => s.ParentId != null).Sum(s => s.Amount).ToString());
@@ -5302,7 +5331,8 @@ namespace onetouch.AppSiiwiiTransaction
 
                                  (!string.IsNullOrEmpty(shipFrom.CompanyName) && !string.IsNullOrEmpty(shipFrom.BranchName)) &&
                                  !string.IsNullOrEmpty(shipTo.ContactAddressCode) && !string.IsNullOrEmpty(shipTo.ContactAddressLine1) &&
-                                 !string.IsNullOrEmpty(shipFrom.ContactAddressCode) && !string.IsNullOrEmpty(shipFrom.ContactAddressLine1) && !string.IsNullOrEmpty(viewTrans.ShipViaName);
+                                 !string.IsNullOrEmpty(shipFrom.ContactAddressCode) && !string.IsNullOrEmpty(shipFrom.ContactAddressLine1) &&
+                                 (viewTrans.ShipViaId > 0 || !string.IsNullOrEmpty(viewTrans.ShipViaName));
 
 
                         viewTrans.IsBillingInformationValid = false;
@@ -5795,15 +5825,15 @@ namespace onetouch.AppSiiwiiTransaction
                     if (userId == AbpSession.UserId)
                         continue;
 
-                    if (output.Any(x => x.UserId == userId))
-                        continue;
-
                     if (!usersDict.TryGetValue(userId, out var user))
                         continue;
 
                     if (!Enum.TryParse<ContactRoleEnum>(
                             tc.ContactRole,
                             out var role))
+                        continue;
+
+                    if (user.TenantId != tenantOwner || output.Any(x => x.UserId == userId && x.ContactRole == role.ToString()))
                         continue;
 
                     tenantsDict.TryGetValue(user.TenantId ?? 0, out var tenantObj);
@@ -5814,6 +5844,7 @@ namespace onetouch.AppSiiwiiTransaction
                         Email = contact.EMailAddress,
                         Name = contact.Name,
                         UserId = userId,
+                        ContactRole = role.ToString(),
                         UserImage = user.ProfilePictureId != null
                             ? Guid.Parse(user.ProfilePictureId.ToString())
                             : null,
@@ -5907,44 +5938,49 @@ namespace onetouch.AppSiiwiiTransaction
 
 
 
+                // Resolve every requested recipient before creating marketplace copies or changing sharing records.
+                if (input.TransactionSharing == null || input.TransactionSharing.Count == 0)
+                    throw new Abp.UI.UserFriendlyException("Select at least one recipient.");
+
+                foreach (var recipient in input.TransactionSharing)
+                {
+                    if (recipient.SharedUserId == null || recipient.SharedUserId == 0)
+                    {
+                        if (string.IsNullOrWhiteSpace(recipient.CompanySSIN) || string.IsNullOrWhiteSpace(recipient.ContactSSIN))
+                            throw new Abp.UI.UserFriendlyException("A selected recipient could not be resolved.");
+
+                        var company = await _appMarketplaceContactRepository.GetAll()
+                            .Where(z => z.SSIN == recipient.CompanySSIN).FirstOrDefaultAsync();
+                        if (company == null)
+                            throw new Abp.UI.UserFriendlyException("A selected recipient's company could not be resolved.");
+
+                        var contact = await _appContactRepository.GetAll().Include(z => z.EntityFk)
+                            .ThenInclude(z => z.EntityExtraData)
+                            .Where(z => z.TenantId == company.TenantOwner && z.SSIN == recipient.ContactSSIN)
+                            .FirstOrDefaultAsync();
+                        var value = contact?.EntityFk?.EntityExtraData?.FirstOrDefault(z => z.AttributeId == 715)?.AttributeValue;
+                        if (!long.TryParse(value, out var resolvedId) || resolvedId <= 0)
+                            throw new Abp.UI.UserFriendlyException("A selected recipient has no linked user account.");
+
+                        recipient.SharedUserId = resolvedId;
+                        recipient.SharedTenantId = company.TenantOwner;
+                    }
+
+                    var recipientUser = await UserManager.Users
+                        .Where(u => u.Id == recipient.SharedUserId.Value).FirstOrDefaultAsync();
+                    if (recipientUser == null || (recipient.SharedTenantId.HasValue && recipientUser.TenantId != recipient.SharedTenantId))
+                        throw new Abp.UI.UserFriendlyException("A selected recipient's user or tenant is invalid.");
+
+                    recipient.SharedTenantId = recipientUser.TenantId;
+                }
+
                 var sharedtransactionId = await ShareTransactionOnMarketplace(input.TransactionId);
+                if (sharedtransactionId == 0)
+                    throw new Abp.UI.UserFriendlyException("The transaction could not be shared.");
                 if (sharedtransactionId != 0)
                 {
                     if (input.TransactionSharing != null && input.TransactionSharing.Count > 0)
                     {
-                        //MMT
-                        var missingUserId = input.TransactionSharing.Where(z => z.SharedUserId == null || z.SharedUserId ==0).FirstOrDefault();
-                        if (missingUserId != null)
-                        {
-                            foreach (var user in input.TransactionSharing)
-                            {
-                                if (user.SharedUserId == null || user.SharedUserId == 0)
-                                {
-                                    var appmarketplaceCompany = await _appMarketplaceContactRepository
-                                        .GetAll().Where(z => z.SSIN == user.CompanySSIN).FirstOrDefaultAsync();
-                                    if (appmarketplaceCompany != null)
-                                    {
-                                        var userContact = await _appContactRepository.GetAll().Include(z => z.EntityFk)
-                                            .ThenInclude(z => z.EntityExtraData)
-                                            .Where(z => z.TenantId == appmarketplaceCompany.TenantOwner
-                                            && z.SSIN == user.ContactSSIN)
-                                            .FirstOrDefaultAsync();
-                                        if (userContact != null && userContact.EntityFk.EntityExtraData != null)
-                                        {
-                                            var userExtraData = userContact.EntityFk.EntityExtraData.Where(z => z.AttributeId == 715).FirstOrDefault();
-                                            if (userExtraData != null && !string.IsNullOrEmpty(userExtraData.AttributeValue))
-                                            {
-                                                user.SharedUserId = long.Parse(userExtraData.AttributeValue);
-                                                user.SharedTenantId = appmarketplaceCompany.TenantOwner;
-                                            }
-
-                                        }
-                                    }
-                                        
-                                }
-                            }
-                        }
-                        //MMT
                         var sharedWithList = await _appEntitySharingsRepository.GetAll().Where(x => x.EntityId == input.TransactionId).ToListAsync();
                         if (sharedWithList != null && sharedWithList.Count > 0)
                         {
@@ -6015,8 +6051,10 @@ namespace onetouch.AppSiiwiiTransaction
 
                                 }
                             }
-                            catch (Exception x)
-                            { }
+                            catch (Exception)
+                            {
+                                throw;
+                            }
 
                             var sharedUser = await _appEntitySharingsRepository.GetAll().Where(x => x.EntityId == input.TransactionId && x.SharedUserId == shar.SharedUserId).FirstOrDefaultAsync();
                             if (sharedUser == null)
@@ -9183,7 +9221,34 @@ namespace onetouch.AppSiiwiiTransaction
 
 
                 }
-                return returnList;
+                // Search results must carry the same user identity used by automatic sharing.
+                var contactSsins = returnList.Select(x => x.ContactSSIN).Where(x => !string.IsNullOrEmpty(x)).Distinct().ToList();
+                var tenantIds = returnList.Select(x => x.TenantId).Distinct().ToList();
+                var contacts = await _appContactRepository.GetAll().Include(x => x.EntityFk)
+                    .ThenInclude(x => x.EntityExtraData)
+                    .Where(x => contactSsins.Contains(x.SSIN) && x.TenantId.HasValue && tenantIds.Contains(x.TenantId.Value))
+                    .ToListAsync();
+                var userIds = contacts.Select(x => x.EntityFk?.EntityExtraData?.FirstOrDefault(a => a.AttributeId == 715)?.AttributeValue)
+                    .Where(x => long.TryParse(x, out _)).Select(long.Parse).Distinct().ToList();
+                var users = await UserManager.Users.Where(x => userIds.Contains(x.Id)).ToListAsync();
+                var tenants = await TenantManager.Tenants.Where(x => tenantIds.Contains(x.Id)).ToListAsync();
+                var resolved = new List<ContactInfoDto>();
+                foreach (var candidate in returnList)
+                {
+                    var contact = contacts.FirstOrDefault(x => x.SSIN == candidate.ContactSSIN && x.TenantId == candidate.TenantId);
+                    var value = contact?.EntityFk?.EntityExtraData?.FirstOrDefault(a => a.AttributeId == 715)?.AttributeValue;
+                    if (!long.TryParse(value, out var userId) || userId <= 0)
+                        continue;
+                    var user = users.FirstOrDefault(x => x.Id == userId && x.TenantId == candidate.TenantId);
+                    if (user == null)
+                        continue;
+                    candidate.UserId = user.Id;
+                    candidate.Name = contact.Name;
+                    candidate.Email = contact.EMailAddress;
+                    candidate.TenantName = tenants.FirstOrDefault(x => x.Id == candidate.TenantId)?.TenancyName;
+                    resolved.Add(candidate);
+                }
+                return resolved;
             }         
         }
         //I49[End]

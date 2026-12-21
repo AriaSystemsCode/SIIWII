@@ -1,7 +1,8 @@
 import { Component, EventEmitter, Injector, Output, Input, SimpleChanges } from '@angular/core';
 import { AppComponentBase } from '@shared/common/app-component-base';
 import { AppConsts } from '@shared/AppConsts';
-import { AppTransactionServiceProxy, AppPostsServiceProxy, SharingTransactionOptions, TransactionSharingDto, TenantTransactionInfo, GetAppTransactionsForViewDto } from '@shared/service-proxies/service-proxies';
+import { finalize } from 'rxjs/operators';
+import { AppTransactionServiceProxy, AppPostsServiceProxy, SharingTransactionOptions, TransactionSharingDto, TenantTransactionInfo, GetAppTransactionsForViewDto, TransactionType } from '@shared/service-proxies/service-proxies';
 
 interface AutoCompleteCompleteEvent {
   originalEvent: Event;
@@ -43,6 +44,7 @@ export class ShareTransactionTabComponent extends AppComponentBase {
   messageBody: string;
   contactsToBeSharedWith: TransactionSharingDto[];
   dasableShareBtn: boolean = true;
+  recipientResolutionError: string | undefined;
 
   constructor(
     injector: Injector,
@@ -70,11 +72,8 @@ export class ShareTransactionTabComponent extends AppComponentBase {
         }
 
       }
-    } else {
-      this.loadContactList();
-
     }
-
+    this.loadContactList();
   }
   checkSaveAvilabilty() {
     if (this.messageBody == '') this.messageBody = undefined
@@ -168,12 +167,11 @@ export class ShareTransactionTabComponent extends AppComponentBase {
 
     shareTranOptionsDto.transactionSharing = newsharingArray;
 
-    console.log('shareTranOptionsDto:', shareTranOptionsDto);
-
     this.showMainSpinner();
 
     this._AppTransactionServiceProxy
       .shareTransactionByMessage(shareTranOptionsDto)
+      .pipe(finalize(() => this.hideMainSpinner()))
       .subscribe(result => {
         if (result?.result) {
           this.notify.success(this.l('TransactionHasBeenSent'));
@@ -185,7 +183,6 @@ export class ShareTransactionTabComponent extends AppComponentBase {
           });
         }
 
-        this.hideMainSpinner();
       });
   }
 
@@ -224,37 +221,34 @@ export class ShareTransactionTabComponent extends AppComponentBase {
         }
 
       }
-      this.sharingList = result;
-      this.sharingListForSave = result;
+      // Add the counterparty for this order type while preserving existing recipients.
+      const transactionType = this.appTransactionsForViewDto?.transactionType;
+      const role = transactionType === TransactionType.PurchaseOrder ? 'Seller' :
+        transactionType === TransactionType.SalesOrder ? 'Buyer' : undefined;
+      this.recipientResolutionError = role && !result.some(contact => contact['contactRole'] === role)
+        ? `The ${role.toLowerCase()} user could not be resolved for this order.` : undefined;
+      const existing = this.sharingList || [];
+      const seen = new Set(existing.map(item => item.userId));
+      const additions = result.filter(contact => {
+        if (!role || contact['contactRole'] !== role || seen.has(contact.userId)) return false;
+        seen.add(contact.userId);
+        return true;
+      });
+      this.sharingList = [...existing, ...additions];
+      this.sharingListForSave = this.sharingList.filter(contact => contact.removed !== true);
+      if (additions.length > 0) this.editMode = true;
+      this.checkSaveAvilabilty();
     })
 
   }
   validateSelectedContact() {
-    let isValidContacts = true;
-    let currentsharingList = JSON.parse(JSON.stringify(this.sharingList));
-    let searchArray = JSON.parse(JSON.stringify(this.searchContact));
-    let indexInsideArray;
-    let arrindex;
-
-    searchArray.forEach(function (item) {
-      indexInsideArray = currentsharingList.findIndex(a => a.userId === item.userId);
-      if (indexInsideArray >= 0) {
-        arrindex = currentsharingList.findIndex(a => a.userId === item.userId)
-        if (searchArray.length > arrindex) {
-          searchArray.splice(arrindex, 1);
-
-        } else if (searchArray.length == 1) {
-          searchArray = [];
-        }
-
-      }
-    })
-    if (searchArray.length == 0) {
-      isValidContacts = false;
-
-    }
-    this.searchContact = searchArray;
-    return isValidContacts;
+    const existing = this.sharingList || [];
+    const selected = this.searchContact || [];
+    this.searchContact = selected.filter((item, index) =>
+      !existing.some(contact => contact.userId === item.userId) &&
+      selected.findIndex(contact => contact.userId === item.userId) === index
+    );
+    return this.searchContact.length > 0;
   }
   selectContact(value) {
     this.editMode = true;
@@ -323,27 +317,17 @@ export class ShareTransactionTabComponent extends AppComponentBase {
 
 
   }
-  removefromShareList(id) {
+  removefromShareList(contact) {
     this.saveText = true;
-    this.sharingListForSave = this.sharingListForSave.filter(contact => {
-      return contact.id !== id;
-    });
-    this.sharingList.forEach(function (contact) {
-      if (contact.id == id) { contact.removed = true; }
-    })
+    contact.removed = true;
+    this.sharingListForSave = this.sharingList.filter(item => item.removed !== true);
     this.readyForSave = true;
     this.checkSaveAvilabilty();
-
   }
-  reloadContact(id) {
-    this.sharingList.forEach(function (contact) {
-      if (contact.id == id) { contact.removed = false; }
-    })
-    this.sharingListForSave = this.sharingList.filter(contact => {
-      return contact.removed !== true;
-    });
+  reloadContact(contact) {
+    contact.removed = false;
+    this.sharingListForSave = this.sharingList.filter(item => item.removed !== true);
     this.checkSaveAvilabilty();
-
   }
   closeShareMode() {
     this.offShareTransactionEvent.emit();
