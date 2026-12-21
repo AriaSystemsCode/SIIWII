@@ -2,8 +2,9 @@
 setlocal EnableExtensions DisableDelayedExpansion
 
 set "SEED_DLL=C:\Deploy\seeder\onetouch.Seeder.dll"
-set "EXPECTED_VERSION=20"
+set "EXPECTED_VERSION=21"
 set "CHECK_LOG="
+if not "%~2"=="" set "SEED_DLL=%~f2"
 
 echo Select the target environment:
 echo   1. Testing
@@ -20,7 +21,8 @@ if "%ENVIRONMENT_CHOICE%"=="1" (
 ) else if "%ENVIRONMENT_CHOICE%"=="3" (
     set "ENVIRONMENT=Production"
     set "BACKEND_ROOT="
-    set /p "BACKEND_ROOT=Enter the Production IIS backend physical path without quotes: "
+    if not "%~1"=="" set "BACKEND_ROOT=%~f1"
+    if not defined BACKEND_ROOT set /p "BACKEND_ROOT=Enter the Production IIS backend physical path without quotes: "
     if not defined BACKEND_ROOT goto canceled
     powershell.exe -NoProfile -NonInteractive -Command ^
         "$path = $env:BACKEND_ROOT; if ($path -notmatch '^[A-Za-z]:\\' -or $path.IndexOfAny([IO.Path]::GetInvalidPathChars()) -ge 0) { Write-Host 'ERROR: Enter an absolute local folder path such as C:\inetpub\wwwroot\YourBackend.'; exit 1 }; exit 0"
@@ -28,6 +30,7 @@ if "%ENVIRONMENT_CHOICE%"=="1" (
 ) else (
     goto canceled
 )
+if not "%~1"=="" set "BACKEND_ROOT=%~f1"
 set "CONFIG=%BACKEND_ROOT%\appsettings.Production.json"
 set "CHECK_LOG=%TEMP%\onetouch-%ENVIRONMENT%-seed-%RANDOM%-%RANDOM%.log"
 
@@ -46,6 +49,11 @@ if not exist "%BACKEND_ROOT%\Assets\" (
 where.exe dotnet >nul 2>&1
 if errorlevel 1 (
     echo ERROR: dotnet was not found on PATH.
+    goto failed
+)
+
+if /I "%ENVIRONMENT%"=="Production" if not exist "%BACKEND_ROOT%\app_offline.htm" (
+    echo ERROR: Put the production backend in maintenance before seeding.
     goto failed
 )
 

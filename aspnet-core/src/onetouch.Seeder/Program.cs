@@ -139,7 +139,7 @@ public static class SeedRelease
 {
     // Version 20 relevels existing host Field Manager definitions to Application.
     // This is not an EF schema version.
-    public const int RequiredVersion = 20;
+    public const int RequiredVersion = 21;
 }
 
 public sealed record Options(string ConfigPath, string ContentRoot, bool Apply, string? ClientUrl, int CommandTimeout,
