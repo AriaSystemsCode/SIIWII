@@ -1,5 +1,5 @@
 <div
-class="btn-group dropdown"
+class="btn-group dropdown actions-menu-dropdown"
 dropdown
 container="body"
 [placement]="isArabic ? 'bottom left' : 'bottom right'"
@@ -9,10 +9,11 @@ container="body"
         class="dropdown-toggle btn btn-sm btn-action"
         dropdownToggle
         type="button"
+        [attr.aria-label]="'Actions' | localize"
     ></button>
     <ul
         class="dropdown-menu dropdown-action-btn"
-        [class.dropdown-menu-right]="!isArabic"
+        [ngClass]="isArabic ? 'dropdown-menu-left' : 'dropdown-menu-right'"
         *dropdownMenu
     >
         <li  *ngIf="actionsMenuFlags?.edit && appItemType == AppItemTypeEnum?.product" >
