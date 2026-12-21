@@ -17,21 +17,21 @@ DECLARE @pathBlock nvarchar(max) = N'
       IF RIGHT(@attachmentBaseUrl, 1) = ''/''
           SET @attachmentBaseUrl = LEFT(@attachmentBaseUrl, LEN(@attachmentBaseUrl) - 1);
 
-      DECLARE @attachmentUrlHost nvarchar(250) = LOWER(LTRIM(RTRIM(@attachmentBaseUrl)));
-      SET @attachmentUrlHost = REPLACE(@attachmentUrlHost, ''https://'', '''');
-      SET @attachmentUrlHost = REPLACE(@attachmentUrlHost, ''http://'', '''');
-      SET @attachmentUrlHost = LEFT(@attachmentUrlHost, CHARINDEX(''/'', @attachmentUrlHost + ''/'') - 1);
-      SET @attachmentUrlHost = LEFT(@attachmentUrlHost, CHARINDEX('':'', @attachmentUrlHost + '':'') - 1);
+      DECLARE @oneTouchLsUrlHost nvarchar(250) = LOWER(LTRIM(RTRIM(@attachmentBaseUrl)));
+      SET @oneTouchLsUrlHost = REPLACE(@oneTouchLsUrlHost, ''https://'', '''');
+      SET @oneTouchLsUrlHost = REPLACE(@oneTouchLsUrlHost, ''http://'', '''');
+      SET @oneTouchLsUrlHost = LEFT(@oneTouchLsUrlHost, CHARINDEX(''/'', @oneTouchLsUrlHost + ''/'') - 1);
+      SET @oneTouchLsUrlHost = LEFT(@oneTouchLsUrlHost, CHARINDEX('':'', @oneTouchLsUrlHost + '':'') - 1);
 
-      DECLARE @attachmentSiteKey nvarchar(100) =
-          LEFT(@attachmentUrlHost, CHARINDEX(''.'', @attachmentUrlHost + ''.'') - 1);
-      SET @attachmentSiteKey =
-          LEFT(@attachmentSiteKey, CHARINDEX(''-'', @attachmentSiteKey + ''-'') - 1);
+      DECLARE @oneTouchLsSiteKey nvarchar(100) =
+          LEFT(@oneTouchLsUrlHost, CHARINDEX(''.'', @oneTouchLsUrlHost + ''.'') - 1);
+      SET @oneTouchLsSiteKey =
+          LEFT(@oneTouchLsSiteKey, CHARINDEX(''-'', @oneTouchLsSiteKey + ''-'') - 1);
 
       DECLARE @attachmentsPath nvarchar(250) =
-          CASE WHEN @attachmentSiteKey IN (''app'', ''localhost'')
+          CASE WHEN @oneTouchLsSiteKey IN (''app'', ''localhost'')
                THEN ''/attachments/''
-               ELSE ''/attachments/'' + @attachmentSiteKey + ''/''
+               ELSE ''/attachments/'' + @oneTouchLsSiteKey + ''/''
           END;
 ';
 
@@ -65,6 +65,12 @@ BEGIN
     SET @definition = OBJECT_DEFINITION(OBJECT_ID(N'dbo.' + QUOTENAME(@name)));
     IF @definition IS NULL
         THROW 50000, 'Could not read a line sheet procedure definition.', 1;
+
+    -- Avoid introducing duplicate declarations into an existing procedure.
+    IF CHARINDEX(N'@attachmentsPath', @definition) = 0
+       AND (CHARINDEX(N'@ONETOUCHLSURLHOST', UPPER(@definition)) > 0
+         OR CHARINDEX(N'@ONETOUCHLSSITEKEY', UPPER(@definition)) > 0)
+        THROW 50000, 'Line sheet procedure already uses reserved attachment variables.', 1;
 
     -- Remove any environment-specific localhost assignment, including old HTTPS variants.
     SET @assignmentPosition = CHARINDEX(N'SET @ATTACHMENTBASEURL', UPPER(@definition));
