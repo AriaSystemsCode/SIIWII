@@ -17,17 +17,17 @@ namespace onetouch.Migrator
         {
             if (args.Contains("--help") || args.Contains("-h"))
             {
-                Console.WriteLine("onetouch.Migrator --config <settings.json> [-s]");
-                Console.WriteLine("Loads the specified settings file, prompts for Testing, Staging, or Production, then migrates matching dbo.Clients rows from Aria.Master.");
+                Console.WriteLine("onetouch.Migrator --config <settings.json> [--environment <Testing|Staging|Production>] [-s]");
+                Console.WriteLine("Loads the specified settings file and migrates matching dbo.Clients rows from Aria.Master. Prompts for the environment if omitted.");
                 Console.WriteLine("-s skips the final migration confirmation; it does not skip environment selection.");
                 return 0;
             }
 
             try
             {
-                var configPath = ParseArgs(args);
+                var configPath = ParseArgs(args, out var requestedEnvironment);
                 MigratorConfiguration.Load(configPath);
-                var environment = ClientDatabaseRegistry.PromptForEnvironment();
+                var environment = requestedEnvironment ?? ClientDatabaseRegistry.PromptForEnvironment();
 
                 using (var bootstrapper = AbpBootstrapper.Create<onetouchMigratorModule>())
                 {
@@ -54,9 +54,10 @@ namespace onetouch.Migrator
             }
         }
 
-        private static string ParseArgs(string[] args)
+        private static string ParseArgs(string[] args, out DeploymentEnvironment? environment)
         {
             string configPath = null;
+            environment = null;
             for (var i = 0; i < args.Length; i++)
             {
                 if (args[i] == "-s")
@@ -68,6 +69,13 @@ namespace onetouch.Migrator
                     if (++i >= args.Length || string.IsNullOrWhiteSpace(args[i]) || configPath != null)
                         throw new ArgumentException("--config requires one settings file path.");
                     configPath = args[i];
+                }
+                else if (args[i] == "--environment")
+                {
+                    if (environment.HasValue || ++i >= args.Length ||
+                        !Enum.GetNames(typeof(DeploymentEnvironment)).Contains(args[i], StringComparer.OrdinalIgnoreCase))
+                        throw new ArgumentException("--environment must be Testing, Staging, or Production, and may be specified once.");
+                    environment = (DeploymentEnvironment)Enum.Parse(typeof(DeploymentEnvironment), args[i], true);
                 }
                 else
                 {
