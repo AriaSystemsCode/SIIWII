@@ -22,14 +22,15 @@ goto selected
 
 :staging
 set "ENVIRONMENT=Staging"
-set "BACKEND_ROOT=C:\inetpub\wwwroot\OneTouch"
-goto selected
+goto requestroot
 
 :production
 set "ENVIRONMENT=Production"
+
+:requestroot
 set "BACKEND_ROOT="
 if not "%~1"=="" set "BACKEND_ROOT=%~f1"
-if not defined BACKEND_ROOT set /p "BACKEND_ROOT=Enter the Production IIS backend physical path without quotes: "
+if not defined BACKEND_ROOT set /p "BACKEND_ROOT=Enter the %ENVIRONMENT% IIS backend physical path without quotes: "
 if not defined BACKEND_ROOT goto canceled
 
 :selected
