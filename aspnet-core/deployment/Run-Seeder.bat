@@ -1,10 +1,10 @@
 @echo off
 setlocal EnableExtensions DisableDelayedExpansion
 
-set "SEED_DLL=C:\Deploy\onetouch-seeder\onetouch.Seeder.dll"
-set "BACKEND_ROOT=C:\inetpub\wwwroot\OneTouchTest"
+set "SEED_DLL=C:\Deploy\seeder\onetouch.Seeder.dll"
+set "BACKEND_ROOT=C:\inetpub\wwwroot\OneTouch"
 set "CONFIG=%BACKEND_ROOT%\appsettings.Production.json"
-set "EXPECTED_SEED_VERSION=19"
+set "EXPECTED_SEED_VERSION=21"
 set "CHECK_LOG=%TEMP%\onetouch-seed-check-%RANDOM%.log"
 set "ENVIRONMENT="
 
