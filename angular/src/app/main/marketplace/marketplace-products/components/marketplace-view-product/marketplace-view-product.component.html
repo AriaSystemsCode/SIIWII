@@ -48,6 +48,9 @@
                                 <div class="d-flex mb-1 align-items-center">
                                     <p class="proNameMd">
                                         {{productDetails?.name}}</p>
+                                    <span *ngIf="productDetails?.statusCode === 'DISCONTINUED'" class="badge badge-warning ml-2">
+                                        {{ 'Discontinued' | localize }}
+                                    </span>
                                     <div class="type ml-3 pt-2 text-center">
                                         <p class="mb-0 space-nowrap">
                                             {{ productDetails?.orderByPrePack === false
@@ -382,6 +385,9 @@
                                         <div class="d-flex">
                                             <p class="productNameP">
                                                 {{productDetails?.name}}</p>
+                                            <span *ngIf="productDetails?.statusCode === 'DISCONTINUED'" class="badge badge-warning ml-2">
+                                                {{ 'Discontinued' | localize }}
+                                            </span>
                                             <div class="type ml-3 pt-2 text-center">
                                                 <p class="mb-0 space-nowrap"> {{
                                                     productDetails?.orderByPrePack === false

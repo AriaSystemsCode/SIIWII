@@ -20,6 +20,7 @@ export class AppItemListCardComponent extends AppComponentBase implements OnInit
 
     @Input('singleItemPerRowMode') singleItemPerRowMode : boolean
     @Output() deleteMe : EventEmitter<boolean> = new EventEmitter<boolean>()
+    @Output() discontinueMe = new EventEmitter<void>()
     @Output() printMe : EventEmitter<boolean> = new EventEmitter<boolean>()
     @Output() unPublishMe : EventEmitter<boolean> = new EventEmitter<boolean>()
     @Output() publishMe : EventEmitter<boolean> = new EventEmitter<boolean>()
@@ -49,7 +50,7 @@ showSync: boolean = false;
     }
 
     deleteList(){
-        if (!this.canDelete) return
+        if (!this.canDelete || this.item?.appItemsList?.usedByOtherCustomers) return
         this.deleteMe.emit(true)
     }
     printList(){
@@ -73,7 +74,7 @@ showSync: boolean = false;
     }
 
     unPublish(){
-        if (!this.canPublish) return
+        if (!this.canPublish || this.item?.appItemsList?.usedByOtherCustomers) return
         this.unPublishMe.emit()
     }
     sync(id: number,count:number) {

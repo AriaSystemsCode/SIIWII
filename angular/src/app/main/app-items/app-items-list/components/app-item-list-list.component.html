@@ -130,6 +130,7 @@
                                     [item]="item"
                                     [mainFilterType]="mainFilterCtrl?.value?.value"
                                     (deleteMe)="askToConfirmDelete($event,item.appItemsList.id,i)"
+                                    (discontinueMe)="confirmDiscontinue(item.appItemsList.id)"
                                     (printMe)="printList($event,item)"
                                     (publishMe)="openShareProductListModal(item)"
                                     (unPublishMe)="unPublish(item)"

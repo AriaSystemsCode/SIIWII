@@ -79,7 +79,10 @@
   {{ "SubscribersToProduct" | localize: PublishAppItemListingService.subscribersNumber }}
 </div>
     <div class="modal-footer">
-        <button type="button"  class="btn btn-outline-primary" [disabled]="!showCloseText && _notify && publishItemOptions.itemSharing.length === 0||publishItemOptions.sharingLevel === 2&&publishItemOptions.itemSharing.length==0" (click)="publishListing()" [buttonBusy]="saving" [busyText]="l('SavingWithThreeDot')">
+        <p *ngIf="PublishAppItemListingService.screen === 2 && publishItemOptions?.usedByOtherCustomers && !sharingOptionsChanged" class="text-muted">
+            {{ 'ItemListUsedByCustomers' | localize }}
+        </p>
+        <button type="button"  class="btn btn-outline-primary" [disabled]="(PublishAppItemListingService.screen === 2 && publishItemOptions?.usedByOtherCustomers && !sharingOptionsChanged && (PublishAppItemListingService.sharingStatus === 1 || PublishAppItemListingService.sharingStatus === 2)) || !showCloseText && _notify && publishItemOptions.itemSharing.length === 0||publishItemOptions.sharingLevel === 2&&publishItemOptions.itemSharing.length==0" (click)="publishListing()" [buttonBusy]="saving" [busyText]="l('SavingWithThreeDot')">
             <!-- <span *ngIf="!_notify">{{"ShareAndPublish" | localize}}</span> -->
             <!-- <span *ngIf="_notify">{{"NotifyAndPublish" | localize}}</span> -->
             <span *ngIf="sharingOptionsChanged || PublishAppItemListingService.sharingStatus === 0 || PublishAppItemListingService.sharingStatus === 3">Share</span>

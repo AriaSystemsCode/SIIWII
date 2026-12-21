@@ -1,6 +1,12 @@
 @import "../../../../../assets/styles/base/variables";
 $default-font-weight: 400;
 
+.dropdown-action-btn li a.disabled-list-action {
+    color: #929292;
+    cursor: not-allowed;
+    background: transparent;
+}
+
 .status {
     font-weight: $default-font-weight + 100;
     i {

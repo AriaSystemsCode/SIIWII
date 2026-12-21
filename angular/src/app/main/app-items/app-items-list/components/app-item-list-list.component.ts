@@ -152,9 +152,22 @@ export class AppItemListListComponent extends AppComponentBase implements OnInit
         this.items = [];
     }
 
+    confirmDiscontinue(id: number): void {
+        this.askToConfirm("", "ConfirmDiscontinueItemList").subscribe(confirmed => {
+            if (!confirmed) return;
+            this._appItemsListsServiceProxy.discontinueItemList(id).subscribe(() => {
+                this.notify.success(this.l("ItemListDiscontinued"));
+                this.resetList();
+            }, err => {
+                this.notify.error(err.error?.error?.message || err.message);
+            });
+        });
+    }
+
     askToConfirmDelete($event,id: number,index:number): void {
+        if (this.items.find(item => item.appItemsList.id === id)?.appItemsList?.usedByOtherCustomers) return;
         var isConfirmed: Observable<boolean>;
-    isConfirmed   = this.askToConfirm("","AreYouSureYouWantToDeleteThisList?");
+    isConfirmed   = this.askToConfirm("ItemListDeleteWarning","AreYouSureYouWantToDeleteThisList?");
 
    isConfirmed.subscribe((res)=>{
       if(res){
@@ -183,6 +196,7 @@ export class AppItemListListComponent extends AppComponentBase implements OnInit
     }
 
     deleteItem(id:number,index:number){
+        if (this.items.find(item => item.appItemsList.id === id)?.appItemsList?.usedByOtherCustomers) return;
         this._appItemsListsServiceProxy.delete(id)
         .subscribe((res)=>{
             this.notify.success(this.l('SuccessfullyDeleted'));
@@ -249,6 +263,7 @@ export class AppItemListListComponent extends AppComponentBase implements OnInit
     }
 
     unPublish(item:GetAppItemsListForViewDto){
+        if (item?.appItemsList?.usedByOtherCustomers) return;
         const listId : number = item.appItemsList.id
         this.showMainSpinner()
         this._appitemListPublishService.unPublish(listId)

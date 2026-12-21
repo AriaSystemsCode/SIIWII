@@ -52,7 +52,8 @@
               </span>
             </div>
 
-            <span *ngIf="viewMode" class="status-text">
+            <span *ngIf="viewMode" class="status-text"
+              [class.status-discontinued]="list?.appItemsList?.statusCode?.toUpperCase() === 'DISCONTINUED'">
               {{
                 !loading && list?.appItemsList?.statusCode
                   ? l(list?.appItemsList?.statusCode | titlecase)
@@ -172,7 +173,18 @@
                 </a>
               </li>
 
-              <li *ngIf="canDelete">
+              <li *ngIf="canDelete && isRecordOwner && list?.appItemsList?.usedByOtherCustomers">
+                <a class="disabled-list-action" role="link" aria-disabled="true"
+                  [attr.title]="'ItemListUsedByCustomers' | localize">
+                  {{ 'DeleteThisList' | localize }}
+                </a>
+              </li>
+              <li *ngIf="canEdit && isRecordOwner && list?.appItemsList?.usedByOtherCustomers && list?.appItemsList?.statusCode !== 'DISCONTINUED'">
+                <a href="javascript:;" (click)="confirmDiscontinueList()">
+                  {{ 'Discontinue' | localize }}
+                </a>
+              </li>
+              <li *ngIf="canDelete && isRecordOwner && list?.appItemsList && !list.appItemsList.usedByOtherCustomers">
                 <a href="javascript:;" (click)="askToConfirmDeleteList()">
                   {{ 'DeleteThisList' | localize }}
                 </a>

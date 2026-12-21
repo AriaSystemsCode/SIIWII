@@ -363,7 +363,7 @@ showSync: boolean = false;
     }
 
     unPublish() {
-        if (!this.canPublish) return;
+        if (!this.canPublish || this.list?.appItemsList?.usedByOtherCustomers) return;
         const listId: number = this.list.appItemsList.id;
         this.showMainSpinner();
         this._appitemListPublishService
@@ -380,11 +380,26 @@ showSync: boolean = false;
             });
     }
 
+    confirmDiscontinueList(): void {
+        if (!this.canEdit || !this.isRecordOwner || !this.list?.appItemsList?.usedByOtherCustomers) return;
+        this.askToConfirm("", "ConfirmDiscontinueItemList").subscribe(confirmed => {
+            if (!confirmed) return;
+            this._appItemsListsServiceProxy.discontinueItemList(this.list.appItemsList.id).subscribe(() => {
+                this.list.appItemsList.statusCode = "DISCONTINUED";
+                this.notify.success(this.l("ItemListDiscontinued"));
+                this.getAppItemListForEdit();
+            }, (err: HttpErrorResponse) => {
+                this.notify.error(err.error?.error?.message || err.message);
+            });
+        });
+    }
+
     askToConfirmDeleteList() {
+        if (!this.canDelete || !this.isRecordOwner || this.list?.appItemsList?.usedByOtherCustomers) return;
         var isConfirmed: Observable<boolean>;
         isConfirmed = this.askToConfirm(
-            "",
-            this.l("AreYouSureYouWantToDeleteThisList?")
+            "ItemListDeleteWarning",
+            "AreYouSureYouWantToDeleteThisList?"
         );
 
         isConfirmed.subscribe((res) => {
@@ -395,7 +410,7 @@ showSync: boolean = false;
     }
 
     deleteList() {
-        if (!this.canDelete) return;
+        if (!this.canDelete || !this.isRecordOwner || this.list?.appItemsList?.usedByOtherCustomers) return;
         const id = this.list.appItemsList.id;
         this._appItemsListsServiceProxy.delete(id).subscribe(
             (res) => {

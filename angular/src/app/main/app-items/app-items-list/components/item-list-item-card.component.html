@@ -17,6 +17,7 @@
             >
                 <h3 class="m-0 mb-2 text-dark">
                     {{ item.itemName }}
+                    <span *ngIf="item?.statusCode === 'DISCONTINUED'" class="badge badge-warning">{{ 'DISCONTINUED' | localize }}</span>
                 </h3>
                 <p class="text-dark mb-2">
                     {{
