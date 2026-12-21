@@ -33,7 +33,7 @@ namespace onetouch.Migrator
                 {
                     bootstrapper.IocManager.IocContainer
                         .AddFacility<LoggingFacility>(f => f.UseAbpLog4Net()
-                            .WithConfig("log4net.config")
+                            .WithConfig(System.IO.Path.Combine(AppContext.BaseDirectory, "log4net.config"))
                         );
 
                     bootstrapper.Initialize();
