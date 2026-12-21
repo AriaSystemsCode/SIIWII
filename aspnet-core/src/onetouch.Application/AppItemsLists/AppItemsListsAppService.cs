@@ -225,6 +225,7 @@ namespace onetouch.AppItemsLists
                                         AppItemsList = new AppItemsListDto
                                         {
 
+                                            SSIN = o.SSIN,
                                             Code = o.Code,
                                             Name = o.Name,
                                             //T-SII-20230618.0001,1 MMT 06/20/2023 Enhance Product browse page[Start]
@@ -257,6 +258,17 @@ namespace onetouch.AppItemsLists
                 //var appItemsListsWithImages = await appItemsLists.ToListAsync();
                 var appItemsListsWithImages = await appItemsPage.ToListAsync();
                 //T-SII-20230618.0001,1 MMT 06/20/2023 Enhance Product browse page[End]
+                var listSSINs = appItemsListsWithImages.Select(x => x.AppItemsList.SSIN)
+                    .Where(x => !string.IsNullOrEmpty(x)).Distinct().ToList();
+                var usedSSINs = await _appItemsListRepository.GetAll()
+                    .Where(x => listSSINs.Contains(x.SSIN) && x.TenantId != AbpSession.TenantId)
+                    .Select(x => x.SSIN).Distinct().ToListAsync();
+                var foreignOwned = await _appMarketplaceItemListRepository.GetAll()
+                    .Where(x => usedSSINs.Contains(x.SSIN) && x.TenantOwner != AbpSession.TenantId)
+                    .Select(x => x.SSIN).ToListAsync();
+                var usedSet = new HashSet<string>(usedSSINs.Except(foreignOwned));
+                foreach (var list in appItemsListsWithImages)
+                    list.AppItemsList.UsedByOtherCustomers = list.AppItemsList.SSIN != null && usedSet.Contains(list.AppItemsList.SSIN);
                 var listIds = appItemsListsWithImages.Select(x => x.AppItemsList.Id).ToList();
                 if (input.FilterType == ItemsListFilterTypesEnum.MyItemsList)
                 {
@@ -369,6 +381,7 @@ namespace onetouch.AppItemsLists
                         group => group.Select(itemVariation =>
                         {
                             var variationDto = ObjectMapper.Map<AppItemsListItemVariationDto>(itemVariation);
+                            variationDto.StatusCode = itemVariation.ItemFK.EntityFk.EntityObjectStatusCode;
                             variationDto.Variation = ObjectMapper.Map<AppItemVariationDto>(itemVariation.ItemFK);
                             return variationDto;
                         }).ToList());
@@ -376,6 +389,7 @@ namespace onetouch.AppItemsLists
                 var pagedItemsById = pagedItems.ToDictionary(x => x.Id);
                 foreach (var item in appItemsLists)
                 {
+                    item.StatusCode = pagedItemsById[item.Id].ItemFK.EntityFk.EntityObjectStatusCode;
                     item.AppItemsListItemVariations = variationsByParentId.TryGetValue(item.ItemId, out var itemVariations)
                         ? itemVariations
                         : new List<AppItemsListItemVariationDto>();
@@ -481,6 +495,7 @@ namespace onetouch.AppItemsLists
                     throw new UserFriendlyException("The product list could not be found for this tenant.");
 
                 var output = new GetAppItemsListForEditOutput { AppItemsList = ObjectMapper.Map<CreateOrEditAppItemsListDto>(appItemsList), TenantId = appItemsList.TenantId };
+                output.AppItemsList.UsedByOtherCustomers = await IsUsedByOtherCustomers(appItemsList.SSIN);
                 output.AppItemsList.AppItemsListItems = await GetDetails(new GetDetailsInput { ItemListId = id, SkipCount = 0, MaxResultCount = 10 });
 
                 //get published flag
@@ -585,6 +600,7 @@ namespace onetouch.AppItemsLists
                         group => group.Select(itemVariation =>
                         {
                             var variationDto = ObjectMapper.Map<AppItemsListItemVariationDto>(itemVariation);
+                            variationDto.StatusCode = itemVariation.ItemFK.EntityObjectStatusCode;
                             variationDto.Variation = ObjectMapper.Map<AppItemVariationDto>(itemVariation.ItemFK);
                             return variationDto;
                         }).ToList());
@@ -596,6 +612,7 @@ namespace onetouch.AppItemsLists
                         : new List<AppItemsListItemVariationDto>();
 
                     var parentItem = pagedItems.First(x => x.Id == item.Id).ItemFK;
+                    item.StatusCode = parentItem.EntityObjectStatusCode;
                     var attachment = parentItem.EntityAttachments.FirstOrDefault(x => x.IsDefault == true)?.AttachmentFk;
                     item.ImageURL = attachment == null ? "" : "attachments/-1/" + attachment.Attachment;
                 }
@@ -694,6 +711,7 @@ namespace onetouch.AppItemsLists
                 }
                 //MMT45
                 var output = new GetAppItemsListForEditOutput { AppItemsList = ObjectMapper.Map<CreateOrEditAppItemsListDto>(appItemsList), TenantId = appItemsList.TenantId };
+                output.AppItemsList.UsedByOtherCustomers = await IsUsedByOtherCustomers(appItemsList.SSIN);
                 output.AppItemsList.AppItemsListItems = await GetDetails(new GetDetailsInput { ItemListId = input.Id, SkipCount = 0, MaxResultCount = 10 });
 
                 //get published flag
@@ -770,6 +788,7 @@ namespace onetouch.AppItemsLists
         {
             if (input != null && input.Id > 0)
             {
+                await EnsureListEditable((long)input.Id);
                 var appItemListCurrent = await _appItemsListRepository.FirstOrDefaultAsync((long)input.Id);
 
                 //ObjectMapper.Map(input, appItemList);
@@ -789,12 +808,16 @@ namespace onetouch.AppItemsLists
 
         public async Task ChangeStatus(long itemListId, string status)
         {
+            if (string.Equals(status, "DISCONTINUED", StringComparison.OrdinalIgnoreCase))
+                throw new UserFriendlyException("Use the Discontinue action to discontinue a list.");
             List<GetSycEntityObjectStatusForViewDto> statusList = new List<GetSycEntityObjectStatusForViewDto>();
             if (status != null)
             {
                 statusList = _sycEntityObjectStatusesAppService.GetAll(new SystemObjects.Dtos.GetAllSycEntityObjectStatusesInput { SydObjectCodeFilter = "ITEMS-LIST", CodeFilter = status }).Result.Items.ToList();
             }
-            var itemList = await _appItemsListRepository.FirstOrDefaultAsync(e => e.Id == itemListId);
+            var itemList = await _appItemsListRepository.GetAll().Include(x => x.EntityFk).FirstOrDefaultAsync(e => e.Id == itemListId);
+            if (itemList?.EntityFk?.EntityObjectStatusCode == "DISCONTINUED")
+                throw new UserFriendlyException("A discontinued list cannot be changed.");
             if (itemList != null && itemList.Id > 0)
             {
                 var appItemsDetailsCount = itemList.AppItemsListDetails?.Count();
@@ -820,6 +843,7 @@ namespace onetouch.AppItemsLists
         {
             if (id > 0)
             {
+                await EnsureListEditable(id);
                 var appItemlist = await _appItemsListRepository.FirstOrDefaultAsync(id);
                 var appItemlistDetails = _appItemsListDetailRepository.GetAll().Where(e => e.ItemsListId == id).ToList();
                 //6.1 Hard delete lines with status “ToBeAdded”
@@ -839,6 +863,7 @@ namespace onetouch.AppItemsLists
 
         public async Task SaveSelection(long itemListId, Guid key)
         {
+            await EnsureListEditable(itemListId);
             //5.1 Validate selected products if they exist in the product list.
             var itemsExist = _appItemsListDetailRepository.GetAll().Where(e => e.ItemsListId == itemListId).ToList();
             List<long> itemsExistIds = new List<long>();
@@ -946,7 +971,9 @@ namespace onetouch.AppItemsLists
             }
             else
             {
-                appItemlist = await _appItemsListRepository.FirstOrDefaultAsync((long)input.Id);
+                appItemlist = await _appItemsListRepository.GetAll().Include(x => x.EntityFk).FirstOrDefaultAsync(x => x.Id == (long)input.Id);
+                if (appItemlist?.EntityFk?.EntityObjectStatusCode == "DISCONTINUED")
+                    throw new UserFriendlyException("A discontinued list cannot be changed.");
                 ObjectMapper.Map(input, appItemlist);
             }
 
@@ -1027,6 +1054,7 @@ namespace onetouch.AppItemsLists
 
         public async Task CreateOrEditItem(CreateOrEditAppItemsListItemDto input)
         {
+            await EnsureListEditable(input.ItemsListId);
             //set detail id
             input.Id = await GetItemsListDetailId(input.ItemId, input.ItemsListId);
             foreach (var item in input.AppItemsListItemVariations)
@@ -1189,10 +1217,10 @@ namespace onetouch.AppItemsLists
                     SharingLevel = marketplaceList.SharingLevel,
                     ItemSharing = sharingDtos ?? new List<ItemSharingDto>(),
                 };
-                options.NumberOfSubscribers = await _appEntityRepository.CountAsync(a =>
-                    a.Code == marketplaceList.SSIN &&
-                    a.TenantId != null &&
-                    a.TenantId != a.TenantOwner);
+                options.UsedByOtherCustomers = await IsUsedByOtherCustomers(marketplaceList.SSIN);
+                options.NumberOfSubscribers = await _appItemsListRepository.GetAll()
+                    .Where(x => x.SSIN == marketplaceList.SSIN && x.TenantId != AbpSession.TenantId)
+                    .Select(x => x.TenantId).Distinct().CountAsync();
 
                 foreach (var itemSharing in options.ItemSharing)
                 {
@@ -1210,22 +1238,140 @@ namespace onetouch.AppItemsLists
         [AbpAuthorize(AppPermissions.Pages_AppItemsLists_Delete)]
         public async Task Delete(EntityDto<long> input)
         {
-            var itemsList = await _appItemsListRepository.GetAll()
-                .FirstOrDefaultAsync(x => x.Id == input.Id);
+            using (UnitOfWorkManager.Current.DisableFilter(AbpDataFilters.MustHaveTenant, AbpDataFilters.MayHaveTenant))
+            {
+                var list = await _appItemsListRepository.GetAll()
+                    .FirstOrDefaultAsync(x => x.Id == input.Id && x.TenantId == AbpSession.TenantId);
+                if (list == null)
+                    throw new UserFriendlyException("Item list not found.");
+                await EnsureCanStopSharing(list);
 
-            await _appEntitiesRelationshipRepository.DeleteAsync(x => x.RelatedEntityId == itemsList.EntityId);
-            await _appItemsListDetailRepository.DeleteAsync(x => x.ItemsListId == input.Id);
-            await _appItemsListRepository.DeleteAsync(input.Id);
-            await _appEntityRepository.DeleteAsync(itemsList.EntityId);
+                await RemovePublishedList(list);
+                list.SharingLevel = 0;
+                await CurrentUnitOfWork.SaveChangesAsync();
+                await _appEntitiesRelationshipRepository.DeleteAsync(x => x.EntityId == list.EntityId);
+                await _appItemsListDetailRepository.DeleteAsync(x => x.ItemsListId == list.Id);
+                await _appItemsListRepository.DeleteAsync(list.Id);
+                await _appEntityRepository.DeleteAsync(list.EntityId);
+            }
+        }
+
+        // Called only after ownership and customer usage have been checked.
+        private async Task RemovePublishedList(AppItemsList list)
+        {
+            if (string.IsNullOrWhiteSpace(list.SSIN)) return;
+            var published = await _appMarketplaceItemListRepository.GetAll()
+                .FirstOrDefaultAsync(x => x.SSIN == list.SSIN && x.TenantOwner == AbpSession.TenantId);
+            if (published == null) return;
+
+            await _appMarketplaceItemSharing.DeleteAsync(x => x.AppMarketplaceItemListId == published.Id);
+            await _appMarketplaceItemsListDetailRepository.DeleteAsync(x => x.AppMarketplaceItemsListId == published.Id);
+            await _appEntitiesRelationshipRepository.DeleteAsync(x => x.EntityId == list.EntityId && x.RelatedEntityId == published.Id);
+            await _appMarketplaceItemListRepository.DeleteAsync(published.Id);
+        }
+
+        private async Task EnsureListEditable(long id)
+        {
+            var list = await _appItemsListRepository.GetAll().Include(x => x.EntityFk)
+                .FirstOrDefaultAsync(x => x.Id == id && x.TenantId == AbpSession.TenantId);
+            if (list == null)
+                throw new UserFriendlyException("Item list not found.");
+            if (list.EntityFk?.EntityObjectStatusCode == "DISCONTINUED")
+                throw new UserFriendlyException("A discontinued list cannot be changed.");
+        }
+
+        private async Task EnsureCanStopSharing(AppItemsList list)
+        {
+            if (await IsUsedByOtherCustomers(list.SSIN))
+                throw new UserFriendlyException("This list is used by other customers. Discontinue it instead.");
+        }
+
+        private async Task<bool> IsUsedByOtherCustomers(string ssin)
+        {
+            if (string.IsNullOrWhiteSpace(ssin)) return false;
+            var publishedByOther = await _appMarketplaceItemListRepository.GetAll()
+                .AnyAsync(x => x.SSIN == ssin && x.TenantOwner != AbpSession.TenantId);
+            if (publishedByOther) return false;
+            return await _appItemsListRepository.GetAll()
+                .AnyAsync(x => x.SSIN == ssin && x.TenantId != AbpSession.TenantId);
+        }
+
+        [AbpAuthorize(AppPermissions.Pages_AppItemsLists_Edit)]
+        public async Task DiscontinueItemList(long itemListId)
+        {
+            using (UnitOfWorkManager.Current.DisableFilter(AbpDataFilters.MustHaveTenant, AbpDataFilters.MayHaveTenant))
+            {
+                var list = await _appItemsListRepository.GetAll()
+                    .FirstOrDefaultAsync(x => x.Id == itemListId && x.TenantId == AbpSession.TenantId);
+                if (list == null || string.IsNullOrWhiteSpace(list.SSIN))
+                    throw new UserFriendlyException("Item list not found.");
+                var published = await _appMarketplaceItemListRepository.GetAll()
+                    .FirstOrDefaultAsync(x => x.SSIN == list.SSIN);
+                if ((published != null && published.TenantOwner != AbpSession.TenantId) ||
+                    (published == null && await IsUsedByOtherCustomers(list.SSIN)))
+                    throw new UserFriendlyException("Only the list owner can discontinue this list.");
+
+                var itemStatus = await _sycEntityObjectStatusesAppService.GetAll(
+                    new GetAllSycEntityObjectStatusesInput { SydObjectCodeFilter = "ITEM", CodeFilter = "DISCONTINUED" });
+                var listStatus = await _sycEntityObjectStatusesAppService.GetAll(
+                    new GetAllSycEntityObjectStatusesInput { SydObjectCodeFilter = "ITEMS-LIST", CodeFilter = "DISCONTINUED" });
+                var itemStatusId = itemStatus.Items.FirstOrDefault()?.SycEntityObjectStatus.Id;
+                var listStatusId = listStatus.Items.FirstOrDefault()?.SycEntityObjectStatus.Id;
+                if (!itemStatusId.HasValue || !listStatusId.HasValue)
+                    throw new UserFriendlyException("The discontinued item or item list status is not configured.");
+                var copies = await _appItemsListRepository.GetAll().Where(x => x.SSIN == list.SSIN).ToListAsync();
+                var entityIds = copies.Select(x => x.EntityId).ToList();
+                var copyIds = copies.Select(x => x.Id).ToList();
+                var itemSSINs = await _appItemsListDetailRepository.GetAll()
+                    .Where(x => copyIds.Contains(x.ItemsListId))
+                    .Select(x => x.ItemSSIN != null && x.ItemSSIN != "" ? x.ItemSSIN : x.ItemFK.SSIN).Distinct().ToListAsync();
+                itemSSINs = itemSSINs.Where(x => !string.IsNullOrWhiteSpace(x)).ToList();
+                var listEntities = await _appEntityRepository.GetAll()
+                    .Where(x => entityIds.Contains(x.Id)).ToListAsync();
+                foreach (var entity in listEntities)
+                {
+                    entity.EntityObjectStatusCode = "DISCONTINUED";
+                    entity.EntityObjectStatusId = listStatusId;
+                }
+                var itemEntities = await _appEntityRepository.GetAll()
+                    .Where(x => !entityIds.Contains(x.Id) && itemSSINs.Contains(x.SSIN) && x.ObjectCode == "ITEM").ToListAsync();
+                foreach (var entity in itemEntities)
+                {
+                    entity.EntityObjectStatusCode = "DISCONTINUED";
+                    entity.EntityObjectStatusId = itemStatusId;
+                }
+                var marketItems = await _appMarketplaceItem.GetAll()
+                    .Where(x => itemSSINs.Contains(x.SSIN)).ToListAsync();
+                foreach (var item in marketItems)
+                {
+                    item.EntityObjectStatusCode = "DISCONTINUED";
+                    item.EntityObjectStatusId = itemStatusId;
+                }
+                if (published != null)
+                {
+                    published.EntityObjectStatusCode = "DISCONTINUED";
+                    published.EntityObjectStatusId = listStatusId;
+                }
+            }
         }
 
         [AbpAuthorize(AppPermissions.Pages_AppItemsLists_Delete)]
         public async Task DeleteItem(long[] inputIds)
         {
-            foreach (var id in inputIds)
-            {
-                await _appItemsListDetailRepository.DeleteAsync(id);
-            }
+            var ids = (inputIds ?? Array.Empty<long>()).Distinct().ToArray();
+            if (ids.Length == 0) return;
+
+            // Detail IDs belong to lists, so validate the parent for every requested row.
+            var details = await (from detail in _appItemsListDetailRepository.GetAll()
+                                 join list in _appItemsListRepository.GetAll() on detail.ItemsListId equals list.Id
+                                 where ids.Contains(detail.Id) && list.TenantId == AbpSession.TenantId
+                                 select new { detail.Id, list.EntityFk.EntityObjectStatusCode }).ToListAsync();
+            if (details.Count != ids.Length)
+                throw new UserFriendlyException("One or more item list entries could not be found.");
+            if (details.Any(x => x.EntityObjectStatusCode == "DISCONTINUED"))
+                throw new UserFriendlyException("A discontinued list cannot be changed.");
+
+            await _appItemsListDetailRepository.DeleteAsync(x => ids.Contains(x.Id));
         }
 
         public async Task<FileDto> GetAppItemsListsToExcel(GetAllAppItemsListsForExcelInput input)
@@ -1371,8 +1517,8 @@ namespace onetouch.AppItemsLists
                 var appItemList = await _appItemsListRepository.GetAll().AsNoTracking().FirstOrDefaultAsync(x => x.Id == itemListId && x.TenantId == AbpSession.TenantId);
                 if (appItemList != null)
                 {
-                    var appMarketplaceItemList = await _appMarketplaceItemListRepository.GetAll().Include(z => z.ItemSharingFkList).Where(x => x.Code == appItemList.SSIN).FirstOrDefaultAsync();
-                    if (appMarketplaceItemList != null)
+                    var appMarketplaceItemList = await _appMarketplaceItemListRepository.GetAll().Include(z => z.ItemSharingFkList).Where(x => x.Code == appItemList.SSIN && x.TenantOwner == AbpSession.TenantId).FirstOrDefaultAsync();
+                    if (appMarketplaceItemList != null && appMarketplaceItemList.EntityObjectStatusCode != "DISCONTINUED")
                     {
 
                         appMarketplaceItemList.SharingLevel = (appMarketplaceItemList.ItemSharingFkList != null && appMarketplaceItemList.ItemSharingFkList.Count > 0) ? byte.Parse(2.ToString()) : byte.Parse(1.ToString());
@@ -1391,7 +1537,8 @@ namespace onetouch.AppItemsLists
                 var appItemList = await _appItemsListRepository.GetAll().AsNoTracking().FirstOrDefaultAsync(x => x.Id == itemListId && x.TenantId == AbpSession.TenantId);
                 if (appItemList != null)
                 {
-                    var appMarketplaceItemList = await _appMarketplaceItemListRepository.GetAll().Where(x => x.Code == appItemList.SSIN).FirstOrDefaultAsync();
+                    await EnsureCanStopSharing(appItemList);
+                    var appMarketplaceItemList = await _appMarketplaceItemListRepository.GetAll().Where(x => x.Code == appItemList.SSIN && x.TenantOwner == AbpSession.TenantId).FirstOrDefaultAsync();
                     if (appMarketplaceItemList != null)
                     {
                         appMarketplaceItemList.SharingLevel = 4;
@@ -1410,7 +1557,8 @@ namespace onetouch.AppItemsLists
                 var appItemList = await _appItemsListRepository.GetAll().AsNoTracking().FirstOrDefaultAsync(x => x.Id == itemListId && x.TenantId == AbpSession.TenantId);
                 if (appItemList != null)
                 {
-                    var appMarketplaceItemList = await _appMarketplaceItemListRepository.GetAll().Where(x => x.Code == appItemList.SSIN).FirstOrDefaultAsync();
+                    await EnsureCanStopSharing(appItemList);
+                    var appMarketplaceItemList = await _appMarketplaceItemListRepository.GetAll().Where(x => x.Code == appItemList.SSIN && x.TenantOwner == AbpSession.TenantId).FirstOrDefaultAsync();
                     if (appMarketplaceItemList != null)
                     {
                         appMarketplaceItemList.SharingLevel = 3;
@@ -1460,6 +1608,9 @@ namespace onetouch.AppItemsLists
                 if (itemsList == null)
                     throw new UserFriendlyException("The product list could not be found for this tenant.");
 
+                if (itemsList.EntityFk?.EntityObjectStatusCode == "DISCONTINUED")
+                    throw new UserFriendlyException("A discontinued list cannot be shared or synchronized.");
+
                 //get entityRelation
                 AppEntitiesRelationship entitiesRelationship = await _appEntitiesRelationshipRepository.GetAll().AsNoTracking().FirstOrDefaultAsync(x => x.EntityId == itemsList.EntityId);
 
@@ -1468,6 +1619,10 @@ namespace onetouch.AppItemsLists
                 //if (entitiesRelationship != null)
                 //publishItemsList = await _appMarketplaceItemListRepository.GetAll().FirstOrDefaultAsync(x => x.Id == entitiesRelationship.RelatedEntityId);
                 publishItemsList = await _appMarketplaceItemListRepository.GetAll().FirstOrDefaultAsync(x => x.SSIN == itemsList.SSIN);
+                if (publishItemsList != null && publishItemsList.TenantOwner != AbpSession.TenantId)
+                    throw new UserFriendlyException("Only the owner can share this list.");
+                if (!input.SyncProductList && (input.SharingLevel == 0 || input.SharingLevel == 3 || input.SharingLevel == 4))
+                    await EnsureCanStopSharing(itemsList);
 
                 if (publishItemsList == null || publishItemsList.Id == 0)
                 {
@@ -1670,20 +1825,20 @@ namespace onetouch.AppItemsLists
 
         }
         //MMT-2
-        [AbpAuthorize(AppPermissions.Pages_AccountInfo_Publish)]
+        [AbpAuthorize(AppPermissions.Pages_AppItemsLists_Publish)]
         public async Task UnPublish(EntityDto<long> input)
         {
             using (UnitOfWorkManager.Current.DisableFilter(AbpDataFilters.MustHaveTenant, AbpDataFilters.MayHaveTenant))
             {
-                var itemsList = await _appItemsListRepository.GetAll()
-                    .AsNoTracking().FirstOrDefaultAsync(x => x.Id == input.Id);
+                var list = await _appItemsListRepository.GetAll()
+                    .FirstOrDefaultAsync(x => x.Id == input.Id && x.TenantId == AbpSession.TenantId);
+                if (list == null)
+                    throw new UserFriendlyException("Item list not found.");
+                if (await IsUsedByOtherCustomers(list.SSIN))
+                    throw new UserFriendlyException("This list is used by other customers. Discontinue it instead.");
 
-                //get entityRelation
-                AppEntitiesRelationship entitiesRelationship = await _appEntitiesRelationshipRepository.GetAll().AsNoTracking().FirstOrDefaultAsync(x => x.EntityId == itemsList.EntityId);
-
-                //get publishedItemsList
-                var publishItemsList = await _appItemsListRepository.GetAll().AsNoTracking().FirstOrDefaultAsync(x => x.EntityId == entitiesRelationship.RelatedEntityId);
-                await Delete(new EntityDto<long> { Id = (long)publishItemsList.Id });
+                await RemovePublishedList(list);
+                list.SharingLevel = 0;
             }
         }
         //public async Task<List<LookupLabelDto>> SearchForDropDown(string search, ItemsListFilterTypesEnum filterType )
@@ -1713,7 +1868,7 @@ namespace onetouch.AppItemsLists
             {
                 int retutnval = 0;
                 var itmList = await _appMarketplaceItemListRepository.GetAll().Where(z => z.Id == appItemListId).Include(z => z.AppItemsListDetails).FirstOrDefaultAsync();
-                if (itmList == null)
+                if (itmList == null || itmList.EntityObjectStatusCode == "DISCONTINUED")
                     return retutnval;
                 else
                 {

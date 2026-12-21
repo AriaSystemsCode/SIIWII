@@ -2117,6 +2117,12 @@
 		<text name="EnterAccountName">Enter account name</text>
 		<text name="NoListingsInThisProductList.CannotPrint.">No listings in this product list. Cannot print.</text>
 		<text name="DeleteThisList">Delete this list</text>
+        <text name="Discontinue">Discontinue</text>
+        <text name="DISCONTINUED">Discontinued</text>
+        <text name="ItemListUsedByCustomers">This list is used by other customers and cannot be deleted. Discontinue it instead.</text>
+        <text name="ConfirmDiscontinueItemList">Discontinue this list and its related products for all customers?</text>
+        <text name="ItemListDiscontinued">The list was discontinued.</text>
+        <text name="ItemListDeleteWarning">Sharing will be stopped and the list will be moved to Private before it is deleted. This cannot be undone.</text>
 		<text name="EditProductsList">Edit product list</text>
 		<text name="MyItemsList">My product lists</text>
 		<text name="Savedsuccessfully,AreYouWantToPublishThisList?">Saved successfully, Are you want to publish this list ?</text>

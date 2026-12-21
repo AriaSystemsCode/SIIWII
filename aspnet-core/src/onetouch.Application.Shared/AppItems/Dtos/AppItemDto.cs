@@ -13,6 +13,7 @@ namespace onetouch.AppItems.Dtos
 
         public decimal Price { get; set; }
         
+        public string StatusCode { get; set; }
         public bool Published { get; set; }
 
         public bool Listed { get; set; }

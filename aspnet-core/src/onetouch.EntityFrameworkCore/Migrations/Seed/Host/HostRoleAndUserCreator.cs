@@ -734,6 +734,20 @@ namespace onetouch.Migrations.Seed.Host
                     }
                 }
             }
+            foreach (var code in new[] { "ITEM", "ITEMS-LIST" })
+            {
+                var statusObject = _context.SydObjects.IgnoreQueryFilters().FirstOrDefault(x => x.Code == code);
+                if (statusObject != null && !_context.SycEntityObjectStatuses.IgnoreQueryFilters()
+                    .Any(x => x.TenantId == null && x.ObjectId == statusObject.Id && x.Code == "DISCONTINUED" && !x.IsDeleted))
+                {
+                    _context.SycEntityObjectStatuses.Add(new SystemObjects.SycEntityObjectStatus
+                    {
+                        Code = "DISCONTINUED", Name = "Discontinued", ObjectId = statusObject.Id,
+                        ObjectCode = statusObject.Code, IsDefault = false
+                    });
+                    _context.SaveChanges();
+                }
+            }
             #endregion add missing entity object types
             //MMT33[Start]
             #region Add  sycEntityObject status for listing

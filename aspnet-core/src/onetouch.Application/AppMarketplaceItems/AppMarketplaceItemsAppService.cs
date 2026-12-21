@@ -342,6 +342,7 @@ namespace onetouch.AppMarketplaceItems
                         x.ItemPricesFkList,
                         x.TenantOwner,
                         x.SSIN,
+                        x.EntityObjectStatusCode,
                         x.ManufacturerCode,
                         defaultMsrp = x.ItemPricesFkList.FirstOrDefault(a => a.Code == "MSRP" && a.IsDefault == true)
                     })
@@ -464,6 +465,7 @@ namespace onetouch.AppMarketplaceItems
                     {
                         AppItem = new AppItemDto
                         {
+                            StatusCode = o.Item.EntityObjectStatusCode,
                             ManufacturerCode = o.Item.ManufacturerCode,
                             SellerName = o.SellerName,
                             SSIN = o.Item.Code,

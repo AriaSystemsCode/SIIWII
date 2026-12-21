@@ -32,6 +32,7 @@ namespace onetouch.AppItemsLists
         Task MarItemsAs(long itemListId, long itemId, StateEnum state);
         
         Task Delete(EntityDto<long> input);
+        Task DiscontinueItemList(long itemListId);
 
         Task<FileDto> GetAppItemsListsToExcel(GetAllAppItemsListsForExcelInput input);
 

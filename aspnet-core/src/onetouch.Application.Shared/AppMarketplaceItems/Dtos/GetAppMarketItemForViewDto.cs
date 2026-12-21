@@ -56,6 +56,7 @@ namespace onetouch.AppMarketplaceItems.Dtos
     }
     public class AppMarketplaceItemForViewDto : GetAppMarketplaceItemDto
     {
+        public string StatusCode { get; set; }
         //I49-MMT[Start]
         public string BrandAttchment { set; get; } 
         //I49-MMT[End]
