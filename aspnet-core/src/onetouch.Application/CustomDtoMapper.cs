@@ -896,7 +896,8 @@ namespace onetouch
                 .ForMember(a => a.EntityObjectStatusId, b => b.MapFrom(ent => ent.EntityFk.EntityObjectStatusId))
                 .ForMember(a => a.EntityObjectTypeCode, b => b.MapFrom(ent => ent.EntityFk.EntityObjectTypeCode))
                 .ForMember(a => a.ObjectId, b => b.MapFrom(ent => ent.EntityFk.ObjectId))
-                .ForMember(a => a.EntityObjectTypeId, b => b.MapFrom(ent => ent.EntityFk.EntityObjectTypeId)).ReverseMap();
+                .ForMember(a => a.EntityObjectTypeId, b => b.MapFrom(ent => ent.EntityFk.EntityObjectTypeId))
+                .ForMember(a => a.ItemSharingFkList, b => b.Ignore()).ReverseMap();
 
             configuration.CreateMap<AppItemsListDetail, AppMarketplaceItemsListDetails>();
             configuration.CreateMap<AppMarketplaceItemsListDetails, AppItemsListDetail>();
