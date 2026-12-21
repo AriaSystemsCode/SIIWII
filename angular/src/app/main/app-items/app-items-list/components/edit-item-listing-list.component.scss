@@ -53,6 +53,10 @@
   white-space: nowrap;
 }
 
+.status-text.status-discontinued {
+  color: #a15c00;
+}
+
 /* SHARE LEVEL */
 .share-level span {
   display: inline-flex;
@@ -481,6 +485,12 @@
   padding: 10px 16px;
   white-space: normal;
   word-break: break-word;
+}
+
+.dropdown-action-btn li a.disabled-list-action {
+  color: #929292;
+  cursor: not-allowed;
+  background: transparent;
 }
 
 .rtl-layout .dropdown-action-btn {

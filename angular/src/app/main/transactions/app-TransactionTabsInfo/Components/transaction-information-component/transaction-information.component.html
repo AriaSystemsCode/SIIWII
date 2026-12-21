@@ -339,13 +339,13 @@
                                 <div class="col-md-4 col-12">
                                     <label class="form-label text-nowrap">{{'ProductCode' | localize}}</label>
                                     <p-dropdown [options]="displayedVariations" [filter]="true"
-                                        optionLabel="appItem.manufacturerCode" [placeholder]="'PleaseSelect' | localize"
+                                        optionLabel="appItem.manufacturerCode" optionDisabled="disabled" [placeholder]="'PleaseSelect' | localize"
                                         (onFilter)="handleVarSearch($event, dropdown)"
                                         formControlName="selectedVariation" (onChange)="onVariationSelect($event)"
                                         #dropdown>
                                         <!-- Custom item template -->
                                         <ng-template let-option pTemplate="item">
-                                            <div>{{ option.appItem.manufacturerCode }} </div>
+                                            <div>{{ option.appItem.manufacturerCode }} <span *ngIf="option.disabled">· {{ 'DISCONTINUED' | localize }}</span></div>
                                         </ng-template>
 
                                         <!-- Custom footer template for "Show More" button -->

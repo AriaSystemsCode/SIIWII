@@ -22119,6 +22119,10 @@ export class AppItemsListsServiceProxy {
      * @param status (optional) 
      * @return Success
      */
+    discontinueItemList(itemListId: number): Observable<void> {
+        return this.http.post<void>(this.baseUrl + "/api/services/app/AppItemsLists/DiscontinueItemList?itemListId=" + encodeURIComponent("" + itemListId), null);
+    }
+
     changeStatus(itemListId: number | undefined, status: string | null | undefined): Observable<void> {
         let url_ = this.baseUrl + "/api/services/app/AppItemsLists/ChangeStatus?";
         if (itemListId === null)
@@ -86160,6 +86164,7 @@ export class AppItemDto implements IAppItemDto {
     name!: string | undefined;
     description!: string | undefined;
     price!: number;
+    statusCode!: string | undefined;
     published!: boolean;
     listed!: boolean;
     imageUrl!: string | undefined;
@@ -86238,6 +86243,7 @@ export interface IAppItemDto {
     name: string | undefined;
     description: string | undefined;
     price: number;
+    statusCode?: string;
     published: boolean;
     listed: boolean;
     imageUrl: string | undefined;
@@ -88936,6 +88942,7 @@ export class PublishItemOptions implements IPublishItemOptions {
     message!: string | undefined;
     itemSharing!: ItemSharingDto[] | undefined;
     numberOfSubscribers!: number;
+    usedByOtherCustomers?: boolean;
 
     [key: string]: any;
 
@@ -88964,6 +88971,7 @@ export class PublishItemOptions implements IPublishItemOptions {
                     this.itemSharing!.push(ItemSharingDto.fromJS(item));
             }
             this.numberOfSubscribers = _data["numberOfSubscribers"];
+            this.usedByOtherCustomers = _data["usedByOtherCustomers"] === true;
         }
     }
 
@@ -89001,6 +89009,7 @@ export interface IPublishItemOptions {
     message: string | undefined;
     itemSharing: ItemSharingDto[] | undefined;
     numberOfSubscribers: number;
+    usedByOtherCustomers?: boolean;
 
     [key: string]: any;
 }
@@ -91355,6 +91364,8 @@ export class AppItemsListDto implements IAppItemsListDto {
     description!: string | undefined;
     sharingLevel!: number | undefined;
     published!: boolean;
+    usedByOtherCustomers!: boolean;
+    ssin!: string | undefined;
     creationTime!: moment.Moment;
     creatorUserName!: string | undefined;
     imgURL!: string | undefined;
@@ -91386,6 +91397,8 @@ export class AppItemsListDto implements IAppItemsListDto {
             this.description = _data["description"];
             this.sharingLevel = _data["sharingLevel"];
             this.published = _data["published"];
+            this.usedByOtherCustomers = _data["usedByOtherCustomers"] === true;
+            this.ssin = _data["ssin"];
             this.creationTime = _data["creationTime"] ? moment(_data["creationTime"].toString()) : <any>undefined;
             this.creatorUserName = _data["creatorUserName"];
             this.imgURL = _data["imgURL"];
@@ -91433,6 +91446,8 @@ export interface IAppItemsListDto {
     description: string | undefined;
     sharingLevel: number | undefined;
     published: boolean;
+    usedByOtherCustomers?: boolean;
+    ssin?: string;
     creationTime: moment.Moment;
     creatorUserName: string | undefined;
     imgURL: string | undefined;
@@ -91647,6 +91662,7 @@ export class CreateOrEditAppItemsListItemDto implements ICreateOrEditAppItemsLis
     imageURL!: string | undefined;
     state!: StateEnum;
     itemSSIN!: string | undefined;
+    statusCode?: string;
     id!: number;
 
     [key: string]: any;
@@ -91851,6 +91867,7 @@ export class CreateOrEditAppItemsListDto implements ICreateOrEditAppItemsListDto
     description!: string | undefined;
     sharingLevel!: number;
     published!: boolean;
+    usedByOtherCustomers!: boolean;
     creationTime!: moment.Moment;
     appItemsListItems!: PagedResultDtoOfCreateOrEditAppItemsListItemDto;
     users!: UserInfoDto[] | undefined;
@@ -91882,6 +91899,7 @@ export class CreateOrEditAppItemsListDto implements ICreateOrEditAppItemsListDto
             this.description = _data["description"];
             this.sharingLevel = _data["sharingLevel"];
             this.published = _data["published"];
+            this.usedByOtherCustomers = _data["usedByOtherCustomers"] === true;
             this.creationTime = _data["creationTime"] ? moment(_data["creationTime"].toString()) : <any>undefined;
             this.appItemsListItems = _data["appItemsListItems"] ? PagedResultDtoOfCreateOrEditAppItemsListItemDto.fromJS(_data["appItemsListItems"]) : <any>undefined;
             if (Array.isArray(_data["users"])) {
@@ -91937,6 +91955,7 @@ export interface ICreateOrEditAppItemsListDto {
     description: string | undefined;
     sharingLevel: number;
     published: boolean;
+    usedByOtherCustomers?: boolean;
     creationTime: moment.Moment;
     appItemsListItems: PagedResultDtoOfCreateOrEditAppItemsListItemDto;
     users: UserInfoDto[] | undefined;
@@ -93048,6 +93067,7 @@ export interface IMarketplaceExtraDataAttrDto {
 }
 
 export class AppMarketplaceItemForViewDto implements IAppMarketplaceItemForViewDto {
+    statusCode!: string | undefined;
     brandAttchment!: string | undefined;
     brand!: string | undefined;
     productLabel!: string | undefined;
@@ -93123,6 +93143,7 @@ export class AppMarketplaceItemForViewDto implements IAppMarketplaceItemForViewD
                 if (_data.hasOwnProperty(property))
                     this[property] = _data[property];
             }
+            this.statusCode = _data["statusCode"];
             this.brandAttchment = _data["brandAttchment"];
             this.brand = _data["brand"];
             this.productLabel = _data["productLabel"];
@@ -93264,6 +93285,7 @@ export class AppMarketplaceItemForViewDto implements IAppMarketplaceItemForViewD
             if (this.hasOwnProperty(property))
                 data[property] = this[property];
         }
+        data["statusCode"] = this.statusCode;
         data["brandAttchment"] = this.brandAttchment;
         data["brand"] = this.brand;
         data["productLabel"] = this.productLabel;
@@ -93394,6 +93416,7 @@ export class AppMarketplaceItemForViewDto implements IAppMarketplaceItemForViewD
 }
 
 export interface IAppMarketplaceItemForViewDto {
+    statusCode?: string | undefined;
     brandAttchment: string | undefined;
     brand: string | undefined;
     productLabel: string | undefined;

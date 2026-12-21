@@ -101,6 +101,7 @@ export class ShareListingComponent extends AppComponentBase implements OnInit {
     }
 
     publishListing() {
+        if (this.PublishAppItemListingService.screen === 2 && this.publishItemOptions?.usedByOtherCustomers && !this.sharingOptionsChanged && (this.PublishAppItemListingService.sharingStatus === 1 || this.PublishAppItemListingService.sharingStatus === 2)) return;
         if (this.saving) {
             return;
         }

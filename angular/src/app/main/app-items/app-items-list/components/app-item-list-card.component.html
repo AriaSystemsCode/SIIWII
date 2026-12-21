@@ -42,10 +42,9 @@
                       <p
                         class="mb-2 font-weight-bold"
                         *ngIf="
-                            mainFilterType == ItemsListFilterTypesEnum.MyItemsList &&
                             item?.appItemsList?.statusCode
                         "
-                        [ngClass]="{'text-success' : item?.appItemsList?.statusCode }"
+                        [ngClass]="{'text-success' : item?.appItemsList?.statusCode && item?.appItemsList?.statusCode !== 'DISCONTINUED', 'text-warning' : item?.appItemsList?.statusCode === 'DISCONTINUED'}"
                     >
                         {{ item?.appItemsList?.statusCode | localize | titlecase }}
                     </p>
@@ -84,7 +83,7 @@
                                 >
                             </li>
                          
-                            <li *ngIf="canEdit && mainFilterType == ItemsListFilterTypesEnum.MyItemsList">
+                            <li *ngIf="canEdit && mainFilterType == ItemsListFilterTypesEnum.MyItemsList && item?.appItemsList?.statusCode !== 'DISCONTINUED'">
                                 <a
                                     href="javascript:;"
                                     [routerLink]="[
@@ -99,13 +98,21 @@
                                     "PrintLinesheet" | localize
                                 }}</a>
                             </li>
-                            <li *ngIf="canDelete && mainFilterType == ItemsListFilterTypesEnum.MyItemsList">
+                            <li *ngIf="canDelete && mainFilterType == ItemsListFilterTypesEnum.MyItemsList && item?.appItemsList?.usedByOtherCustomers">
+                                <a class="disabled-list-action" role="link" [attr.title]="'ItemListUsedByCustomers' | localize" aria-disabled="true">
+                                    {{ 'DeleteThisList' | localize }}
+                                </a>
+                            </li>
+                            <li *ngIf="canEdit && mainFilterType == ItemsListFilterTypesEnum.MyItemsList && item?.appItemsList?.usedByOtherCustomers && item?.appItemsList?.statusCode?.toUpperCase() !== 'DISCONTINUED'">
+                                <a href="javascript:;" (click)="discontinueMe.emit()">{{ 'Discontinue' | localize }}</a>
+                            </li>
+                            <li *ngIf="canDelete && mainFilterType == ItemsListFilterTypesEnum.MyItemsList && !item?.appItemsList?.usedByOtherCustomers">
                                 <a href="javascript:;" (click)="deleteList()">{{
                                     "DeleteThisList" | localize
                                 }}</a>
                             </li>
 
-                            <li *ngIf="item?.appItemsList?.itemsCount > 0 && item?.appItemsList?.tenantId == null">
+                            <li *ngIf="item?.appItemsList?.itemsCount > 0 && item?.appItemsList?.tenantId == null && item?.appItemsList?.statusCode !== 'DISCONTINUED'">
                                 <a href="javascript:;" (click)="sync(item?.appItemsList?.id , item?.appItemsList?.itemsCount)">{{
                                     "SyncToMyProducts" | localize
                                 }}</a>
@@ -174,4 +181,4 @@
         <div class="d-flex justify-content-center btns" >
           <button  (click)="alreadyCopied = false;" label="Ok" class="p-button-text" >{{'Ok' | localize}}</button>
         </div>
-      </p-dialog>  
+      </p-dialog>

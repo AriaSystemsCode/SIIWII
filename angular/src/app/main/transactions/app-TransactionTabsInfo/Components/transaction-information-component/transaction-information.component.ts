@@ -260,7 +260,7 @@ export class TransactionInformationComponent
         }
 
         // Update displayed variations
-        this.displayedVariations = [...this.allVariations];
+        this.displayedVariations = this.allVariations.map(item => ({ ...item, disabled: item.appItem?.statusCode === "DISCONTINUED" }));
       });
   }
 
@@ -281,6 +281,7 @@ export class TransactionInformationComponent
 
 
   onVariationSelect(event: any) {
+    if (event.value?.disabled || event.value?.appItem?.statusCode === "DISCONTINUED") return;
     // Reset quantity and price when a new variation is selected  
     this.getProductDetailsForView(event.value.appItem.id)
     this.selectedMainImgProduct = event.value.appItem.imageUrl
