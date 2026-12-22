@@ -499,11 +499,10 @@ namespace onetouch.AppItemsLists
                 }
                 //MMT33-2
                 output.ShowSync = false;
-                var marketplaceItemList = await _appMarketplaceItemListRepository.GetAll()
-                    .AsNoTracking()
-                    .FirstOrDefaultAsync(a => a.Code == appItemsList.SSIN);
+                var marketplaceItemList = await FindPublishedList(appItemsList);
                 if (marketplaceItemList != null)
                 {
+                    output.AppItemsList.UsersCount = marketplaceItemList.ItemSharingFkList.Count(x => x.SharedUserId.HasValue);
                     if (marketplaceItemList.TimeStamp < appItemsList.TimeStamp)
                         output.ShowSync = true;
 
@@ -724,9 +723,10 @@ namespace onetouch.AppItemsLists
                 output.ShowSync = false;
                 if (appItemsList.SSIN != null)
                 {
-                    var marketplaceItemList = await _appMarketplaceItemListRepository.GetAll().Where(a => a.Code == appItemsList.SSIN).FirstOrDefaultAsync();
+                    var marketplaceItemList = await FindPublishedList(appItemsList);
                     if (marketplaceItemList != null)
                     {
+                        output.AppItemsList.UsersCount = marketplaceItemList.ItemSharingFkList.Count(x => x.SharedUserId.HasValue);
                         if (marketplaceItemList.TimeStamp < appItemsList.TimeStamp)
                             output.ShowSync = true;
 
@@ -1163,6 +1163,20 @@ namespace onetouch.AppItemsLists
             }
         }
 
+        private async Task<AppMarketplaceItemLists.AppMarketplaceItemLists> FindPublishedList(AppItemsList localList)
+        {
+            var relationship = await _appEntitiesRelationshipRepository.GetAll().AsNoTracking()
+                .FirstOrDefaultAsync(x => x.EntityId == localList.EntityId && x.EntityTable == "AppItemsLists");
+            var publishedLists = _appMarketplaceItemListRepository.GetAll().AsNoTracking()
+                .Include(x => x.ItemSharingFkList).ThenInclude(x => x.UserFk)
+                .Where(x => x.TenantOwner == localList.TenantId);
+            var published = relationship == null ? null : await publishedLists
+                .FirstOrDefaultAsync(x => x.Id == relationship.RelatedEntityId);
+            if (published == null && !string.IsNullOrWhiteSpace(localList.SSIN))
+                published = await publishedLists.FirstOrDefaultAsync(x => x.SSIN == localList.SSIN || x.Code == localList.SSIN);
+            return published;
+        }
+
         public async Task<PublishItemOptions> GetPublishOptions(EntityDto<long> input)
         {
             using (UnitOfWorkManager.Current.DisableFilter(AbpDataFilters.MustHaveTenant, AbpDataFilters.MayHaveTenant))
@@ -1173,22 +1187,7 @@ namespace onetouch.AppItemsLists
                 AppMarketplaceItemLists.AppMarketplaceItemLists marketplaceList = null;
                 if (localList != null)
                 {
-                    var relationship = await _appEntitiesRelationshipRepository.GetAll()
-                        .AsNoTracking()
-                        .FirstOrDefaultAsync(x => x.EntityId == localList.EntityId);
-                    if (relationship != null)
-                    {
-                        marketplaceList = await _appMarketplaceItemListRepository.GetAll()
-                            .Include(x => x.ItemSharingFkList).ThenInclude(x => x.UserFk)
-                            .FirstOrDefaultAsync(x => x.Id == relationship.RelatedEntityId && x.TenantOwner == AbpSession.TenantId);
-                    }
-
-                    if (marketplaceList == null && !string.IsNullOrWhiteSpace(localList.SSIN))
-                    {
-                        marketplaceList = await _appMarketplaceItemListRepository.GetAll()
-                            .Include(x => x.ItemSharingFkList).ThenInclude(x => x.UserFk)
-                            .FirstOrDefaultAsync(x => x.SSIN == localList.SSIN && x.TenantOwner == AbpSession.TenantId);
-                    }
+                    marketplaceList = await FindPublishedList(localList);
                 }
                 else
                 {
