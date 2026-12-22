@@ -61,9 +61,14 @@ export class ShareListingComponent extends AppComponentBase implements OnInit {
                 ? this.PublishAppItemListingService.sharingStatus
                 : 1;
         this.PublishAppItemListingService.sharingStatus = currentSharingLevel;
-        const isPrivateOrUnpublishedProduct = this.PublishAppItemListingService.screen === 1 &&
-            (currentSharingLevel === 0 || currentSharingLevel === 3);
-        this.publishItemOptions.sharingLevel = isPrivateOrUnpublishedProduct ? 1 : currentSharingLevel;
+        if (this.PublishAppItemListingService.screen === 2 &&
+            (currentSharingLevel === 0 || currentSharingLevel === 3 || currentSharingLevel === 4)) {
+            this.publishItemOptions.sharingLevel = this.publishItemOptions.itemSharing.length > 0 ? 2 : 1;
+        } else {
+            const isPrivateOrUnpublishedProduct = this.PublishAppItemListingService.screen === 1 &&
+                (currentSharingLevel === 0 || currentSharingLevel === 3);
+            this.publishItemOptions.sharingLevel = isPrivateOrUnpublishedProduct ? 1 : currentSharingLevel;
+        }
 
         if (this.publishItemOptions.itemSharing !== undefined && this.publishItemOptions.itemSharing !== null) {
             this.PublishAppItemListingService.itemSharing = this.publishItemOptions.itemSharing;
