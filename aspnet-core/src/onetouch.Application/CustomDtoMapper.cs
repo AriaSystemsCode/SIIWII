@@ -855,7 +855,9 @@ namespace onetouch
             configuration.CreateMap<AppTransactionHeaders, GetOrderDetailsForViewDto>()
             .ForMember(a => a.AppTransactionsDetails, b => b.MapFrom(ent => ent.AppTransactionDetails));
 
-            configuration.CreateMap<AppMarketplaceItemSharings, ItemSharingDto>();
+            configuration.CreateMap<AppMarketplaceItemSharings, ItemSharingDto>()
+                .ForMember(d => d.SharedUserName, s => s.MapFrom(ss => ss.UserFk.Name))
+                .ForMember(d => d.SharedUserSureName, s => s.MapFrom(ss => ss.UserFk.Surname));
             configuration.CreateMap<ItemSharingDto, AppMarketplaceItemSharings>();
             configuration.CreateMap<AppItemSizeScalesHeader, AppMarketplaceItemSizeScaleHeaders>();
             configuration.CreateMap<AppMarketplaceItemSizeScaleHeaders, AppItemSizeScalesHeader>();
