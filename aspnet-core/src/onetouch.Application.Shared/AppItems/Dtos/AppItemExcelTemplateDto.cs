@@ -158,6 +158,7 @@ namespace onetouch.AppItems.Dtos
     }
     public partial class AppItemExcelResultsDTO
     {
+        public List<AppItemImage> UploadedImages { get; set; }
         public ExcelLogDto ExcelLogDTO { get; set; }
         public Int32 TotalRecords { get; set; }
         public List<string> CodesFromList { get; set; }

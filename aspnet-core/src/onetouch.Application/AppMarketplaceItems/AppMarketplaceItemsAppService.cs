@@ -44,6 +44,7 @@ using Abp.EntityFrameworkCore.Uow;
 using onetouch.EntityFrameworkCore;
 using System.Linq.Expressions;
 using onetouch.AppSiiwiiTransaction.Dtos;
+[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("onetouch.Tests")]
 namespace onetouch.AppMarketplaceItems
 {
     public partial class AppMarketplaceItemsAppService : onetouchAppServiceBase, IAppMarketplaceItemsAppService
@@ -133,7 +134,10 @@ namespace onetouch.AppMarketplaceItems
                 return 0;
 
             var priceList = prices
-                .Where(x => x.Code == code && (buyerSSIN == null ? string.IsNullOrEmpty(x.BuyerSSIN) : x.BuyerSSIN == buyerSSIN))
+                .Where(x => buyerSSIN == null
+                    ? x.Code == code && string.IsNullOrEmpty(x.BuyerSSIN)
+                    : string.Equals(x.BuyerSSIN, buyerSSIN, StringComparison.OrdinalIgnoreCase)
+                        && (string.IsNullOrEmpty(code) || x.Code == code))
                 .OrderByDescending(x => x.IsDefault)
                 .ThenByDescending(x => x.Id)
                 .ToList();
@@ -185,7 +189,22 @@ namespace onetouch.AppMarketplaceItems
         }
         //Iteration#49,1 MMT 09/28/2025 Allow unauthenticated user to view the product marketplace browse page[Start]
         [AbpAllowAnonymous]
-       public async Task<PagedResultDto<GetAppMarketItemForViewDto>> GetAll(GetAllAppMarketItemsInput input)
+       public Task<PagedResultDto<GetAppMarketItemForViewDto>> GetAll(GetAllAppMarketItemsInput input)
+       {
+           return GetAllCore(input, null);
+       }
+
+        [Microsoft.AspNetCore.Mvc.NonAction]
+        public async Task<List<long>> GetMatchingDepartmentProductIds(GetAllAppMarketItemsInput input)
+        {
+            var ids = new List<long>();
+            // Department counts describe every department under the other active filters.
+            input.departmentFilters = Array.Empty<long>();
+            await GetAllCore(input, result => ids = result);
+            return ids;
+        }
+
+        private async Task<PagedResultDto<GetAppMarketItemForViewDto>> GetAllCore(GetAllAppMarketItemsInput input, Action<List<long>> collectIds)
        {
 
             var stopwatch = new System.Diagnostics.Stopwatch();
@@ -314,7 +333,10 @@ namespace onetouch.AppMarketplaceItems
                     input.ArrtibuteFilters = new List<ArrtibuteFilter>();
                 var attrs = input.ArrtibuteFilters.Select(r => r.ArrtibuteValueId).ToList();
                 #endregion
-                var filteredAppItems = _appMarketplaceItem.GetAll().AsNoTracking().Include(a => a.ItemPricesFkList.Where(a => a.Code == "MSRP"))
+                var filteredAppItems = _appMarketplaceItem.GetAll().AsNoTracking()
+                    .VisibleInMarketplace(input.SharingLevel, input.OnlyAvialbleStock, AbpSession.UserId,
+                        input.AccountSSIN == null ? AbpSession.TenantId : null, userId)
+                    .Include(a => a.ItemPricesFkList.Where(a => a.Code == "MSRP"))
                     //  .Join(_sycCurrencyExchangeRateRepository.GetAll(), price => price.CurrencyCode, exch => exch.CurrencyCode, (_price, _exch) => new
                     //   { currExchObj = _exch, priceObj = _price }))
 
@@ -366,7 +388,6 @@ namespace onetouch.AppMarketplaceItems
                 )
                 .WhereIf(input.AppItemListId != null && input.AppItemListId > 0, e => AppItemListDetails.Contains(e.Id))
                 .WhereIf(input.SelectorOnly == true && SelectedItems != null && SelectedItems.Count() > 0, e => SelectedItems.Contains(e.Id))
-                .WhereIf(input.OnlyAvialbleStock , z=> z.StockAvailability > 0)
                 //.WhereIf(input.VisibilityStatus > 0, e => e.PublishedListingItemFkList.Where(r => r.SharingLevel == input.VisibilityStatus).Count() > 0)
                 //.WhereIf(!string.IsNullOrEmpty(input.SharingLevel) , 
                 //e => (e.PublishedListingItemFkList != null && e.PublishedListingItemFkList.Count > 0 && input.PublishStatus == 1) || ((e.PublishedListingItemFkList == null || (e.PublishedListingItemFkList != null && e.PublishedListingItemFkList.Count == 0)) && input.PublishStatus == 2))
@@ -381,13 +402,7 @@ namespace onetouch.AppMarketplaceItems
                 // .WhereIf(input.ClassificationFilters != null && input.ClassificationFilters.Count() > 0, e => e.EntityFk.EntityClassifications.Where(r => input.ClassificationFilters.Contains(r.EntityObjectClassificationId)).Count() > 0)
                 .WhereIf(!string.IsNullOrWhiteSpace(input.Filter),
                 e => false || e.Name.Contains(input.Filter) || e.Code.Contains(input.Filter) || e.ManufacturerCode.Contains(input.Filter) || e.Description.Contains(input.Filter) ||
-                e.EntityExtraData.Where(a => a.AttributeValue.Contains(input.Filter)).Count() > 0 || e.ParentFkList.Where(z=>z.Code.Contains(input.Filter)).Count()>0)
-                .Where(x => x.ParentId == null &&
-                ((input.SharingLevel == SharingLevels.Public && x.SharingLevel == 1) ||
-                 (input.SharingLevel == SharingLevels.SharedWithMe && x.SharingLevel == 2 && x.ItemSharingFkList.Count(c => c.SharedUserId == AbpSession.UserId) > 0) ||
-                (input.SharingLevel == SharingLevels.PublicAndSharedWithMe && (x.SharingLevel == 1 ||
-                (x.SharingLevel == 2 && x.ItemSharingFkList.Count(c => c.SharedUserId == AbpSession.UserId) > 0))) ||
-                (userId != null && x.ItemSharingFkList.Count(c => c.SharedUserId == userId) > 0) || (input.AccountSSIN == null ? x.TenantOwner == AbpSession.TenantId : false)));
+                e.EntityExtraData.Where(a => a.AttributeValue.Contains(input.Filter)).Count() > 0 || e.ParentFkList.Where(z=>z.Code.Contains(input.Filter)).Count()>0);
 
                 //I50[Start]
                // filteredAppItems = filteredAppItems.Where(filterCondition);
@@ -448,6 +463,11 @@ namespace onetouch.AppMarketplaceItems
                              });
 
                 var hasPriceFilter = input.MinimumPrice != null || input.MaximumPrice != null;
+                if (collectIds != null && !hasPriceFilter)
+                {
+                    collectIds(await rawAppItemsQuery.Select(x => x.Item.Id).Distinct().ToListAsync());
+                    return new PagedResultDto<GetAppMarketItemForViewDto>(0, new List<GetAppMarketItemForViewDto>());
+                }
                 var totalCount = hasPriceFilter ? 0 : await rawAppItemsQuery.CountAsync();
                 var rawAppItems = hasPriceFilter
                     ? await rawAppItemsQuery.ToListAsync()
@@ -490,6 +510,11 @@ namespace onetouch.AppMarketplaceItems
                     .OrderBy(input.Sorting ?? "AppItem.id asc");
                 if (hasPriceFilter)
                     totalCount = orderedItemsFilter.Count();
+                if (collectIds != null)
+                {
+                    collectIds(orderedItemsFilter.Select(x => x.AppItem.Id).Distinct().ToList());
+                    return new PagedResultDto<GetAppMarketItemForViewDto>(0, new List<GetAppMarketItemForViewDto>());
+                }
                 var appItemsList = hasPriceFilter ? orderedItemsFilter.PageBy(input).ToList() : orderedItemsFilter.ToList();
                 //I48[Start]
                 
@@ -1780,6 +1805,14 @@ namespace onetouch.AppMarketplaceItems
                             !string.IsNullOrEmpty(input.BuyerAccountSSIN) &&
                             output.AppItem.MaxSpecialPrice > 0)
                         {
+                            var parentBuyerPrice = ResolveMarketplacePrice(
+                                appItem.ItemPricesFkList,
+                                "",
+                                currencyCode,
+                                exchangeRate,
+                                input.BuyerAccountSSIN,
+                                sellerCurrencyCode);
+
                             foreach (var variation in output.AppItem.variations ?? new List<MarketplaceExtraDataAttrDto>())
                             {
                                 foreach (var selectedValue in variation.selectedValues ?? new List<MarketplaceExtraDataSelectedValues>())
@@ -1791,7 +1824,23 @@ namespace onetouch.AppMarketplaceItems
 
                                         foreach (var value in attribute.Values ?? new List<MarketplaceLookupLabelDto>())
                                         {
-                                            if (value.Price <= 0)
+                                            var sizeItem = varAppItems.FirstOrDefault(item =>
+                                                string.Equals(item.SSIN, value.SSIN, StringComparison.OrdinalIgnoreCase));
+                                            var sizeBuyerPrice = sizeItem == null
+                                                ? 0
+                                                : ResolveMarketplacePrice(
+                                                    sizeItem.ItemPricesFkList,
+                                                    "",
+                                                    currencyCode,
+                                                    exchangeRate,
+                                                    input.BuyerAccountSSIN,
+                                                    sellerCurrencyCode);
+
+                                            if (sizeBuyerPrice > 0)
+                                                value.Price = sizeBuyerPrice;
+                                            else if (parentBuyerPrice > 0)
+                                                value.Price = parentBuyerPrice;
+                                            else if (value.Price <= 0)
                                                 value.Price = output.AppItem.MaxSpecialPrice.Value;
                                         }
                                     }

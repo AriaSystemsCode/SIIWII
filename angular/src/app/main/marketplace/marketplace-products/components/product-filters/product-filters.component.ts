@@ -46,6 +46,11 @@ export class ProductFiltersComponent extends AppComponentBase implements OnInit,
   max: any;
   brands: any[] = [];
   @Input() isSellerIdExists: boolean = false;
+  @Input() marketplaceSharingLevel?: number;
+  @Input() marketplaceOnlyAvailableStock?: boolean;
+  @Input() marketplaceProductFilters?: string;
+  private departmentRequest = 0;
+  private departmentRefreshTimer: ReturnType<typeof setTimeout>;
   @Input() selectedBrands: (number | string)[] = []; 
   @Input() selectedDepartmentId?: number;
 
@@ -111,7 +116,6 @@ export class ProductFiltersComponent extends AppComponentBase implements OnInit,
 
     
     this.getAllProductCAtalogs();
-    this.getParentDepartments();
     this.getAllBrands();
 
   }
@@ -122,7 +126,13 @@ export class ProductFiltersComponent extends AppComponentBase implements OnInit,
       this.selctedBradns = Array.isArray(curr) ? [...curr] : [];
     }
   
-    if (changes['selectedDepartmentId'] && this.selectedDepartmentId) {
+    const filtersChanged = [changes['marketplaceSharingLevel'], changes['marketplaceOnlyAvailableStock'], changes['marketplaceProductFilters']]
+      .some(change => change && !change.firstChange);
+    if (filtersChanged) {
+      ++this.departmentRequest;
+      clearTimeout(this.departmentRefreshTimer);
+      this.departmentRefreshTimer = setTimeout(() => this.getParentDepartments(), 300);
+    } else if (changes['selectedDepartmentId'] && this.selectedDepartmentId) {
       if (this.files?.length) {
         this.expandAndSelectFullPath(this.selectedDepartmentId);
       }
@@ -241,24 +251,7 @@ export class ProductFiltersComponent extends AppComponentBase implements OnInit,
         }
       } else {
         // If children are not yet loaded, load them and continue expanding
-        this._sycEntityObjectCategoriesServiceProxy.getAllChildsWithPaging(
-          undefined,
-          undefined,
-          undefined,
-          undefined,
-          undefined,
-          undefined,
-          undefined,
-          node.data.sycEntityObjectCategory.id,
-          true,
-          undefined,
-          undefined,
-          true,
-          undefined,
-          "name",
-          0,
-          this.getNodeChildrenPageSize(node)
-        ).subscribe(res => {
+        this.getDepartmentNodes(node).subscribe(res => {
           node.children = this.filterEmptyLeafCategories(res.items);
           node.expanded = true;
 
@@ -278,25 +271,7 @@ export class ProductFiltersComponent extends AppComponentBase implements OnInit,
   nodeExpand(value: any) {
     if (value.node) {
       this.loading = true;
-      this._sycEntityObjectCategoriesServiceProxy
-        .getAllChildsWithPaging(
-          undefined,
-          undefined,
-          undefined,
-          undefined,
-          undefined,
-          undefined,
-          undefined,
-          value.node.data.sycEntityObjectCategory.id,
-          true,
-          undefined,
-          undefined,
-          true,
-          undefined,
-          "name",
-          0,
-          this.getNodeChildrenPageSize(value.node)
-        )
+      this.getDepartmentNodes(value.node)
         .pipe(finalize(() => (this.loading = false)))
         .subscribe((res: any) => {
           value.node.children = this.filterEmptyLeafCategories(res.items);
@@ -369,33 +344,25 @@ export class ProductFiltersComponent extends AppComponentBase implements OnInit,
     this.startSoldout = undefined
 
   }
-  getParentDepartments(): Promise<void> {
-    return new Promise((resolve) => {
-      let apiMethod = "getAllWithChildsForProductWithPaging";
-      this._sycEntityObjectCategoriesServiceProxy[apiMethod](
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        true,
-        undefined,
-        undefined,
-        true,
-        undefined,
-        "name",
-        0,
-        this.departmentsPageSize
-      ).subscribe((res: any) => {
-        this.files = this.filterEmptyLeafCategories(res.items);
-        resolve(); 
-      });
-    });
+  private getDepartmentNodes(parent?: TreeNodeOfGetSycEntityObjectCategoryForViewDto) {
+    const method = parent ? 'getAllChildsWithPaging' : 'getAllWithChildsForProductWithPaging';
+    return this._sycEntityObjectCategoriesServiceProxy[method](
+      undefined, undefined, undefined, undefined, undefined, undefined, undefined,
+      parent?.data?.sycEntityObjectCategory?.id, true, undefined, undefined, true,
+      undefined, 'name', 0, parent ? this.getNodeChildrenPageSize(parent) : this.departmentsPageSize,
+      this.marketplaceSharingLevel, this.marketplaceOnlyAvailableStock, undefined, this.marketplaceProductFilters
+    );
   }
 
+  async getParentDepartments(savedDepartmentId?: number): Promise<void> {
+    const request = ++this.departmentRequest;
+    const result = await this.getDepartmentNodes().toPromise();
+    if (request !== this.departmentRequest) return;
+
+    this.files = this.filterEmptyLeafCategories(result.items);
+    const selectedId = this.selectedDepartmentId || savedDepartmentId;
+    if (selectedId) await this.expandAndSelectFullPath(selectedId);
+  }
 
   getParentCategories(): Promise<void> {
     return new Promise((resolve) => {
@@ -518,8 +485,11 @@ export class ProductFiltersComponent extends AppComponentBase implements OnInit,
       : [];
     const nodeId = this.getNodeId(node);
 
-    if (!currentSelection.some((selectedNode) => this.getNodeId(selectedNode) === nodeId)) {
+    const index = currentSelection.findIndex(selectedNode => this.getNodeId(selectedNode) === nodeId);
+    if (index === -1) {
       currentSelection.push(node);
+    } else {
+      currentSelection[index] = node;
     }
 
     this[selectionProperty] = currentSelection;
@@ -632,9 +602,7 @@ export class ProductFiltersComponent extends AppComponentBase implements OnInit,
         this.endShipDate   = parsed.endShipData   ? new Date(parsed.endShipData)   : null;
         // this.selctedBradns = parsed.brands;
   
-        await Promise.all([this.getParentDepartments(), this.getParentCategories()]);
-  
-        if (selectedDeptId) await this.expandAndSelectFullPath(selectedDeptId);
+        await Promise.all([this.getParentDepartments(selectedDeptId), this.getParentCategories()]);
         if (selectedCatId)  await this.expandAndSelectFullPathCat(selectedCatId);
       } else {
         await Promise.all([this.getParentDepartments(), this.getParentCategories()]);
@@ -660,24 +628,7 @@ export class ProductFiltersComponent extends AppComponentBase implements OnInit,
       if (node.children && node.children.length > 0) {
         this.expandAndSelectNode(targetId, node.children, node);
       } else {
-        this._sycEntityObjectCategoriesServiceProxy.getAllChildsWithPaging(
-          undefined,
-          undefined,
-          undefined,
-          undefined,
-          undefined,
-          undefined,
-          undefined,
-          node.data.sycEntityObjectCategory.id,
-          true,
-          undefined,
-          undefined,
-          true,
-          undefined,
-          "name",
-          0,
-          this.getNodeChildrenPageSize(node)
-        ).subscribe(res => {
+        this.getDepartmentNodes(node).subscribe(res => {
           node.children = this.filterEmptyLeafCategories(res.items);
           node.expanded = true;
           this.expandAndSelectNode(targetId, node.children, node);
@@ -716,10 +667,7 @@ export class ProductFiltersComponent extends AppComponentBase implements OnInit,
   
       // Load children if not loaded
       if (!node.children || node.children.length === 0) {
-        const res = await this._sycEntityObjectCategoriesServiceProxy.getAllChildsWithPaging(
-          undefined, undefined, undefined, undefined, undefined, undefined, undefined,
-          currentId, true, undefined, undefined, true, undefined,"name", 0, this.getNodeChildrenPageSize(node)
-        ).toPromise();
+        const res = await this.getDepartmentNodes(node).toPromise();
         node.children = this.filterEmptyLeafCategories(res.items);
       }
   
@@ -767,11 +715,7 @@ export class ProductFiltersComponent extends AppComponentBase implements OnInit,
     for (const node of nodes) {
       if (node.data?.sycEntityObjectCategory?.id === id) {
         if (!node.children || node.children.length === 0) {
-          const res = await this._sycEntityObjectCategoriesServiceProxy
-            .getAllChildsWithPaging(
-              undefined, undefined, undefined, undefined, undefined, undefined, undefined,
-          id, true, undefined, undefined, true, undefined, "name", 0, this.getNodeChildrenPageSize(node)
-            ).toPromise();
+          const res = await this.getDepartmentNodes(node).toPromise();
           node.children = this.filterEmptyLeafCategories(res.items);
         }
         node.expanded = true;
@@ -810,5 +754,7 @@ export class ProductFiltersComponent extends AppComponentBase implements OnInit,
   }
   ngOnDestroy(): void {
     clearTimeout(this.timeOut);
+    clearTimeout(this.departmentRefreshTimer);
+    ++this.departmentRequest;
   }
 }

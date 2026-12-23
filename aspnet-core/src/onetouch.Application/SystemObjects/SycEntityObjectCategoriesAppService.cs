@@ -32,6 +32,9 @@ using DocumentFormat.OpenXml.Office2010.Excel;
 using System.Globalization;
 using Abp.EntityFrameworkCore.Uow;
 using onetouch.AppMarketplaceContacts;
+using onetouch.AppMarketplaceItems;
+using onetouch.AppMarketplaceItems.Dtos;
+using System.Text.Json;
 
 namespace onetouch.SystemObjects
 {
@@ -45,6 +48,7 @@ namespace onetouch.SystemObjects
         private readonly IRepository<SydObject, long> _lookup_sydObjectRepository;
         private readonly IRepository<SycEntityObjectCategory, long> _lookup_sycEntityObjectCategoryRepository;
         private readonly IAppEntitiesAppService _appEntitiesAppService;
+        private readonly IAppMarketplaceItemsAppService _marketplaceItems;
         private readonly Helper _helper;
         private readonly SycEntityLocalizationAppService _sycEntityLocalizeAppService;
         private IRepository<AppContact, long> _appContactRepository;
@@ -57,8 +61,9 @@ namespace onetouch.SystemObjects
             IRepository<SycEntityObjectCategory, long> lookup_sycEntityObjectCategoryRepository, Helper helper, IAppEntitiesAppService appEntitiesAppService,
             SycEntityLocalizationAppService sycEntityLocalizationAppService, IRepository<AppContact, long> appContactRepository,
             IDbContextProvider<onetouchDbContext> dbContextProvider, IRepository<ApplicationLanguageText, long> lookup_ApplicationLanguageText
-            , IApplicationLanguageManager lookup_ApplicationLanguages)
+            , IApplicationLanguageManager lookup_ApplicationLanguages, IAppMarketplaceItemsAppService marketplaceItems)
         {
+            _marketplaceItems = marketplaceItems;
             //I50
             _lookup_ApplicationLanguageText = lookup_ApplicationLanguageText;
             _lookup_ApplicationLanguages = lookup_ApplicationLanguages;
@@ -388,12 +393,12 @@ namespace onetouch.SystemObjects
             if (!string.IsNullOrEmpty(tmpInput.Filter))
             //T-SII-20250307.0003,1 MMT 09/25/2025 departments filter works only in the product add mode[End]
             {
-                return await  GetAllDepartmentsByFilterWithChildsForProduct(tmpInput.Filter, tmpInput.IncludeResultCount);
+                return await  GetAllDepartmentsByFilterWithChildsForProduct(tmpInput);
             }
             //MMT2024
             PagedResultDto<TreeNode<GetSycEntityObjectCategoryForViewDto>> allParents = await GetAll(tmpInput);
             return tmpInput.IncludeResultCount
-                ? await PrepareProductCategoryResult(allParents, tmpInput.ObjectId)
+                ? await PrepareProductCategoryResult(allParents, tmpInput)
                 : allParents;
          }
 
@@ -528,7 +533,7 @@ namespace onetouch.SystemObjects
                     sycEntityObjectCategoriesvar);
 
                 return input.IncludeResultCount
-                    ? await PrepareProductCategoryResult(sycEntityObjectCategoriesPages, input.ObjectId)
+                    ? await PrepareProductCategoryResult(sycEntityObjectCategoriesPages, input)
                     : sycEntityObjectCategoriesPages;
             }
         }
@@ -914,7 +919,7 @@ namespace onetouch.SystemObjects
         //MMT36
         //MMT24
       
-        private async Task<PagedResultDto<TreeNode<GetSycEntityObjectCategoryForViewDto>>> GetAllDepartmentsByFilterWithChildsForProduct(string filter, bool includeResultCount)
+        private async Task<PagedResultDto<TreeNode<GetSycEntityObjectCategoryForViewDto>>> GetAllDepartmentsByFilterWithChildsForProduct(GetAllSycEntityObjectCategoriesInput input)
         {
             GetAllSycEntityObjectCategoriesInput tmpInput = new GetAllSycEntityObjectCategoriesInput
             {
@@ -929,19 +934,19 @@ namespace onetouch.SystemObjects
             {
                 if (!item.Leaf)
                 {
-                    await LoadFilteredChilds(item,filter);
+                    await LoadFilteredChilds(item, input.Filter);
                 }
                 item.Expanded = true;
             }
 
-            return includeResultCount
-                ? await PrepareProductCategoryResult(allParents, tmpInput.ObjectId)
+            return input.IncludeResultCount
+                ? await PrepareProductCategoryResult(allParents, input)
                 : allParents;
 
         }
-        private async Task<PagedResultDto<TreeNode<GetSycEntityObjectCategoryForViewDto>>> PrepareProductCategoryResult(PagedResultDto<TreeNode<GetSycEntityObjectCategoryForViewDto>> categories, long itemObjectId)
+        private async Task<PagedResultDto<TreeNode<GetSycEntityObjectCategoryForViewDto>>> PrepareProductCategoryResult(PagedResultDto<TreeNode<GetSycEntityObjectCategoryForViewDto>> categories, GetAllSycEntityObjectCategoriesInput input)
         {
-            await SetProductResultCounts(categories.Items, itemObjectId);
+            await SetProductResultCounts(categories.Items, input);
 
             var items = NormalizeProductCategoryNodes(categories.Items)
                 .Where(z => z.resultCount != 0)
@@ -951,7 +956,7 @@ namespace onetouch.SystemObjects
             return new PagedResultDto<TreeNode<GetSycEntityObjectCategoryForViewDto>>(items.Count, items);
         }
 
-        private async Task SetProductResultCounts(IReadOnlyList<TreeNode<GetSycEntityObjectCategoryForViewDto>> categories, long itemObjectId)
+        private async Task SetProductResultCounts(IReadOnlyList<TreeNode<GetSycEntityObjectCategoryForViewDto>> categories, GetAllSycEntityObjectCategoriesInput input)
         {
             if (categories == null || categories.Count == 0)
             {
@@ -977,7 +982,7 @@ namespace onetouch.SystemObjects
             {
             var allCategories = await _sycEntityObjectCategoryRepository.GetAll()
                 .AsNoTracking()
-                .Where(category => category.TenantId == null || category.TenantId == AbpSession.TenantId)
+                .Where(category => category.TenantId == null)
                 .Select(category => new
                 {
                     category.Id,
@@ -1007,21 +1012,25 @@ namespace onetouch.SystemObjects
                     && a.IsProfileData == true
                     && a.EntityFk.EntityObjectTypeId != personEntityObjectTypeId)
                 .Select(a => a.TenantId.Value);
-            var exchangeCurrencyCodes = _context.SycCurrencyExchanges
-                .AsNoTracking()
-                .Select(a => a.CurrencyCode);
 
-            var eligibleMarketplaceItemIds = _context.AppMarketplaceItems
-                .AsNoTracking()
-                .Where(z => z.ParentId == null
-                    && (z.SharingLevel == 1
-                        || (z.SharingLevel == 2 && z.ItemSharingFkList.Any(c => c.SharedUserId == AbpSession.UserId))
-                        || z.TenantOwner == AbpSession.TenantId)
-                    && visibleSellerTenantIds.Contains(z.TenantOwner)
-                    && z.ItemPricesFkList.Any(p => p.Code == "MSRP"
-                        && (p.CurrencyCode == "USD"
-                            || (p.IsDefault && exchangeCurrencyCodes.Contains(p.CurrencyCode)))))
-                .Select(z => z.Id);
+            List<long> eligibleMarketplaceItemIds;
+            if (!string.IsNullOrWhiteSpace(input.MarketplaceProductFilters))
+            {
+                var productFilters = JsonSerializer.Deserialize<GetAllAppMarketItemsInput>(
+                    input.MarketplaceProductFilters, new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
+                    ?? throw new ArgumentException("Invalid marketplace product filters.");
+                eligibleMarketplaceItemIds = await _marketplaceItems.GetMatchingDepartmentProductIds(productFilters);
+            }
+            else
+            {
+                // Keep the default behavior for callers without marketplace filters.
+                eligibleMarketplaceItemIds = await _context.AppMarketplaceItems
+                    .AsNoTracking()
+                    .VisibleInMarketplace(input.SharingLevel ?? SharingLevels.PublicAndSharedWithMe,
+                        input.OnlyAvialbleStock == true, AbpSession.UserId, AbpSession.TenantId)
+                    .Where(z => visibleSellerTenantIds.Contains(z.TenantOwner))
+                    .Select(z => z.Id).ToListAsync();
+            }
 
             var productCategoryPairs = await _context.AppEntityCategories
                 .AsNoTracking()

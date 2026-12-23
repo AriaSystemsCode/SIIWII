@@ -8,6 +8,7 @@ using DevExpress.XtraReports.Web.Extensions;
 using DevExpress.XtraReports.UI;
 using Microsoft.AspNetCore.Hosting;
 using onetouch.Web.Reports;
+using onetouch.Web.PredefinedReports.OrderConfirmation;
 using Abp.Runtime.Session;
 using Abp.Dependency;
 using DevExpress.DataAccess.Sql;
@@ -159,6 +160,9 @@ namespace onetouch.Web.Services
                     {
                         productHeader.PageBreak = PageBreak.AfterBand;
                     }
+
+                    if (string.Equals(reportName, nameof(OrderConfirmationForm1), StringComparison.OrdinalIgnoreCase))
+                        OrderConfirmationForm1.AddCharges(report);
                 }
                 if (report == null && ReportsFactory.Reports.ContainsKey(reportName))
                 {
@@ -167,6 +171,8 @@ namespace onetouch.Web.Services
 
                 if (report != null)
                 {
+                    ApplyOrderConfirmationAttachmentTenantPath(reportName, report);
+
                     // Assign parameters here
                     string cc = "";
                     string to = "";
@@ -361,6 +367,41 @@ namespace onetouch.Web.Services
                 throw new DevExpress.XtraReports.Web.ClientControls.FaultException("Could not get report data.", ex);
             }
             throw new DevExpress.XtraReports.Web.ClientControls.FaultException(string.Format("Could not find report '{0}'.", url));
+        }
+
+        private static void ApplyOrderConfirmationAttachmentTenantPath(string reportName, XtraReport report)
+        {
+            if (!string.Equals(reportName, "OrderConfirmationForm1", StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
+            // Keep the configured attachment root (for example, "attachments/orbit") intact.
+            // Product files are stored directly under that root and the tenant id directory.
+            SetImageUrlExpression(report, "pictureBox1",
+                "?attachmentBaseUrl+'/'+?attachmentClientUrl+'/'+ToStr(?tenantId)+'/'+[Attachment]");
+            SetImageUrlExpression(report, "pictureBox3",
+                "?attachmentBaseUrl + '/'+?attachmentClientUrl+'/'+ToStr(?tenantId)+'/'+[AppTransactionHeadersTenantAddress].[Attachment]");
+        }
+
+        private static void SetImageUrlExpression(XtraReport report, string controlName, string expression)
+        {
+            if (report.FindControl(controlName, true) is not XRPictureBox pictureBox)
+            {
+                return;
+            }
+
+            for (var index = pictureBox.ExpressionBindings.Count - 1; index >= 0; index--)
+            {
+                var binding = pictureBox.ExpressionBindings[index];
+                if (string.Equals(binding.EventName, "BeforePrint", StringComparison.OrdinalIgnoreCase) &&
+                    string.Equals(binding.PropertyName, "ImageUrl", StringComparison.OrdinalIgnoreCase))
+                {
+                    pictureBox.ExpressionBindings.RemoveAt(index);
+                }
+            }
+
+            pictureBox.ExpressionBindings.Add(new ExpressionBinding("BeforePrint", "ImageUrl", expression));
         }
 
         public byte[] GetData(string url, string dd22)

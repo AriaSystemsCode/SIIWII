@@ -233,7 +233,7 @@ namespace onetouch.AppItemsLists
                                             //T-SII-20230618.0001,1 MMT 06/20/2023 Enhance Product browse page[End]
                                             Id = o.Id,
                                             Description = o.Description,
-                                            Published = o.Published,
+                                            Published = o.Published || j2 != null,
                                             CreationTime = o.CreationTime,
                                             CreatorUserName = UserManager.Users.FirstOrDefault(x => x.Id == o.CreatorUserId).FullName,
                                             ItemsCount = o.ItemsCount,
@@ -484,9 +484,8 @@ namespace onetouch.AppItemsLists
                 output.AppItemsList.AppItemsListItems = await GetDetails(new GetDetailsInput { ItemListId = id, SkipCount = 0, MaxResultCount = 10 });
 
                 //get published flag
-                output.AppItemsList.Published = await _appEntitiesRelationshipRepository.GetAll()
-                    .AsNoTracking()
-                    .AnyAsync(x => x.EntityId == appItemsList.EntityId);
+                var marketplaceItemList = await FindPublishedList(appItemsList);
+                output.AppItemsList.Published = marketplaceItemList != null;
 
                 //get entity state
                 var jsonstring = await _appEntitiesAppService.GetAppEntityState(appItemsList.EntityId);
@@ -499,12 +498,11 @@ namespace onetouch.AppItemsLists
                 }
                 //MMT33-2
                 output.ShowSync = false;
-                var marketplaceItemList = await _appMarketplaceItemListRepository.GetAll()
-                    .AsNoTracking()
-                    .FirstOrDefaultAsync(a => a.Code == appItemsList.SSIN);
                 if (marketplaceItemList != null)
                 {
-                    if (marketplaceItemList.TimeStamp < marketplaceItemList.TimeStamp)
+                    output.AppItemsList.UsersCount = marketplaceItemList.ItemSharingFkList.Count;
+                    if (appItemsList.EntityFk?.EntityObjectStatusCode != StatusEnum.DRAFT.ToString() &&
+                        await ListContentDiffers(appItemsList, marketplaceItemList))
                         output.ShowSync = true;
 
                     output.AppItemsList.SharingLevel = marketplaceItemList.SharingLevel;
@@ -513,6 +511,7 @@ namespace onetouch.AppItemsLists
                 {
                     output.ShowSync = false;
                     output.AppItemsList.SharingLevel = 0;
+                    output.AppItemsList.UsersCount = 0;
                 }
                 if (output.AppItemsList.SharingLevel == 0)
                 {
@@ -697,8 +696,8 @@ namespace onetouch.AppItemsLists
                 output.AppItemsList.AppItemsListItems = await GetDetails(new GetDetailsInput { ItemListId = input.Id, SkipCount = 0, MaxResultCount = 10 });
 
                 //get published flag
-                var relation = await _appEntitiesRelationshipRepository.FirstOrDefaultAsync(x => x.EntityId == appItemsList.EntityId);
-                output.AppItemsList.Published = relation != null;
+                var marketplaceItemList = await FindPublishedList(appItemsList);
+                output.AppItemsList.Published = marketplaceItemList != null;
                 foreach (var item in output.AppItemsList.Users)
                 {
                     var systemUser = UserManager.Users.FirstOrDefault(x => x.Id == item.Id);
@@ -722,21 +721,14 @@ namespace onetouch.AppItemsLists
                 }
                 //MMT33-2
                 output.ShowSync = false;
-                if (appItemsList.SSIN != null)
+                if (marketplaceItemList != null)
                 {
-                    var marketplaceItemList = await _appMarketplaceItemListRepository.GetAll().Where(a => a.Code == appItemsList.SSIN).FirstOrDefaultAsync();
-                    if (marketplaceItemList != null)
-                    {
-                        if (marketplaceItemList.TimeStamp < appItemsList.TimeStamp)
-                            output.ShowSync = true;
+                    output.AppItemsList.UsersCount = marketplaceItemList.ItemSharingFkList.Count;
+                    if (appItemsList.EntityFk?.EntityObjectStatusCode != StatusEnum.DRAFT.ToString() &&
+                        await ListContentDiffers(appItemsList, marketplaceItemList))
+                        output.ShowSync = true;
 
-                        output.AppItemsList.SharingLevel = marketplaceItemList.SharingLevel;
-                    }
-                    else
-                    {
-                        output.ShowSync = false;
-                        output.AppItemsList.SharingLevel = 0;
-                    }
+                    output.AppItemsList.SharingLevel = marketplaceItemList.SharingLevel;
                     if (output.AppItemsList.SharingLevel == 0)
                     {
                         output.NumberOfSubscribers = 0;
@@ -746,6 +738,12 @@ namespace onetouch.AppItemsLists
                         var subscribersCnt = await _appEntityRepository.CountAsync(a => a.Code == appItemsList.SSIN & a.TenantId != null & a.TenantId != a.TenantOwner);
                         output.NumberOfSubscribers = subscribersCnt;
                     }
+                }
+                else
+                {
+                    output.AppItemsList.SharingLevel = 0;
+                    output.AppItemsList.UsersCount = 0;
+                    output.NumberOfSubscribers = 0;
                 }
                 if (!string.IsNullOrEmpty(appItemsList.LastModificationTime.ToString()))
                     output.LastModifiedDate = DateTime.Parse(appItemsList.LastModificationTime.ToString());
@@ -780,6 +778,7 @@ namespace onetouch.AppItemsLists
                     if (!string.IsNullOrEmpty(jsonString))
                     {
                         await _appEntitiesAppService.SetAppEntityState(appItemListCurrent.EntityId, jsonString);
+                        await ChangeStatus(appItemListCurrent.Id, StatusEnum.DRAFT.ToString());
                     }
                     // look Hassan, should not update the item list
                     //_appItemsListRepository
@@ -797,11 +796,11 @@ namespace onetouch.AppItemsLists
             var itemList = await _appItemsListRepository.FirstOrDefaultAsync(e => e.Id == itemListId);
             if (itemList != null && itemList.Id > 0)
             {
-                var appItemsDetailsCount = itemList.AppItemsListDetails?.Count();
+                var appItemsDetailsCount = await _appItemsListDetailRepository.CountAsync(x => x.ItemsListId == itemList.Id);
                 var entityObject = await _appEntityRepository.FirstOrDefaultAsync(e => e.Id == itemList.EntityId);
                 if (entityObject != null && entityObject.Id > 0)
                 {
-                    bool setNullStatus = status == StatusEnum.ACTIVE.ToString() && (!appItemsDetailsCount.HasValue || appItemsDetailsCount == 0);
+                    bool setNullStatus = status == StatusEnum.ACTIVE.ToString() && appItemsDetailsCount == 0;
                     entityObject.EntityObjectStatusId = setNullStatus ? null : statusList?[0]?.SycEntityObjectStatus?.Id;
                     entityObject.EntityObjectStatusCode = setNullStatus ? null : statusList?[0]?.SycEntityObjectStatus?.Code;
                 }
@@ -829,6 +828,7 @@ namespace onetouch.AppItemsLists
                 appItemlistDetails.Where(e => e.State == StateEnum.ToBeRemoved.ToString()).ToList().ForEach(e => e.State = StateEnum.ActiveOrEmpty.ToString());
 
                 //6.3 ChangeStatus(ChangeStatusAppItemsListDto input) with Active.
+                await CurrentUnitOfWork.SaveChangesAsync();
                 await ChangeStatus(id, StatusEnum.ACTIVE.ToString());
 
                 //6.4 Delete any related rows in AppEntititesTemp.
@@ -940,6 +940,7 @@ namespace onetouch.AppItemsLists
             var productEntityObjectTypeId = await _helper.SystemTables.GetEntityObjectTypeProductId(); //check with Wael
 
             AppItemsList appItemlist;
+            var timeStamp = DateTime.Now;
             if (input.Id == 0 || input.Id == null)
             {
                 appItemlist = ObjectMapper.Map<AppItemsList>(input);
@@ -947,7 +948,35 @@ namespace onetouch.AppItemsLists
             else
             {
                 appItemlist = await _appItemsListRepository.FirstOrDefaultAsync((long)input.Id);
+                if (appItemlist == null)
+                    throw new UserFriendlyException("The product list could not be found.");
+
+                var hasDetailChanges = await _appItemsListDetailRepository.GetAll().AnyAsync(x => x.ItemsListId == appItemlist.Id &&
+                    (x.State == StateEnum.ToBeAdded.ToString() || x.State == StateEnum.ToBeRemoved.ToString()));
+                if (!hasDetailChanges && appItemlist.Name == input.Name && appItemlist.Code == input.Code &&
+                    (appItemlist.Description ?? "") == (input.Description ?? ""))
+                    timeStamp = appItemlist.TimeStamp;
+
+                // Sharing and identity are managed by the sharing flow, not the edit form.
+                var ssin = appItemlist.SSIN;
+                var entityId = appItemlist.EntityId;
+                var sharingLevel = appItemlist.SharingLevel;
+
+                // Recover the original identity if an earlier edit regenerated the SSIN.
+                var relationship = await _appEntitiesRelationshipRepository.GetAll().AsNoTracking()
+                    .FirstOrDefaultAsync(x => x.EntityId == entityId && x.EntityTable == "AppItemsLists");
+                if (relationship != null)
+                {
+                    var published = await _appMarketplaceItemListRepository.GetAll().AsNoTracking()
+                        .FirstOrDefaultAsync(x => x.Id == relationship.RelatedEntityId && x.TenantOwner == AbpSession.TenantId);
+                    if (published != null && !string.IsNullOrEmpty(published.SSIN))
+                        ssin = published.SSIN;
+                }
+
                 ObjectMapper.Map(input, appItemlist);
+                appItemlist.SSIN = ssin;
+                appItemlist.EntityId = entityId;
+                appItemlist.SharingLevel = sharingLevel;
             }
 
             AppEntityDto entity = new AppEntityDto();
@@ -961,13 +990,13 @@ namespace onetouch.AppItemsLists
             entity.Id = appItemlist.EntityId;
             entity.Notes = input.Name;
             //MMT33-2[Start]
-            var timeStamp = DateTime.Now;
             appItemlist.TimeStamp = timeStamp;
             if (string.IsNullOrEmpty(appItemlist.SSIN))
             {
                 appItemlist.SSIN = await _helper.SystemTables.GenerateSSIN(itemObjectId, entity);
-                entity.SSIN = appItemlist.SSIN;
             }
+            entity.SSIN = appItemlist.SSIN;
+            entity.TimeStamp = timeStamp;
             entity.TenantOwner = int.Parse(AbpSession.TenantId.ToString());
             //MMT33-2[End]
 
@@ -1008,7 +1037,11 @@ namespace onetouch.AppItemsLists
                 }
                 //MMT30
                 //6.1 Delete lines with state removed
-                _appItemsListDetailRepository.Delete(e => e.State == StateEnum.ToBeRemoved.ToString() && e.ItemsListId == id);
+                var removedItemIds = appItemlistDetails.Where(e => e.State == StateEnum.ToBeRemoved.ToString())
+                    .Select(e => e.ItemId).ToArray();
+                _appItemsListDetailRepository.Delete(e => e.ItemsListId == id &&
+                    (e.State == StateEnum.ToBeRemoved.ToString() ||
+                     (e.ItemFK.ParentId.HasValue && removedItemIds.Contains(e.ItemFK.ParentId.Value))));
 
                 //6.2 Change lines “ToBeAdded” to ""Active"".
                 appItemlistDetails.Where(e => e.State == StateEnum.ToBeAdded.ToString()).ToList().ForEach(e => e.State = StateEnum.ActiveOrEmpty.ToString());
@@ -1016,12 +1049,14 @@ namespace onetouch.AppItemsLists
             if (id > 0)
             {
                 //6.3 ChangeStatus(ChangeStatusAppItemsListDto input) with Active.
+                await CurrentUnitOfWork.SaveChangesAsync();
                 await ChangeStatus(id, StatusEnum.ACTIVE.ToString());
 
                 //6.4 Delete any related rows in AppEntititesTemp.
                 await _appEntitiesAppService.SetAppEntityState(appItemlist.EntityId, "");
 
             }
+            await CurrentUnitOfWork.SaveChangesAsync();
             return await GetAppItemsListForEdit(new EntityDto<long>(appItemlist.Id));
         }
 
@@ -1103,7 +1138,8 @@ namespace onetouch.AppItemsLists
                 var tmpList = existedIds.ToList();
                 tmpList.Add(input.Id);
                 var finalIds = tmpList.ToArray();
-                await _appItemsListDetailRepository.DeleteAsync(x => x.ItemsListId == input.ItemsListId && x.ItemFK.ParentId == input.ItemId && !finalIds.Contains(x.Id));
+                await _appItemsListDetailRepository.DeleteAsync(x => x.ItemsListId == input.ItemsListId && x.ItemFK.ParentId == input.ItemId &&
+                    x.State == StateEnum.ToBeAdded.ToString() && !finalIds.Contains(x.Id));
             }
         }
 
@@ -1140,6 +1176,58 @@ namespace onetouch.AppItemsLists
             }
         }
 
+        private async Task<bool> ListContentDiffers(AppItemsList local, AppMarketplaceItemLists.AppMarketplaceItemLists published)
+        {
+            if (local.TimeStamp > published.TimeStamp ||
+                !string.Equals(local.Name ?? "", published.Name ?? "", StringComparison.Ordinal) ||
+                !string.Equals(local.Description ?? "", published.Description ?? "", StringComparison.Ordinal))
+                return true;
+            return await ListMembershipDiffers(local.Id, published.Id);
+        }
+
+        private async Task<bool> ListMembershipDiffers(long localListId, long publishedListId)
+        {
+            var localSsins = await _appItemsListDetailRepository.GetAll()
+                .Where(x => x.ItemsListId == localListId)
+                .Select(x => string.IsNullOrEmpty(x.ItemFK.SSIN) ? x.ItemSSIN : x.ItemFK.SSIN)
+                .Where(x => x != null && x != "").Distinct().ToListAsync();
+            var publishedSsins = await _appMarketplaceItemsListDetailRepository.GetAll()
+                .Where(x => x.AppMarketplaceItemsListId == publishedListId)
+                .Select(x => string.IsNullOrEmpty(x.ItemFK.SSIN) ? x.AppMarketplaceItemSSIN : x.ItemFK.SSIN)
+                .Where(x => x != null && x != "").Distinct().ToListAsync();
+            var aliases = await GetPublishedProductSsinAliases(localSsins);
+            var normalized = localSsins.Select(ssin => aliases.TryGetValue(ssin, out var published) ? published : ssin);
+            return !new HashSet<string>(normalized).SetEquals(publishedSsins);
+        }
+
+        private async Task<Dictionary<string, string>> GetPublishedProductSsinAliases(IEnumerable<string> ssins)
+        {
+            var keys = ssins.Where(x => !string.IsNullOrWhiteSpace(x)).Distinct().ToArray();
+            var products = await _appMarketplaceItem.GetAll()
+                .Where(x => keys.Contains(x.SSIN) || keys.Contains(x.Code))
+                .Select(x => new { x.SSIN, x.Code }).ToListAsync();
+            var aliases = new Dictionary<string, string>();
+            foreach (var product in products.Where(x => !string.IsNullOrWhiteSpace(x.SSIN)))
+                aliases[product.SSIN] = product.SSIN;
+            foreach (var product in products.Where(x => !string.IsNullOrWhiteSpace(x.SSIN) && !string.IsNullOrWhiteSpace(x.Code)))
+                aliases.TryAdd(product.Code, product.SSIN);
+            return aliases;
+        }
+
+        private async Task<AppMarketplaceItemLists.AppMarketplaceItemLists> FindPublishedList(AppItemsList localList)
+        {
+            var relatedIds = _appEntitiesRelationshipRepository.GetAll().AsNoTracking()
+                .Where(x => x.EntityId == localList.EntityId && x.EntityTable == "AppItemsLists")
+                .Select(x => x.RelatedEntityId);
+            var publishedLists = _appMarketplaceItemListRepository.GetAll().AsNoTracking()
+                .Include(x => x.ItemSharingFkList).ThenInclude(x => x.UserFk)
+                .Where(x => x.TenantOwner == localList.TenantId);
+            var published = await publishedLists.FirstOrDefaultAsync(x => relatedIds.Contains(x.Id));
+            if (published == null && !string.IsNullOrWhiteSpace(localList.SSIN))
+                published = await publishedLists.FirstOrDefaultAsync(x => x.SSIN == localList.SSIN || x.Code == localList.SSIN);
+            return published;
+        }
+
         public async Task<PublishItemOptions> GetPublishOptions(EntityDto<long> input)
         {
             using (UnitOfWorkManager.Current.DisableFilter(AbpDataFilters.MustHaveTenant, AbpDataFilters.MayHaveTenant))
@@ -1150,22 +1238,7 @@ namespace onetouch.AppItemsLists
                 onetouch.AppMarketplaceItemLists.AppMarketplaceItemLists marketplaceList = null;
                 if (localList != null)
                 {
-                    var relationship = await _appEntitiesRelationshipRepository.GetAll()
-                        .AsNoTracking()
-                        .FirstOrDefaultAsync(x => x.EntityId == localList.EntityId);
-                    if (relationship != null)
-                    {
-                        marketplaceList = await _appMarketplaceItemListRepository.GetAll()
-                            .Include(x => x.ItemSharingFkList).ThenInclude(x => x.UserFk)
-                            .FirstOrDefaultAsync(x => x.Id == relationship.RelatedEntityId && x.TenantOwner == AbpSession.TenantId);
-                    }
-
-                    if (marketplaceList == null && !string.IsNullOrWhiteSpace(localList.SSIN))
-                    {
-                        marketplaceList = await _appMarketplaceItemListRepository.GetAll()
-                            .Include(x => x.ItemSharingFkList).ThenInclude(x => x.UserFk)
-                            .FirstOrDefaultAsync(x => x.SSIN == localList.SSIN && x.TenantOwner == AbpSession.TenantId);
-                    }
+                    marketplaceList = await FindPublishedList(localList);
                 }
                 else
                 {
@@ -1177,11 +1250,7 @@ namespace onetouch.AppItemsLists
                 if (marketplaceList == null)
                     return null;
 
-                var useLocalSharing = (marketplaceList.ItemSharingFkList == null ||
-                    marketplaceList.ItemSharingFkList.Count == 0) && localList != null;
-                var sharingDtos = useLocalSharing
-                    ? ObjectMapper.Map<List<ItemSharingDto>>(localList.ItemSharingFkList)
-                    : ObjectMapper.Map<List<ItemSharingDto>>(marketplaceList.ItemSharingFkList);
+                var sharingDtos = ObjectMapper.Map<List<ItemSharingDto>>(marketplaceList.ItemSharingFkList);
 
                 var options = new PublishItemOptions
                 {
@@ -1196,9 +1265,7 @@ namespace onetouch.AppItemsLists
 
                 foreach (var itemSharing in options.ItemSharing)
                 {
-                    var user = useLocalSharing
-                        ? localList.ItemSharingFkList?.FirstOrDefault(x => x.SharedUserId == itemSharing.SharedUserId)?.UserFk
-                        : marketplaceList.ItemSharingFkList?.FirstOrDefault(x => x.SharedUserId == itemSharing.SharedUserId)?.UserFk;
+                    var user = marketplaceList.ItemSharingFkList?.FirstOrDefault(x => x.SharedUserId == itemSharing.SharedUserId)?.UserFk;
                     if (user?.TenantId != null)
                         itemSharing.SharedUserTenantName = TenantManager.Tenants
                             .FirstOrDefault(x => x.Id == user.TenantId)?.TenancyName;
@@ -1371,12 +1438,13 @@ namespace onetouch.AppItemsLists
                 var appItemList = await _appItemsListRepository.GetAll().AsNoTracking().FirstOrDefaultAsync(x => x.Id == itemListId && x.TenantId == AbpSession.TenantId);
                 if (appItemList != null)
                 {
-                    var appMarketplaceItemList = await _appMarketplaceItemListRepository.GetAll().Include(z => z.ItemSharingFkList).Where(x => x.Code == appItemList.SSIN).FirstOrDefaultAsync();
+                    var appMarketplaceItemList = await FindPublishedList(appItemList);
                     if (appMarketplaceItemList != null)
                     {
 
                         appMarketplaceItemList.SharingLevel = (appMarketplaceItemList.ItemSharingFkList != null && appMarketplaceItemList.ItemSharingFkList.Count > 0) ? byte.Parse(2.ToString()) : byte.Parse(1.ToString());
-                        await _appMarketplaceItemListRepository.UpdateAsync(appMarketplaceItemList);
+                        var trackedList = await _appMarketplaceItemListRepository.GetAsync(appMarketplaceItemList.Id);
+                        trackedList.SharingLevel = appMarketplaceItemList.SharingLevel;
                     }
                 }
                 await CurrentUnitOfWork.SaveChangesAsync();
@@ -1391,11 +1459,11 @@ namespace onetouch.AppItemsLists
                 var appItemList = await _appItemsListRepository.GetAll().AsNoTracking().FirstOrDefaultAsync(x => x.Id == itemListId && x.TenantId == AbpSession.TenantId);
                 if (appItemList != null)
                 {
-                    var appMarketplaceItemList = await _appMarketplaceItemListRepository.GetAll().Where(x => x.Code == appItemList.SSIN).FirstOrDefaultAsync();
+                    var appMarketplaceItemList = await FindPublishedList(appItemList);
                     if (appMarketplaceItemList != null)
                     {
-                        appMarketplaceItemList.SharingLevel = 4;
-                        await _appMarketplaceItemListRepository.UpdateAsync(appMarketplaceItemList);
+                        var trackedList = await _appMarketplaceItemListRepository.GetAsync(appMarketplaceItemList.Id);
+                        trackedList.SharingLevel = 4;
                     }
                 }
                 await CurrentUnitOfWork.SaveChangesAsync();
@@ -1410,11 +1478,11 @@ namespace onetouch.AppItemsLists
                 var appItemList = await _appItemsListRepository.GetAll().AsNoTracking().FirstOrDefaultAsync(x => x.Id == itemListId && x.TenantId == AbpSession.TenantId);
                 if (appItemList != null)
                 {
-                    var appMarketplaceItemList = await _appMarketplaceItemListRepository.GetAll().Where(x => x.Code == appItemList.SSIN).FirstOrDefaultAsync();
+                    var appMarketplaceItemList = await FindPublishedList(appItemList);
                     if (appMarketplaceItemList != null)
                     {
-                        appMarketplaceItemList.SharingLevel = 3;
-                        await _appMarketplaceItemListRepository.UpdateAsync(appMarketplaceItemList);
+                        var trackedList = await _appMarketplaceItemListRepository.GetAsync(appMarketplaceItemList.Id);
+                        trackedList.SharingLevel = 3;
                     }
                 }
                 await CurrentUnitOfWork.SaveChangesAsync();
@@ -1460,14 +1528,25 @@ namespace onetouch.AppItemsLists
                 if (itemsList == null)
                     throw new UserFriendlyException("The product list could not be found for this tenant.");
 
-                //get entityRelation
-                AppEntitiesRelationship entitiesRelationship = await _appEntitiesRelationshipRepository.GetAll().AsNoTracking().FirstOrDefaultAsync(x => x.EntityId == itemsList.EntityId);
+                if (input.SyncProductList && itemsList.EntityFk?.EntityObjectStatusCode == StatusEnum.DRAFT.ToString())
+                    throw new UserFriendlyException("Save or cancel the draft changes before synchronizing the product list.");
 
                 //get publishedItemsList
-                AppMarketplaceItemLists.AppMarketplaceItemLists publishItemsList = new AppMarketplaceItemLists.AppMarketplaceItemLists();
-                //if (entitiesRelationship != null)
-                //publishItemsList = await _appMarketplaceItemListRepository.GetAll().FirstOrDefaultAsync(x => x.Id == entitiesRelationship.RelatedEntityId);
-                publishItemsList = await _appMarketplaceItemListRepository.GetAll().FirstOrDefaultAsync(x => x.SSIN == itemsList.SSIN);
+                var existingPublication = await FindPublishedList(itemsList);
+                AppMarketplaceItemLists.AppMarketplaceItemLists publishItemsList = existingPublication == null
+                    ? null
+                    : await _appMarketplaceItemListRepository.GetAll()
+                        .FirstOrDefaultAsync(x => x.Id == existingPublication.Id && x.TenantOwner == itemsList.TenantId);
+
+                if (input.SyncProductList && publishItemsList == null)
+                    throw new UserFriendlyException("The published product list could not be found. Share the list before syncing.");
+                if (input.SyncProductList && !await ListContentDiffers(itemsList, publishItemsList))
+                    return;
+
+                if (!input.SyncProductList && input.SharingLevel != 1 && input.SharingLevel != 2)
+                    throw new UserFriendlyException("Select Public or Restricted before sharing the product list.");
+                if (!input.SyncProductList && input.SharingLevel == 2 && (input.ItemSharing == null || input.ItemSharing.Count == 0))
+                    throw new UserFriendlyException("Select at least one recipient before sharing a restricted product list.");
 
                 if (publishItemsList == null || publishItemsList.Id == 0)
                 {
@@ -1485,14 +1564,20 @@ namespace onetouch.AppItemsLists
                 {
                     var sharingLevel = publishItemsList.SharingLevel;
                     var publishEntityId = publishItemsList.Id;
+                    var publishedSsin = publishItemsList.SSIN;
                     ObjectMapper.Map(itemsList, publishItemsList);
                     publishItemsList.AppItemsListDetails = null;
                     publishItemsList.Id = publishEntityId;
+                    if (!string.IsNullOrWhiteSpace(publishedSsin))
+                        publishItemsList.SSIN = publishedSsin;
                     publishItemsList.TenantId = null;
                     publishItemsList.TenantOwner = int.Parse(itemsList.TenantId.ToString());
                     publishItemsList.SharingLevel = sharingLevel ;
                 }
-                publishItemsList.Code = itemsList.SSIN;
+                publishItemsList.Name = itemsList.Name;
+                publishItemsList.Description = itemsList.Description;
+                publishItemsList.Code = publishItemsList.SSIN;
+                publishItemsList.TimeStamp = itemsList.TimeStamp;
                 if (!input.SyncProductList)
                     publishItemsList.SharingLevel = input.SharingLevel;
 
@@ -1500,7 +1585,7 @@ namespace onetouch.AppItemsLists
                  //   publishItemsList.SharingLevel = 1;
 
 
-                if (publishItemsList.Id != 0)
+                if (!input.SyncProductList && publishItemsList.Id != 0)
                 {
 
                     await _appMarketplaceItemSharing.DeleteAsync(x => x.AppMarketplaceItemListId == publishItemsList.Id);
@@ -1528,14 +1613,17 @@ namespace onetouch.AppItemsLists
                     publishItemsList.AppItemsListDetails = null;
                     publishItemsList = await _appMarketplaceItemListRepository.InsertAsync(publishItemsList);
                     await CurrentUnitOfWork.SaveChangesAsync();
-                    if (entitiesRelationship == null)
+                }
+                if (!await _appEntitiesRelationshipRepository.GetAll().AnyAsync(x => x.EntityId == itemsList.EntityId &&
+                    x.EntityTable == "AppItemsLists" && x.RelatedEntityId == publishItemsList.Id))
+                {
+                    await _appEntitiesRelationshipRepository.InsertAsync(new AppEntitiesRelationship
                     {
-                        entitiesRelationship = new AppEntitiesRelationship { EntityId = itemsList.EntityId, EntityTable = "AppItemsLists", RelatedEntityId = publishItemsList.Id, TenantId = null };
-                        entitiesRelationship = _appEntitiesRelationshipRepository.Insert(entitiesRelationship);
-                    }
-
-
-                    await CurrentUnitOfWork.SaveChangesAsync();
+                        EntityId = itemsList.EntityId,
+                        EntityTable = "AppItemsLists",
+                        RelatedEntityId = publishItemsList.Id,
+                        TenantId = null
+                    });
                 }
                 //T-SII-20260214.0001,1 MMT 02/25/2026 – Product List: “Notify People” Option Not Functioning in Restricted Share[Start]
                 if (input.ItemSharing != null && input.ItemSharing.Count > 0)
@@ -1561,21 +1649,19 @@ namespace onetouch.AppItemsLists
                     .Where(x => x.AppMarketplaceItemsListId == publishItemsList.Id)
                     .ToListAsync();
                 var itemIds = itemsList.AppItemsListDetails.Select(x => x.ItemId).ToArray();
-                var productSSINs = itemsList.AppItemsListDetails
-                    .Select(x => x.ItemSSIN)
-                    .Where(x => !string.IsNullOrWhiteSpace(x))
-                    .Distinct()
-                    .ToList();
                 var localItemsById = (await _appItemRepository.GetAll()
                         .Where(x => itemIds.Contains(x.Id))
                         .ToListAsync())
                     .ToDictionary(x => x.Id);
-                productSSINs = productSSINs
-                    .Concat(localItemsById.Values.Select(x => x.SSIN))
+                var productSSINs = itemsList.AppItemsListDetails
+                    .Select(x => localItemsById.TryGetValue(x.ItemId, out var product) && !string.IsNullOrWhiteSpace(product.SSIN)
+                        ? product.SSIN : x.ItemSSIN)
                     .Where(x => !string.IsNullOrWhiteSpace(x))
                     .Distinct()
                     .ToList();
-                var productSSINSet = new HashSet<string>(productSSINs);
+                var productAliases = await GetPublishedProductSsinAliases(productSSINs);
+                var productSSINSet = new HashSet<string>(productSSINs.Select(ssin =>
+                    productAliases.TryGetValue(ssin, out var publishedSsin) ? publishedSsin : ssin));
                 var toBeDeletedIds = publishedDetails
                     .Where(x => !productSSINSet.Contains(x.AppMarketplaceItemSSIN))
                     .Select(x => x.Id)
@@ -1587,7 +1673,7 @@ namespace onetouch.AppItemsLists
                     .Select(x => x.AppMarketplaceItemSSIN));
 
                 var marketplaceItemsBySSIN = (await _appMarketplaceItem.GetAll()
-                        .Where(x => productSSINs.Contains(x.SSIN) || productSSINs.Contains(x.Code))
+                        .Where(x => productSSINSet.Contains(x.SSIN) || productSSINs.Contains(x.Code))
                         .ToListAsync())
                     .Where(x => !string.IsNullOrWhiteSpace(x.SSIN))
                     .GroupBy(x => x.SSIN)
@@ -1601,7 +1687,9 @@ namespace onetouch.AppItemsLists
                 foreach (var child in itemsList.AppItemsListDetails)
                 {
                     localItemsById.TryGetValue(child.ItemId, out var item);
-                    var itemSSIN = string.IsNullOrWhiteSpace(child.ItemSSIN) ? item?.SSIN : child.ItemSSIN;
+                    var sourceSSIN = string.IsNullOrWhiteSpace(item?.SSIN) ? child.ItemSSIN : item.SSIN;
+                    var itemSSIN = sourceSSIN != null && productAliases.TryGetValue(sourceSSIN, out var publishedSsin)
+                        ? publishedSsin : sourceSSIN;
                     if (!string.IsNullOrWhiteSpace(itemSSIN) && !publishedSSINs.Contains(itemSSIN))
                     {
                         AppMarketplaceItems.AppMarketplaceItems marketplaceItem = null;
@@ -1611,7 +1699,7 @@ namespace onetouch.AppItemsLists
                         if (marketplaceItem == null)
                         {
                             if (!string.IsNullOrWhiteSpace(itemSSIN))
-                                localItemsBySSIN.TryGetValue(itemSSIN, out item);
+                                localItemsBySSIN.TryGetValue(sourceSSIN, out item);
                             if (item != null)
                             {
                                 if (item.ParentId == null)
@@ -1652,6 +1740,7 @@ namespace onetouch.AppItemsLists
                             publishChild.AppMarketplaceItemSSIN = marketplaceItem.SSIN;
                             publishChild.ItemCode = marketplaceItem.Code;
                             publishChild.AppMarketplaceItemId = marketplaceItem.Id;
+                            itemSSIN = marketplaceItem.SSIN;
                         }
                         publishChild.ItemsListFK = null;
                         
@@ -1664,6 +1753,8 @@ namespace onetouch.AppItemsLists
 
                 }
                 await CurrentUnitOfWork.SaveChangesAsync();
+                if (input.SyncProductList && await ListMembershipDiffers(itemsList.Id, publishItemsList.Id))
+                    throw new UserFriendlyException("Some products could not be synchronized. Check that every product is available in the marketplace and try again.");
             }
             //send notification to the users
             //await _appNotifier.SharedProduct(tenant);

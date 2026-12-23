@@ -21,16 +21,19 @@ export class AppitemListPublishService extends AppComponentBase {
     }
 
     async openSharingModal(alreadyPublished:boolean,AppItemListId:number,successCallBack:Function) {
-        let publishItemOptions: PublishItemOptions = new PublishItemOptions();
-        if (alreadyPublished) { // get the saved data if it is already published
-            publishItemOptions = await this.getListingShareData(AppItemListId) || publishItemOptions;
+        const savedOptions = await this.getListingShareData(AppItemListId);
+        if (alreadyPublished && savedOptions?.sharingLevel == null) {
+            this.notify.error('The saved sharing options could not be loaded. Please refresh the list and try again.');
+            return;
         }
+        const publishItemOptions: PublishItemOptions = savedOptions?.sharingLevel != null
+            ? savedOptions
+            : new PublishItemOptions();
 
         const shareService = this._publishAppItemListingService;
         shareService.screen = 2;
         shareService.productId = AppItemListId;
-        shareService.sharingStatus = publishItemOptions?.sharingLevel ??
-            (alreadyPublished ? 1 : 0);
+        shareService.sharingStatus = publishItemOptions.sharingLevel ?? 0;
         shareService.itemSharing = publishItemOptions?.itemSharing || [];
         shareService.subscribersNumber = publishItemOptions?.numberOfSubscribers || 0;
 

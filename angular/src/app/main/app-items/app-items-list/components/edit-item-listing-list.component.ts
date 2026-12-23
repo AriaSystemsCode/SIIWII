@@ -28,8 +28,8 @@ import { FileDownloadService } from "@shared/utils/file-download.service";
 import { LazyLoadEvent, SelectItem } from "primeng/api";
 import { Paginator } from "primeng/paginator";
 import { Table } from "primeng/table";
-import { forkJoin, Observable } from "rxjs";
-import { finalize, tap } from "rxjs/operators";
+import { from, Observable } from "rxjs";
+import { finalize, switchMap, tap } from "rxjs/operators";
 import { SweetAlertOptions } from "sweetalert2";
 import {
     VariationSelectionOutput,
@@ -70,6 +70,8 @@ export class EditItemListingListComponent
     entityHistoryEnabled = false;
 
     list: GetAppItemsListForEditOutput;
+    private headerState = "";
+    private headerDraftSave: Promise<void> = Promise.resolve();
 
     filters: any;
     loading: boolean = false;
@@ -134,6 +136,7 @@ showSync: boolean = false;
     }
     mapGetAppItemListForEdit(res: GetAppItemsListForEditOutput) {
         this.list = res;
+        this.headerState = this.getHeaderState();
         console.log(">>", res);
         this.primengTableHelper.totalRecordsCount =
             res.appItemsList.appItemsListItems.totalCount;
@@ -196,6 +199,7 @@ showSync: boolean = false;
         return body;
     }
     createOrEditAppItemList(form: NgForm): void {
+        if (this.loading) return;
         if (form.form.invalid) {
             form.form.markAllAsTouched();
             return this.notify.info(
@@ -207,19 +211,14 @@ showSync: boolean = false;
         this.loading = true;
         this.showMainSpinner();
 
-        this._appItemsListsServiceProxy
-            .createOrEdit(body)
-            .pipe(finalize(() => {
-                this.loading = false ;
-                this.redirectToAppItemList();
-            }
-                ))
-            .subscribe((res) => {
-                // this.notify.success(this.l("AddedSuccessfully"));
+        from(this.headerDraftSave)
+            .pipe(switchMap(() => this._appItemsListsServiceProxy.createOrEdit(body)), finalize(() => {
+                this.loading = false;
                 this.hideMainSpinner();
+            }))
+            .subscribe((res) => {
                 this.mapGetAppItemListForEdit(res);
-             
-                //this.askToPublishProductList();
+                this.redirectToAppItemList();
             });
     }
     askToConfirmCancelChanges(): void {
@@ -489,17 +488,33 @@ showSync: boolean = false;
         this.paginator.changePage(this.paginator.getPage());
     }
     cancel() {
-        this._appItemsListsServiceProxy.cancel(this.listId).subscribe((res) => {
+        if (this.loading) return;
+        this.loading = true;
+        from(this.headerDraftSave).pipe(
+            switchMap(() => this._appItemsListsServiceProxy.cancel(this.listId)),
+            finalize(() => (this.loading = false))
+        ).subscribe(() => {
             if (this.list?.appItemsList?.statusCode?.toUpperCase() == "DRAFT")
                 this.notify.info(this.l("AllChangesAreDiscarded"));
             this.redirectToAppItemList();
         });
     }
+    private getHeaderState(): string {
+        const header = this.list?.appItemsList;
+        return JSON.stringify([header?.name ?? "", header?.code ?? "", header?.description ?? ""]);
+    }
+
     onHeaderInputsBlur($event) {
+        const currentState = this.getHeaderState();
+        if (currentState === this.headerState) return;
+        const previousState = this.headerState;
+        this.headerState = currentState;
         const body = this.createHeaderBody();
-        this._appItemsListsServiceProxy.saveState(body).subscribe((res) => {
-            // this.notify.success(this.l('SavedSuccessfully'))
-            this.changStatusAsDraft();
+        this.headerDraftSave = this.headerDraftSave.then(async () => {
+            await this._appItemsListsServiceProxy.saveState(body).toPromise();
+            await this.getStatus();
+        }).catch(() => {
+            if (this.headerState === currentState) this.headerState = previousState;
         });
     }
     getStatus() {
@@ -544,7 +559,6 @@ showSync: boolean = false;
     appItemListProductListing: CreateOrEditAppItemsListItemDto;
     onVariationSelectionDone(output: VariationSelectionOutput) {
         let selectedVariationsIds = output.selectedVariationsIds;
-        let toBeDeletedDirectly: AppItemsListItemVariationDto[] = [];
         let toBeChanged: AppItemsListItemVariationDto[] = [];
         let toBeAdded: AppItemsListItemVariationDto[] = [];
         this.allVariations.forEach((variation) => {
@@ -553,6 +567,7 @@ showSync: boolean = false;
                     (item) => item.itemId == variation.itemId
                 );
             const selected = selectedVariationsIds.includes(variation.itemId);
+            if (previousSelectionIndex === -1 && !selected) return;
             const record: AppItemsListItemVariationDto =
                 new AppItemsListItemVariationDto();
             if (previousSelectionIndex == -1 && selected) {
@@ -570,10 +585,7 @@ showSync: boolean = false;
                 record.init(previousRecord);
                 if (!selected) {
                     // handling delete
-                    if (previousRecord.state == StateEnum.ToBeAdded) {
-                        // direct delete
-                        toBeDeletedDirectly.push(record);
-                    } else {
+                    if (previousRecord.state != StateEnum.ToBeAdded) {
                         // status change
                         record.state = StateEnum.ToBeRemoved;
                         toBeChanged.push(record);
@@ -594,20 +606,11 @@ showSync: boolean = false;
             ...toBeAdded,
             ...toBeChanged,
         ];
-        const toBeDeletedIds: number[] = toBeDeletedDirectly.map(
-            (item) => item.id
-        );
-        this.saveAppItemListSelection(toBeDeletedIds);
+        this.saveAppItemListSelection();
     }
-    saveAppItemListSelection(toBeDeletedIds?: number[]) {
-        const requests: Observable<any>[] = [];
-        const itemListId = this.appItemListProductListing.itemsListId;
-        if (toBeDeletedIds?.length)
-            requests.push(this.removeItemsFromList(toBeDeletedIds));
+    saveAppItemListSelection() {
         const statusCode = this.list?.appItemsList?.statusCode?.toUpperCase();
-        this.appItemListProductListing.state = StateEnum.ToBeAdded;
-        requests.push(this.addNewItemToList());
-        forkJoin(requests).subscribe(() => {
+        this.addNewItemToList().subscribe(() => {
             if (statusCode != "DRAFT") {
                 this.changStatusAsDraft();
             }
@@ -624,9 +627,6 @@ showSync: boolean = false;
         return this._appItemsListsServiceProxy.createOrEditItem(
             this.appItemListProductListing
         );
-    }
-    removeItemsFromList(ids: number[]) {
-        return this._appItemsListsServiceProxy.deleteItem(ids);
     }
     SaveAsDraft() {
         var isConfirmed: Observable<boolean>;
@@ -653,6 +653,7 @@ showSync: boolean = false;
         const alreadyPublished: boolean = this.list.appItemsList.published;
         const successCallBack = () => {
             this.notify.success(this.l("PublishedSuccessfully"));
+            this.getAppItemListForEdit();
         };
         this._appitemListPublishService.openSharingModal(
             alreadyPublished,
@@ -662,13 +663,19 @@ showSync: boolean = false;
     }
     btnLoader: boolean = false;
     syncProduct() {
+        if (this.btnLoader || !this.list?.showSync) return;
         this.btnLoader = true;
         this._appItemsListsServiceProxy
             .syncItemList(this.listId)
-            .pipe(finalize(() => (this.btnLoader = false)))
-            .subscribe((res: any) => {
-                console.log(">>", res);
-                this.getAppItemListForEdit()
+            .pipe(
+                tap(() => {
+                    this.list.showSync = false;
+                }),
+                switchMap(() => this._appItemsListsServiceProxy.getAppItemsListForEdit(this.listId)),
+                finalize(() => (this.btnLoader = false))
+            )
+            .subscribe((res) => {
+                this.mapGetAppItemListForEdit(res);
             });
     }
 

@@ -855,7 +855,9 @@ namespace onetouch
             configuration.CreateMap<AppTransactionHeaders, GetOrderDetailsForViewDto>()
             .ForMember(a => a.AppTransactionsDetails, b => b.MapFrom(ent => ent.AppTransactionDetails));
 
-            configuration.CreateMap<AppMarketplaceItemSharings, ItemSharingDto>();
+            configuration.CreateMap<AppMarketplaceItemSharings, ItemSharingDto>()
+                .ForMember(d => d.SharedUserName, s => s.MapFrom(ss => ss.UserFk.Name))
+                .ForMember(d => d.SharedUserSureName, s => s.MapFrom(ss => ss.UserFk.Surname));
             configuration.CreateMap<ItemSharingDto, AppMarketplaceItemSharings>();
             configuration.CreateMap<AppItemSizeScalesHeader, AppMarketplaceItemSizeScaleHeaders>();
             configuration.CreateMap<AppMarketplaceItemSizeScaleHeaders, AppItemSizeScalesHeader>();
@@ -896,7 +898,8 @@ namespace onetouch
                 .ForMember(a => a.EntityObjectStatusId, b => b.MapFrom(ent => ent.EntityFk.EntityObjectStatusId))
                 .ForMember(a => a.EntityObjectTypeCode, b => b.MapFrom(ent => ent.EntityFk.EntityObjectTypeCode))
                 .ForMember(a => a.ObjectId, b => b.MapFrom(ent => ent.EntityFk.ObjectId))
-                .ForMember(a => a.EntityObjectTypeId, b => b.MapFrom(ent => ent.EntityFk.EntityObjectTypeId)).ReverseMap();
+                .ForMember(a => a.EntityObjectTypeId, b => b.MapFrom(ent => ent.EntityFk.EntityObjectTypeId))
+                .ForMember(a => a.ItemSharingFkList, b => b.Ignore()).ReverseMap();
 
             configuration.CreateMap<AppItemsListDetail, AppMarketplaceItemsListDetails>();
             configuration.CreateMap<AppMarketplaceItemsListDetails, AppItemsListDetail>();
